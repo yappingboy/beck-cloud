@@ -38,7 +38,10 @@ spec:
         - name: ghcr-credentials
       containers:
         - name: gridspace
-          image: ghcr.io/yappingboy/becklab-gridspace:latest
+          # Pinned: :latest build 878c656 (2026-11-28) ships invalid apps/grid/app.json
+          # and crash-loops ("invalid app.json for apps/grid"). Re-pin or drop the pin
+          # once a fixed image builds. Previous good digest below.
+          image: ghcr.io/yappingboy/becklab-gridspace@sha256:0f2dd852b098916c94a4fc2f3a792c62ece90c3defb63dfa88d86c5a90af24a5
           resources:
             limits:
               cpu: "2"

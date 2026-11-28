@@ -5,6 +5,9 @@ RUN echo "v20260728" > /tmp/build-id
 COPY go.mod ./
 COPY . .
 RUN go mod tidy
+# CGO_ENABLED=0: base image is Alpine (musl). With CGO enabled the binary links
+# glibc (/lib64/ld-linux-x86-64.so.2) and dies with "no such file or directory".
+ENV CGO_ENABLED=0
 RUN go build -ldflags="-s -w" -o /role-enforcer .
 
 FROM alpine:3.19
