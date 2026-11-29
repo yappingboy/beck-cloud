@@ -178,6 +178,7 @@
 
     - name: Read K3s node-token from server
       when: k3s_role == 'server'
+      no_log: true
       ansible.builtin.slurp:
         src: /var/lib/rancher/k3s/server/node-token
       register: k3s_server_token_raw
@@ -192,6 +193,7 @@
     # ── K3s worker ─────────────────────────────────────────────────────
     - name: Resolve server host facts for worker join
       when: k3s_role == 'worker'
+      no_log: true
       ansible.builtin.set_fact:
         k3s_server_host: "{{ one_k3s_server_int_ip }}"
         k3s_join_token: >-
