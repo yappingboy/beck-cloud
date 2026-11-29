@@ -77,6 +77,11 @@ spec:
           capabilities:
             drop:
             - ALL
+            add:
+            - CHOWN
+            - FOWNER
+            - SETUID
+            - SETGID
       volumes:
       - name: data
         persistentVolumeClaim:

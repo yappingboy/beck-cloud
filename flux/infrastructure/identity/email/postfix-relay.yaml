@@ -75,7 +75,9 @@ spec:
         command:
         - sh
         - -c
-        - 'cp /tmp/sasl_passwd /etc/postfix/sasl_passwd
+        - 'cp /seed/main.cf /postconf/main.cf
+
+          cp /tmp/sasl_passwd /etc/postfix/sasl_passwd
 
           postmap hash:/etc/postfix/sasl_passwd
 
@@ -83,6 +85,11 @@ spec:
 
           '
         volumeMounts:
+        - name: config
+          mountPath: /seed
+          readOnly: true
+        - name: postconf-dir
+          mountPath: /postconf
         - name: sasl
           mountPath: /tmp/sasl_passwd
           subPath: sasl_passwd
@@ -118,10 +125,9 @@ spec:
         - name: TZ
           value: America/New_York
         volumeMounts:
-        - name: config
+        - name: postconf-dir
           mountPath: /etc/postfix/main.cf
           subPath: main.cf
-          readOnly: true
         - name: sasl
           mountPath: /etc/postfix/sasl_passwd
           subPath: sasl_passwd
@@ -171,6 +177,8 @@ spec:
             path: sasl_passwd
           defaultMode: 416
       - name: sasl-db
+        emptyDir: {}
+      - name: postconf-dir
         emptyDir: {}
       - name: tls-cert
         secret:

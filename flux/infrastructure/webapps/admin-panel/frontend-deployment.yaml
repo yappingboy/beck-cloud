@@ -46,6 +46,8 @@ spec:
             - DAC_OVERRIDE
             - FOWNER
             - NET_BIND_SERVICE
+            - SETUID
+            - SETGID
       volumes:
       - name: static-files
         configMap:
