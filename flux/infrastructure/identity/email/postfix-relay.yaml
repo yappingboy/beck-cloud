@@ -154,6 +154,7 @@ spec:
             - SETUID
             - SETGID
             - KILL
+            - MKNOD
       volumes:
       - name: config
         configMap:
