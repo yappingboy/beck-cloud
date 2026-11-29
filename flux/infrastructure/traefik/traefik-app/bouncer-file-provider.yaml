@@ -14,7 +14,7 @@ data:
           plugin:
             bouncer:
               enabled: true
-              logLevel: WARN
+              logLevel: INFO
               logFilePath: /tmp/bouncer.log
               crowdsecMode: stream
               crowdsecLapiScheme: http
