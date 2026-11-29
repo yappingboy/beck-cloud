@@ -15,11 +15,19 @@ spec:
       backoffLimit: 3
       template:
         spec:
+          # Exception: recyclarr image manages /config ownership as its default user.
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
           nodeSelector:
             kubernetes.io/hostname: ip-192-168-100-11
           containers:
             - name: recyclarr
               image: ghcr.io/recyclarr/recyclarr:7.4.0
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
               resources:
                 requests:
                   memory: "64Mi"

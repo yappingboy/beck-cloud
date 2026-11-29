@@ -22,9 +22,17 @@ spec:
   ttlSecondsAfterFinished: 86400
   template:
     spec:
+      # Exception: one-shot psql job; image entrypoint user retained (no capability needed).
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: schema
           image: postgres:17-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           command:
             - sh
             - -c

@@ -210,6 +210,9 @@ spec:
             app: nzbget-qs-watchdog
         spec:
           restartPolicy: Never
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
           serviceAccountName: nzbget-qs-watchdog
           containers:
             - name: watchdog
