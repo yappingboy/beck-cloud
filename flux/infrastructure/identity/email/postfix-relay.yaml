@@ -71,7 +71,7 @@ spec:
     spec:
       initContainers:
       - name: hash-sasl
-        image: mwader/postfix-relay:1.11.0
+        image: docker.io/mwader/postfix-relay@sha256:c34e2d6cb2394a3c552592ec63d67c9705b3c7327cc7530abac05eee5082ffa6
         command:
         - sh
         - -c
@@ -95,7 +95,7 @@ spec:
             - ALL
       containers:
       - name: postfix
-        image: mwader/postfix-relay:1.11.0
+        image: docker.io/mwader/postfix-relay@sha256:c34e2d6cb2394a3c552592ec63d67c9705b3c7327cc7530abac05eee5082ffa6
         resources:
           limits:
             cpu: 250m

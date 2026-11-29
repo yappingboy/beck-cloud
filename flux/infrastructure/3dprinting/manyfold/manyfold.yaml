@@ -163,6 +163,10 @@ spec:
           runAsUser: 0
           runAsNonRoot: false
           capabilities:
+            add:
+            - CHOWN
+            - FOWNER
+            - DAC_OVERRIDE
             drop:
             - ALL
         volumeMounts:

@@ -7,6 +7,8 @@ metadata:
     app: fdmmonster
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: fdmmonster
@@ -19,7 +21,7 @@ spec:
       dnsPolicy: ClusterFirstWithHostNet
       containers:
       - name: fdm-monster
-        image: docker.io/fdmmonster/fdm-monster:0.30.2
+        image: docker.io/fdmmonster/fdm-monster@sha256:ea7b998d629a00c688d44d9d3f6088478de3bf85f096ba1a558ff7ed466a41ea
         resources:
           limits:
             cpu: '1'

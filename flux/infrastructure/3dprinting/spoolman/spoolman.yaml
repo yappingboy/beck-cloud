@@ -22,7 +22,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: filament-tracker
-        image: ghcr.io/donkie/spoolman:0.22.1
+        image: ghcr.io/donkie/spoolman@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1
         resources:
           limits:
             cpu: '1'

@@ -1,2 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: identity
 resources:
-  - secret-lldap-credentials.yaml
+- certificate.yaml
+- secret-user-invite.yaml
+- secret-ghcr-identity.yaml
+- secret-lldap-credentials.yaml
+- deployment.yaml

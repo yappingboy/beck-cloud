@@ -41,7 +41,7 @@ spec:
             - ALL
       containers:
       - name: suricata
-        image: jasonish/suricata:8.0.6-amd64
+        image: jasonish/suricata@sha256:cdcb85571154a0d3dc9968b75ca2bf0246be05a571f26799580bc2c2c30829b5
         args:
         - -i
         - cilium_host
@@ -58,6 +58,9 @@ spec:
             - NET_ADMIN
             - NET_RAW
             - SYS_NICE
+            - CHOWN
+            - DAC_OVERRIDE
+            - FOWNER
             drop:
             - ALL
         volumeMounts:
