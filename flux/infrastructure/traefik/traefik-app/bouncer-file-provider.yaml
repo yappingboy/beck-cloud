@@ -1,0 +1,27 @@
+# Dynamic (file-provider) config for the CrowdSec bouncer.
+# The file provider is global, so entrypoint-level middleware refs resolve
+# regardless of router namespace (kubernetescrd entrypoint refs do not).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bouncer-file-provider
+  namespace: traefik
+data:
+  bouncer.yaml: |
+    http:
+      middlewares:
+        crowdsec-bouncer:
+          plugin:
+            bouncer:
+              enabled: true
+              logLevel: WARN
+              logFilePath: /tmp/bouncer.log
+              crowdsecMode: stream
+              crowdsecLapiScheme: http
+              crowdsecLapiHost: crowdsec-service.crowdsec.svc.cluster.local:8080
+              crowdsecLapiPath: /health
+              crowdsecLapiKeyFile: /etc/traefik/crowdsec/BOUNCER_KEY_traefik
+              forwardedHeadersTrustedIps:
+                - "10.0.0.0/8"
+                - "172.16.0.0/16"
+                - "192.168.0.0/16"
