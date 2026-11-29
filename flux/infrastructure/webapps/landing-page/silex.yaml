@@ -43,7 +43,7 @@ spec:
     spec:
       containers:
       - name: silex
-        image: silexlabs/silex:3.0.0
+        image: silexlabs/silex@sha256:f130231e7e456c3032dc38f2e66772481a1c5588f3bfc45f3a7b3bbd757d3754
         resources:
           limits:
             memory: 512Mi
