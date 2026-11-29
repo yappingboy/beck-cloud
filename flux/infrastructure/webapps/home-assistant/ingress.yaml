@@ -13,6 +13,9 @@ spec:
     - kind: Rule
       match: Host(`ha.becklab.cloud`)
       middlewares:
+        - name: security-headers
+          namespace: traefik
+      middlewares:
         - name: sso-admin-chain-no-auth-header
           namespace: identity
       services:
@@ -22,6 +25,9 @@ spec:
     # ESPHome Dashboard — admin SSO (subpath)
     - kind: Rule
       match: Host(`ha.becklab.cloud`) && PathPrefix(`/esphome`)
+      middlewares:
+        - name: security-headers
+          namespace: traefik
       middlewares:
         - name: sso-admin-chain-no-auth-header
           namespace: identity
@@ -34,6 +40,9 @@ spec:
     # This is needed for the companion app / Lovelace websocket
     - kind: Rule
       match: Host(`ha.becklab.cloud`) && Path(`/api/websocket`)
+      middlewares:
+        - name: security-headers
+          namespace: traefik
       services:
         - name: home-assistant
           port: 8123
@@ -41,6 +50,9 @@ spec:
     # MQTT WebSocket (for frontend integrations)
     - kind: Rule
       match: Host(`ha.becklab.cloud`) && PathPrefix(`/mqtt`)
+      middlewares:
+        - name: security-headers
+          namespace: traefik
       middlewares:
         - name: mqtt-strip-prefix
       services:

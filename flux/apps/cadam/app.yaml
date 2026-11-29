@@ -127,6 +127,9 @@ spec:
     - kind: Rule
       match: Host(`cadam.becklab.cloud`)
       middlewares:
+        - name: security-headers
+          namespace: traefik
+      middlewares:
         - name: sso-admin-chain
           namespace: identity
       services:
