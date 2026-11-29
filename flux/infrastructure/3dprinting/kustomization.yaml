@@ -6,6 +6,7 @@ resources:
   - namespace.yaml
   - pvc.yaml
   - secret-manyfold-db.yaml
+  - secret-manyfold-key.yaml
   - manyfold
   - fdmmonster
   - spoolman

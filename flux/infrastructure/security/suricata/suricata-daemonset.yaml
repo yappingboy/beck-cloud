@@ -63,6 +63,7 @@ spec:
             - FOWNER
             - SETUID
             - SETGID
+            - SETPCAP
             drop:
             - ALL
         volumeMounts:
