@@ -110,7 +110,7 @@ spec:
           auto_sign_up: true
         users:
           auto_assign_org: true
-          auto_assign_org_role: Admin
+          auto_assign_org_role: Editor
       # NOTE: no brand CSS here on purpose. Grafana OSS 11.2.2 dropped
       # paths.custom_css (absent from conf/defaults.ini and the grafana
       # binary), so any custom_css wiring here is silently dead.
