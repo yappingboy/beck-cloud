@@ -129,7 +129,6 @@ spec:
       middlewares:
         - name: security-headers
           namespace: traefik
-      middlewares:
         - name: sso-admin-chain
           namespace: identity
       services:
