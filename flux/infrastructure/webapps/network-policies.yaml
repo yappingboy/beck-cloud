@@ -1,0 +1,63 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-affine-postgres
+  namespace: webapps
+spec:
+  podSelector:
+    matchLabels:
+      app: affine-postgres
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: affine
+      ports:
+        - port: 5432
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-affine-redis
+  namespace: webapps
+spec:
+  podSelector:
+    matchLabels:
+      app: affine-redis
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: affine
+      ports:
+        - port: 6379
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-tooljet-postgres
+  namespace: webapps
+spec:
+  podSelector:
+    matchLabels:
+      app: tooljet-postgres
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values:
+                  - tooljet
+                  - tooljet-client
+      ports:
+        - port: 5432
+          protocol: TCP

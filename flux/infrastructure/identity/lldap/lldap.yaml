@@ -31,7 +31,10 @@ spec:
             - name: LLDAP_LDAP_USER_DN
               value: admin
             - name: LLDAP_LDAP_USER_PASS
-              value: newpass123
+              valueFrom:
+                secretKeyRef:
+                  name: lldap-credentials
+                  key: admin-password
             - name: LLDAP_KEY_SEED
               valueFrom:
                 secretKeyRef:

@@ -1,0 +1,39 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-manyfold-db
+  namespace: 3dprinting
+spec:
+  podSelector:
+    matchLabels:
+      app: manyfold-db
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: manyfold
+      ports:
+        - port: 5432
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-manyfold-redis
+  namespace: 3dprinting
+spec:
+  podSelector:
+    matchLabels:
+      app: manyfold-redis
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: manyfold
+      ports:
+        - port: 6379
+          protocol: TCP

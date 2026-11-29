@@ -4,8 +4,10 @@ kind: Kustomization
 namespace: identity
 
 resources:
+  - network-policies.yaml
   - namespace.yaml
   - secret-lldap
+  - secret-lldap-credentials.yaml
   - secret-keycloak
   - redis
   - lldap

@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - oauth2-proxy.yaml
   - secret-oauth2-proxy.yaml
+  - secret-oauth2-proxy-redis.yaml

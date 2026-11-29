@@ -152,16 +152,30 @@ spec:
 apiVersion: v1
 kind: Secret
 metadata:
-  name: admin-panel-secrets
-  namespace: webapps
-  labels:
-    app: admin-panel
+    name: admin-panel-secrets
+    namespace: webapps
+    labels:
+        app: admin-panel
 type: Opaque
 stringData:
-  directus-password: "suCNJ5CtDdHEdy3Zhy6azwgG"
-  kc-client-secret: "9lJwF6HKD8z2l8ft9qbheIGASgAZTdrr"
-  lldap-admin-password: "newpass123"
-
+    directus-password: ENC[AES256_GCM,data:VVhgeKINmu/KrORHDx6OdNh+K38n9CVD,iv:jeuRyWspp9K0bT+8iCsfRlE+9naEDGU5+iKo/AbPkCg=,tag:vl2Xa6HMrBu7iYg9qBGwaw==,type:str]
+    kc-client-secret: ENC[AES256_GCM,data:7+GS0D0tyiSTRmJswuFvKUqGGZfnELtpffswSLlpCxQ=,iv:EM2pvrwSP8l9HXeXZ96T7vc80Myl/pJliwUwtIKvdyQ=,tag:ZXypoXLXutKBdBEFQDODxQ==,type:str]
+    lldap-admin-password: ENC[AES256_GCM,data:Q47xn4EivgfSCw==,iv:QvM9rhJH8OxPEJzHUqmCmh6OBNz/xcoF1jHXZ4iUeEE=,tag:ltHBRH4coZ/00Twi9rJzdg==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBvUENuYUgzVXlHb0ljUlEr
+            VWpUQWJPLy9HKytaYnhoeEI4VVRXMkRObVRnCklscXRva01xNElkckNEVFp0ZmYv
+            NkdzYjdSQnpUdzdtQzBKTGE0bW9GcEEKLS0tIE03ZS9kL2lzK3pkL1NjYmE5Qjdi
+            NXNGTnFtQ21YaWg2NDdldmFiejRQSGMKXeMmtDwAZZCsrkj/VOF+Bp3uM1UgyVLX
+            fHdsBF8UomlGrQiEJf3mk+XJIHjlNg3sEfcqmvD+N6H29sD6nYipsg==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1yhl457qt9vxad0zvwuyweqz4vdhfm372y9cypkvrsqnx028cyqvqrq4u8w
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-11-29T16:42:53Z"
+    mac: ENC[AES256_GCM,data:7WK4QoqwyFY/gIExqpDjzZHopFFIbzzvrs1ZobBEzKOFk9yjj8luFeSFT1d1WMvT/jOkzsdgGIvgh6Zpz6GIZqMAUoFGUz78eI5+cWB2pXuJWmHHv0lNOy/E+tkQkLIbbSHnJNZyiYdpa+6T7Ch+ug3ZPijUAs9p+monL6dWYLg=,iv:qLHotHrROZlme50wP32KavtKiPQRqF/XFaRKuv6aQEY=,tag:qZcgHlXuI67Eezf5SI783w==,type:str]
+    version: 3.13.2
 ---
 # ─── ServiceAccount ──────────────────────────────────────────
 apiVersion: v1

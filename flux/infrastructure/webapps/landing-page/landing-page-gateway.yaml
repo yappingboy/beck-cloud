@@ -1,11 +1,10 @@
----
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: landing-page-gateway
   namespace: webapps
 data:
-  server.js: "#!/usr/bin/env node\nconst express = require('express');\nconst session = require('express-session');\nconst path = require('path');\nconst fs = require('fs');\n\nconst PORT = process.env.PORT || 8080;\nconst KEYCLOAK_URL = process.env.KEYCLOAK_URL || 'http://keycloak.identity.svc.cluster.local:8080';\nconst KEYCLOAK_REALM = process.env.KEYCLOAK_REALM || 'homelab';\nconst LLDAP_URL = process.env.LLDAP_URL || 'http://lldap.identity.svc.cluster.local:17170';\nconst DIRECTUS_URL = process.env.DIRECTUS_URL || 'http://directus.cms.svc.cluster.local:8055';\nconst PROMETHEUS_URL = process.env.PROMETHEUS_URL || 'http://prometheus.monitoring.svc.cluster.local:9090';\nconst REDIS_URL = process.env.REDIS_URL || 'redis://:n2GhqVLqsP44FbrZRtKIY8JOYyiHuZkVrLI37dJR0TI=@redis.identity.svc.cluster.local:6379';\nconst SESSION_SECRET = process.env.SESSION_SECRET || 'beckcloud-session-secret';\n\nconst STATIC_ROOT = '/app/public';\n\nconst app = express();\n\napp.use(express.json());\napp.use(express.urlencoded({ extended: true }));\n\napp.use(session({\n  secret: SESSION_SECRET,\n  resave: false,\n  saveUninitialized: false,\n  cookie: { secure: process.env.NODE_ENV === 'production', httpOnly: true, maxAge: 7 * 24 * 60 * 60 * 1000 },\n  name: 'beckcloud.sid',\n}));\n\napp.use('/static', express.static(STATIC_ROOT));\napp.use('/css', express.static(path.join(STATIC_ROOT, 'css')));\napp.use('/js', express.static(path.join(STATIC_ROOT, 'js')));\n\napp.get('/', (req, res) => res.sendFile(path.join(STATIC_ROOT, 'index.html')));\napp.get('/portal', (req, res) => res.sendFile(path.join(STATIC_ROOT, 'portal.html')));\napp.get('/admin', (req, res) => res.sendFile(path.join(STATIC_ROOT, 'admin', 'index.html')));\napp.get('/profile', (req, res) => res.sendFile(path.join(STATIC_ROOT, 'profile', 'profile.html')));\n\napp.get('/api/health', (req, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));\n\napp.listen(PORT, () => {\n  console.log(`BeckCloud API Gateway listening on :${PORT}`);\n});\n\nmodule.exports = app;"
+  server.js: "#!/usr/bin/env node\nconst express = require('express');\nconst session = require('express-session');\nconst path = require('path');\nconst fs = require('fs');\n\nconst PORT = process.env.PORT || 8080;\nconst KEYCLOAK_URL = process.env.KEYCLOAK_URL || 'http://keycloak.identity.svc.cluster.local:8080';\nconst KEYCLOAK_REALM = process.env.KEYCLOAK_REALM || 'homelab';\nconst LLDAP_URL = process.env.LLDAP_URL || 'http://lldap.identity.svc.cluster.local:17170';\nconst DIRECTUS_URL = process.env.DIRECTUS_URL || 'http://directus.cms.svc.cluster.local:8055';\nconst PROMETHEUS_URL = process.env.PROMETHEUS_URL || 'http://prometheus.monitoring.svc.cluster.local:9090';\nconst REDIS_URL = process.env.REDIS_URL;\nconst SESSION_SECRET = process.env.SESSION_SECRET;\n\nconst STATIC_ROOT = '/app/public';\n\nconst app = express();\n\napp.use(express.json());\napp.use(express.urlencoded({ extended: true }));\n\napp.use(session({\n  secret: SESSION_SECRET,\n  resave: false,\n  saveUninitialized: false,\n  cookie: { secure: process.env.NODE_ENV === 'production', httpOnly: true, maxAge: 7 * 24 * 60 * 60 * 1000 },\n  name: 'beckcloud.sid',\n}));\n\napp.use('/static', express.static(STATIC_ROOT));\napp.use('/css', express.static(path.join(STATIC_ROOT, 'css')));\napp.use('/js', express.static(path.join(STATIC_ROOT, 'js')));\n\napp.get('/', (req, res) => res.sendFile(path.join(STATIC_ROOT, 'index.html')));\napp.get('/portal', (req, res) => res.sendFile(path.join(STATIC_ROOT, 'portal.html')));\napp.get('/admin', (req, res) => res.sendFile(path.join(STATIC_ROOT, 'admin', 'index.html')));\napp.get('/profile', (req, res) => res.sendFile(path.join(STATIC_ROOT, 'profile', 'profile.html')));\n\napp.get('/api/health', (req, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));\n\napp.listen(PORT, () => {\n  console.log(`BeckCloud API Gateway listening on :${PORT}`);\n});\n\nmodule.exports = app;"
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -61,7 +60,10 @@ spec:
         - name: PROMETHEUS_URL
           value: http://prometheus.monitoring.svc.cluster.local:9090
         - name: REDIS_URL
-          value: redis://:n2GhqVLqsP44FbrZRtKIY8JOYyiHuZkVrLI37dJR0TI=@redis.identity.svc.cluster.local:6379
+          valueFrom:
+            secretKeyRef:
+              name: landing-page-redis
+              key: redis-url
         - name: SESSION_SECRET
           valueFrom:
             secretKeyRef:
@@ -231,12 +233,27 @@ spec:
 apiVersion: v1
 kind: Secret
 metadata:
-  name: landing-page-gateway-secrets
-  namespace: webapps
+    name: landing-page-gateway-secrets
+    namespace: webapps
 type: Opaque
 stringData:
-  session-secret: "beckcloud-session-secret"
-  jwt-secret: "beckcloud-jwt-secret"
-  keycloak-admin-password: "suCNJ5CtDdHEdy3Zhy6azwgG"
-  lldap-admin-password: "0VFdWI9LXWugx8H0LpV5hePG"
-  directus-token: ""
+    session-secret: ENC[AES256_GCM,data:/NKJs3OLp155Z++a4+ZINZggUYlBd4VT,iv:qcAKQSCrfZuEV8uUJJ5kwYuUjlyFGpZBieTFS4CKQ8Q=,tag:YWH+6TwroRz+pIR/U8br1A==,type:str]
+    jwt-secret: ENC[AES256_GCM,data:7JINVjkc0wtgOFfV/F4voLxhWg0=,iv:xKJIKoHKKzFd2d1ABWtL5Hmm1M8bqrGeHrO8Q7fICHc=,tag:4/PuJPqo7Lxv/ID8D+fvNA==,type:str]
+    keycloak-admin-password: ENC[AES256_GCM,data:0xeMBEu2XYQYfo+hkY3Ncrvcvq6Oyt8l,iv:yOvlOj7W13vkf8Z2+36+B5c7+E/Yb2LjuFtsLc9BS68=,tag:E/qpPX3JGTXOwlCGMAdobA==,type:str]
+    lldap-admin-password: ENC[AES256_GCM,data:/aR/74GCDkKSDG4VZe5rTI5hA8prUPwH,iv:7uNCH28uPtXoPMTrCcZyMZfiRdfDN4iDljWIqYaQJK4=,tag:9T5IqVbc/DAmbh8qs0dhNw==,type:str]
+    directus-token: ""
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBOSUc2WUFaTy94MmVnQi9U
+            M3ZwNHYyZUZRMmw2aGxNSy8wZkoxcEhXWTNVCnU2TmFaMWNOY3lBbjRWOGZRR2Jp
+            QzFUanVSUVlwTTlIL0wyM3lHdFlJWlEKLS0tIHA4MmYydDBiS2VTamRxTGlYU3Fp
+            MGdMa01HSzZOWHlWL2RFSmpZTjFDZ2sK3CeQvHVU3di6NbofnlqlMRjLSlaFVWTm
+            twgUiAvFz7GiRyNzQ3olOxkbbbVkRzeNhAXAzT7nOqwwO0VzVBolaA==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1yhl457qt9vxad0zvwuyweqz4vdhfm372y9cypkvrsqnx028cyqvqrq4u8w
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-11-29T16:42:53Z"
+    mac: ENC[AES256_GCM,data:B5ZQaXTE50QjgHuB1YnW7X+0eeuGEjGcHYWXctXpx9kiwXfYWKiVTbi6xfEXu2OobTHuZ1Yh2E3vpJW6dEZ1U2pF7HrXDMNHdLeMC0Oivg1odq1JRFcknq6D7JMpSU4xNLrluIBYcXN+YjpjxZIDleiIfwHiPPYfFnujWFyOZWg=,iv:1O4E38EWwp6AjgdJF0kWRfPXcy09HPdXEQOWfGqJP2g=,tag:DUPi73z2M7KBeu0bqBVW7w==,type:str]
+    version: 3.13.2

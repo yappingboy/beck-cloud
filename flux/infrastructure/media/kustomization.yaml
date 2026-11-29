@@ -2,6 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
+  - network-policies.yaml
   - namespace.yaml
   - limits.yaml   # was missing — quota/LimitRange orphaned from git until Sep 15
   - pvs-lvm

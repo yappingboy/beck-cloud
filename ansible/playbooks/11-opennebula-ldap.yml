@@ -31,7 +31,9 @@
     # LLDAP bind user password (for directory search, not per-user login).
     # OpenNebula uses this to find the user DN, then re-binds with the
     # authenticating user's own credentials for actual auth.
-    ldap_bind_password: "changeme"  # override with -e ldap_bind_password=<secret> or vault
+    # NO hardcoded default: supply lldap_bind_password via SOPS-encrypted
+    # group_vars (ansible/inventory/group_vars/all_secrets.yml.enc) or -e.
+    ldap_bind_password: "{{ lldap_bind_password | mandatory }}"
 
     # Restrict to members of the "admins" group only
     ldap_group_filter: "cn=admins,ou=groups,dc=becklab,dc=cloud"
@@ -137,7 +139,7 @@
         force: false
 
     # ── FireEdge config — delegate to OpenNebula auth system ───────────────────
-    - name: Set FireEdge :auth: opennebula (delegates login to ONE core, which uses LDAP)
+    - name: "Set FireEdge :auth: opennebula (delegates login to ONE core, which uses LDAP)"
       ansible.builtin.lineinfile:
         path: /etc/one/fireedge-server.conf
         regexp: '^#?:auth:'

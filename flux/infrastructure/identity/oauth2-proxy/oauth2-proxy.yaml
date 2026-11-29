@@ -43,13 +43,17 @@ spec:
         session_store_type = "redis"
     redis:
       host: "redis.identity.svc.cluster.local"
-      password: "n2GhqVLqsP44FbrZRtKIY8JOYyiHuZkVrLI37dJR0TI="
+      existingSecret: oauth2-proxy-redis
+      existingSecretKey: redis-password
     sessionStoreType: "redis"
     extraArgs:
       - --set-xauthrequest=true
     extraEnv:
       - name: OAUTH2_PROXY_REDIS_CONNECTION_URL
-        value: "redis://:n2GhqVLqsP44FbrZRtKIY8JOYyiHuZkVrLI37dJR0TI=@redis.identity.svc.cluster.local:6379"
+        valueFrom:
+          secretKeyRef:
+            name: oauth2-proxy-redis
+            key: redis-connection-url
     ingress:
       enabled: true
       className: traefik

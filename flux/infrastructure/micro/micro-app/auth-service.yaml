@@ -30,12 +30,27 @@ data:
 apiVersion: v1
 kind: Secret
 metadata:
-  name: auth-micro-secrets
-  namespace: micro
+    name: auth-micro-secrets
+    namespace: micro
 type: Opaque
 stringData:
-  redis-password: "n2GhqVLqsP44FbrZRtKIY8JOYyiHuZkVrLI37dJR0TI="
-  jwt-key: "9c26eee775015355847f45ce861f9be43e6a8c7ee58c24b59c6b132a9f597e54"
+    redis-password: ENC[AES256_GCM,data:/+9EopdMFoj0sQ7M4Fw5BMiZSyq+PpGW8GEzH3kM7rmR6Ed/nS0QUfx9sGk=,iv:KE2evrDnMQDqIRxCBprWxfScYP55+iFdJ89Ov+zgqRY=,tag:9ClaMzYKRFiIL+df18Oq0A==,type:str]
+    jwt-key: ENC[AES256_GCM,data:uoiQyvGwjJ7fDQC39Dko8rIZ8SeKVG5avJ26QBvRPZTYCXa3Y2KRtaZeiy1eFxkIaYlfGMlVZ7JbtCOqXVq1+A==,iv:52kBcmSsEzZYyRpeHxpvRyUm07xG8Z4XTA2FHJDh08A=,tag:zt6A5bXsdMVIiSWXtrSn2A==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBoeWZGWWttYytDNHFxN3Zw
+            WUQvSU1CbTFMd1VTLzFCQ0o5aUE3T0J3ZVFNCkIrTENBN05FMndHUk1ub2xBOGhD
+            dW5ZVmVaMUVLQnFRTC9jVEpuMjdtU1EKLS0tIGE1aGJpbzRvSm1pUmhUalI0L29P
+            Y2NHdWkvVHVCbHlOM0lyZEtpenBmL2sKRIu+IUXqd6Kta8tRuRfd0QTsvOyn/U+N
+            5nOG3w05ZuBDjL9B5PhNOXF3QstBe9GrsKqeDxOHTiHCTOjswfXKDA==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1yhl457qt9vxad0zvwuyweqz4vdhfm372y9cypkvrsqnx028cyqvqrq4u8w
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-11-29T16:42:53Z"
+    mac: ENC[AES256_GCM,data:AUmJePdW0GKAA+xdxEClqjM0oNZcupQM3sO3o4BudKtF7TR4/Lf7qLzrfZsEeNVkPfdULuAL7FuBt5YW1sV/Dao7N2iA65gop0Ezc/nrWhB7kaadItzcaU4PRxBL+fyXUqgjcFjsPdJ8lzbLQZIlUrMauZK3/VghDLdu85QTmDs=,iv:Yzh3tUsQnVsdne/dPn3T6hWyDGaKwTSer7WVR5VKnek=,tag:KXNvSGIWomRlipCP9zUNYA==,type:str]
+    version: 3.13.2
 ---
 # Service account for auth-micro (read-only access to identity Redis)
 apiVersion: v1

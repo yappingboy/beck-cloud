@@ -2,17 +2,12 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
+  - network-policies.yaml
   - namespace.yaml
   - pvc.yaml
+  - secret-manyfold-db.yaml
   - manyfold
   - fdmmonster
   - spoolman
   - bumpmesh
   - orcaslicer
-
-secretGenerator:
-  - name: manyfold-db-secret
-    namespace: 3dprinting
-    literals:
-      - password=Xk9#mP2$vL7nQ4wR
-      - database-url=postgresql://manyfold:Xk9%23mP2%24vL7nQ4wR@manyfold-db.3dprinting.svc.cluster.local:5432/manyfold_production
