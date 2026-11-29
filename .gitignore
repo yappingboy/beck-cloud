@@ -28,3 +28,4 @@ __pycache__/
 
 # Ansible encrypted secrets (tracked in git, encrypted with SOPS)
 ansible/inventory/group_vars/.sops.yaml
+.git-creds
