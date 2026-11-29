@@ -12,6 +12,8 @@ spec:
   routes:
     - match: Host(`builds.becklab.cloud`)
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: sso-admin-chain
           namespace: identity
       kind: Rule

@@ -15,6 +15,8 @@ spec:
     - match: Host(`traefik.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: sso-admin-chain
           namespace: identity
       services:

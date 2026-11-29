@@ -58,6 +58,7 @@ spec:
       annotations:
         cert-manager.io/cluster-issuer: letsencrypt-prod
         traefik.ingress.kubernetes.io/router.entrypoints: websecure
+        traefik.ingress.kubernetes.io/router.middlewares: secure-chain@file,traefik-security-headers@kubernetescrd
       hosts:
         - oauth2-media.becklab.cloud
       paths:

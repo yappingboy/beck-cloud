@@ -127,6 +127,8 @@ spec:
     - name: tdarr
       port: 8265
     middlewares:
+    - name: security-headers
+      namespace: traefik
     - name: sso-media-chain
       namespace: identity
   tls:

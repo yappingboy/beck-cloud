@@ -147,6 +147,9 @@ spec:
   - websecure
   routes:
   - match: Host(`crafty.becklab.cloud`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: crafty

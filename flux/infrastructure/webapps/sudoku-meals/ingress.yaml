@@ -15,6 +15,9 @@ spec:
     - websecure
   routes:
     - match: Host(`meals.becklab.cloud`)
+      middlewares:
+        - name: security-headers
+          namespace: traefik
       kind: Rule
       services:
         - name: sudoku-meals

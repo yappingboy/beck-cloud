@@ -82,6 +82,8 @@ spec:
     - name: jellyseerr
       port: 5055
     middlewares:
+    - name: security-headers
+      namespace: traefik
     - name: sso-media-chain
       namespace: identity
   tls:

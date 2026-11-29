@@ -13,6 +13,9 @@ spec:
     - websecure
   routes:
     - match: Host(`supabase.becklab.cloud`)
+      middlewares:
+        - name: security-headers
+          namespace: traefik
       kind: Rule
       services:
         - name: supabase-supabase-kong

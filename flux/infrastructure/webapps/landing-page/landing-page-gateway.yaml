@@ -176,6 +176,8 @@ spec:
   - match: Host(`becklab.cloud`) || Host(`www.becklab.cloud`)
     kind: Rule
     middlewares:
+    - name: security-headers
+      namespace: traefik
     - name: sso-admin-chain
       namespace: identity
     services:
@@ -183,23 +185,35 @@ spec:
       port: 80
     priority: 10
   - match: Host(`becklab.cloud`) && Path(`/admin`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: landing-page-gateway
       port: 80
     priority: 5
   - match: Host(`becklab.cloud`) && Path(`/profile`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: landing-page-gateway
       port: 80
     priority: 5
   - match: Host(`becklab.cloud`) && PathRegexp(`^/api/`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: landing-page-gateway
       port: 80
   - match: Host(`becklab.cloud`) && Path(`/portal`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: landing-page-gateway

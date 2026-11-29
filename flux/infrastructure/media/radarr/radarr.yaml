@@ -103,6 +103,8 @@ spec:
     - name: radarr
       port: 7878
     middlewares:
+    - name: security-headers
+      namespace: traefik
     - name: sso-admin-chain
       namespace: identity
   tls:

@@ -10,6 +10,9 @@ spec:
     - websecure
   routes:
     - match: Host(`oauth2.becklab.cloud`)
+      middlewares:
+        - name: security-headers
+          namespace: traefik
       kind: Rule
       services:
         - name: oauth2-proxy

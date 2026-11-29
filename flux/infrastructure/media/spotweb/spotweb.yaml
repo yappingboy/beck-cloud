@@ -89,6 +89,8 @@ spec:
     - name: spotweb
       port: 80
     middlewares:
+    - name: security-headers
+      namespace: traefik
     - name: sso-admin-chain
       namespace: identity
   tls:

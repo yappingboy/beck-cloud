@@ -37,6 +37,8 @@ spec:
     - match: Host(`one.becklab.cloud`) && PathPrefix(`/fireedge/`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: sso-admin-chain
           namespace: identity
       services:
@@ -45,6 +47,8 @@ spec:
     - match: Host(`one.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: sso-admin-chain
           namespace: identity
       services:

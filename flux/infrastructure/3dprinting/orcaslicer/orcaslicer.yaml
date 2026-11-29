@@ -85,6 +85,8 @@ spec:
     - name: orcaslicer
       port: 3001
     middlewares:
+    - name: security-headers
+      namespace: traefik
     - name: sso-admin-chain
       namespace: identity
   tls:

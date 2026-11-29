@@ -13,6 +13,8 @@ spec:
         - name: affine-server
           port: 3010
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: sso-admin-chain
           namespace: identity
   tls:

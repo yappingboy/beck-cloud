@@ -37,6 +37,8 @@ spec:
     - match: Host(`nova.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         # no-auth-header variant: sso-admin-chain forwards oauth2-proxy's
         # Authorization header, clobbering the gateway token the Control UI
         # sends for native plugin page assets (/__openclaw__/plugins/...),

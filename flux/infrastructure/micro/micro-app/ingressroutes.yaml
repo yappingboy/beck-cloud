@@ -32,6 +32,8 @@ spec:
     - match: Host(`hash.tools.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-hash
           namespace: micro
         - name: micro-maxbody-default
@@ -61,6 +63,8 @@ spec:
     - match: Host(`short.tools.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-short
           namespace: micro
         - name: micro-maxbody-default
@@ -90,6 +94,8 @@ spec:
     - match: Host(`base64.tools.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-base64
           namespace: micro
         - name: micro-maxbody-default
@@ -119,6 +125,8 @@ spec:
     - match: Host(`markdown.tools.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-markdown
           namespace: micro
         - name: micro-maxbody-default
@@ -148,6 +156,8 @@ spec:
     - match: Host(`resize.tools.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-resize
           namespace: micro
         - name: micro-maxbody-image
@@ -177,6 +187,8 @@ spec:
     - match: Host(`cron.tools.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-cron
           namespace: micro
         - name: auth-micro-paid
@@ -208,6 +220,8 @@ spec:
     - match: Host(`dns.tools.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-dns
           namespace: micro
         - name: auth-micro-paid
@@ -239,6 +253,8 @@ spec:
     - match: Host(`webhook.tools.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-webhook
           namespace: micro
         - name: micro-maxbody-default
@@ -268,6 +284,8 @@ spec:
     - match: Host(`fmt.tools.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-fmt
           namespace: micro
         - name: micro-maxbody-default
@@ -297,6 +315,8 @@ spec:
     - match: Host(`qr.tools.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-qr
           namespace: micro
         - name: micro-maxbody-default
@@ -329,6 +349,8 @@ spec:
       kind: Rule
       priority: 10
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-editor
           namespace: micro
         - name: cors-editor
@@ -342,6 +364,8 @@ spec:
     - match: Host(`editor.tools.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-editor
           namespace: micro
         - name: cors-editor
@@ -376,6 +400,8 @@ spec:
       kind: Rule
       priority: 10
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-beckflow
           namespace: micro
         - name: cors-beckflow
@@ -389,6 +415,8 @@ spec:
     - match: Host(`beckflow.tools.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-beckflow
           namespace: micro
         - name: cors-beckflow
@@ -421,6 +449,8 @@ spec:
     - match: Host(`auth.tools.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-hash
           namespace: micro
         - name: micro-ip-whitelist
@@ -452,6 +482,8 @@ spec:
     - match: Host(`knit.tools.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-knit
           namespace: micro
         - name: micro-maxbody-default
@@ -481,6 +513,8 @@ spec:
     - match: Host(`knit-studio.tools.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: rate-limit-knit-studio
           namespace: micro
         - name: micro-maxbody-default

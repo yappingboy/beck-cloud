@@ -121,6 +121,9 @@ spec:
   - websecure
   routes:
   - match: Host(`services.becklab.cloud`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     priority: 5
     services:

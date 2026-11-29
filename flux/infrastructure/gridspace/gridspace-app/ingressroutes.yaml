@@ -31,6 +31,8 @@ spec:
         - name: gridspace
           port: 8080
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: gridspace-kiri-root-redirect
   tls:
     secretName: kiri-tls
@@ -63,6 +65,8 @@ spec:
         - name: gridspace
           port: 8080
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: gridspace-mesh-root-redirect
   tls:
     secretName: mesh-tls
@@ -95,6 +99,8 @@ spec:
         - name: gridspace
           port: 8080
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: gridspace-void-root-redirect
   tls:
     secretName: void-tls

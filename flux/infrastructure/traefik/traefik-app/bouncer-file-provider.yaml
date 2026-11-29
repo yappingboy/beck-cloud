@@ -42,7 +42,11 @@ data:
             customRequestHeaders:
               X-Forwarded-Proto: "https"
             customResponseHeaders:
-              Content-Security-Policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+              # NOTE: Content-Security-Policy is intentionally NOT set here.
+              # Entrypoint-default middleware wraps router middleware in Traefik v3,
+              # so a CSP set here could not be overridden per-service (Vaultwarden
+              # needs wasm-unsafe-eval, Keycloak inline scripts). CSP is applied by
+              # the route-level security-headers / *-csp-override middlewares instead.
               X-Content-Type-Options: "nosniff"
               X-Frame-Options: "DENY"
               Permissions-Policy: "geolocation=(), microphone=(), camera=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()"

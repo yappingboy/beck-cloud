@@ -81,6 +81,9 @@ spec:
   - websecure
   routes:
   - match: Host(`fdm.becklab.cloud`) && PathPrefix(`/api`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: fdmmonster
@@ -91,6 +94,8 @@ spec:
     - name: fdmmonster
       port: 4000
     middlewares:
+    - name: security-headers
+      namespace: traefik
     - name: sso-admin-chain
       namespace: identity
   tls:

@@ -268,51 +268,81 @@ spec:
   - websecure
   routes:
   - match: Host(`manyfold.becklab.cloud`) && Path(`/oauth/token`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: manyfold
       port: 3214
   - match: Host(`manyfold.becklab.cloud`) && PathPrefix(`/oauth/`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: manyfold
       port: 3214
   - match: Host(`manyfold.becklab.cloud`) && PathPrefix(`/models`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: manyfold
       port: 3214
   - match: Host(`manyfold.becklab.cloud`) && PathPrefix(`/collections`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: manyfold
       port: 3214
   - match: Host(`manyfold.becklab.cloud`) && PathPrefix(`/creators`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: manyfold
       port: 3214
   - match: Host(`manyfold.becklab.cloud`) && PathPrefix(`/upload`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: manyfold
       port: 3214
   - match: Host(`manyfold.becklab.cloud`) && PathPrefix(`/api`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: manyfold
       port: 3214
   - match: Host(`manyfold.becklab.cloud`) && PathPrefix(`/nodeinfo`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: manyfold
       port: 3214
   - match: Host(`manyfold.becklab.cloud`) && PathPrefix(`/oembed`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: manyfold
       port: 3214
   - match: Host(`manyfold.becklab.cloud`) && PathPrefix(`/.well-known`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: manyfold
@@ -323,6 +353,8 @@ spec:
     - name: manyfold
       port: 3214
     middlewares:
+    - name: security-headers
+      namespace: traefik
     - name: sso-admin-chain
       namespace: identity
   tls:

@@ -93,6 +93,8 @@ spec:
     - name: prowlarr
       port: 9696
     middlewares:
+    - name: security-headers
+      namespace: traefik
     - name: sso-admin-chain
       namespace: identity
   tls:

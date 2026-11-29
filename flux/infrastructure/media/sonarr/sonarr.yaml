@@ -108,6 +108,8 @@ spec:
     - name: sonarr
       port: 8989
     middlewares:
+    - name: security-headers
+      namespace: traefik
     - name: sso-admin-chain
       namespace: identity
   tls:

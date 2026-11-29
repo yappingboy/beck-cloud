@@ -13,6 +13,9 @@ spec:
   routes:
   # API routes — bypass SSO, serve directly
   - match: Host(`admin.becklab.cloud`) && PathPrefix(`/api/`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     priority: 10
     services:
@@ -24,6 +27,8 @@ spec:
     kind: Rule
     priority: 5
     middlewares:
+    - name: security-headers
+      namespace: traefik
     - name: sso-admin-chain
     services:
     - name: admin-panel

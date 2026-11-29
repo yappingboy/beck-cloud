@@ -177,6 +177,8 @@ spec:
     - name: qbit-gluetun
       port: 8080
     middlewares:
+    - name: security-headers
+      namespace: traefik
     - name: sso-admin-chain
       namespace: identity
   tls:

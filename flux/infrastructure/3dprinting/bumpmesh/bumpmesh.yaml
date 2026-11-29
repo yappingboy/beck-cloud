@@ -106,6 +106,9 @@ spec:
   - websecure
   routes:
   - match: Host(`bump.becklab.cloud`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: bumpmesh

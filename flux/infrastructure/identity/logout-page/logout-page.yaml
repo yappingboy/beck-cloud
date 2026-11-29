@@ -86,6 +86,9 @@ spec:
   - websecure
   routes:
   - match: Host(`logout.becklab.cloud`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: logout-page

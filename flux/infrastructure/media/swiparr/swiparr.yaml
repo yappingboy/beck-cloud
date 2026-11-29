@@ -133,6 +133,8 @@ spec:
     - name: swiparr
       port: 4321
     middlewares:
+    - name: security-headers
+      namespace: traefik
     - name: sso-media-chain
       namespace: identity
   tls:

@@ -102,6 +102,9 @@ spec:
   - websecure
   routes:
   - match: Host(`audio.becklab.cloud`) && (PathPrefix(`/audiobookshelf/api`) || PathPrefix(`/audiobookshelf/hls`) || PathPrefix(`/audiobookshelf/socket.io`) || PathPrefix(`/audiobookshelf/share`) || PathPrefix(`/audiobookshelf/public`) || PathPrefix(`/audiobookshelf/healthcheck`) || PathPrefix(`/healthcheck`))
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     services:
     - name: audiobookshelf
@@ -112,6 +115,8 @@ spec:
     - name: audiobookshelf
       port: 80
     middlewares:
+    - name: security-headers
+      namespace: traefik
     - name: sso-media-chain
       namespace: identity
   tls:

@@ -111,6 +111,9 @@ spec:
   - websecure
   routes:
   - match: Host(`user-invite.becklab.cloud`) && PathPrefix(`/.well-known/acme-challenge/`)
+    middlewares:
+      - name: security-headers
+        namespace: traefik
     kind: Rule
     priority: 10
     services:
@@ -119,6 +122,8 @@ spec:
   - match: Host(`user-invite.becklab.cloud`)
     kind: Rule
     middlewares:
+    - name: security-headers
+      namespace: traefik
     - name: sso-admin-chain
       namespace: identity
     services:
