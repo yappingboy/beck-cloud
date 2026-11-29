@@ -93,6 +93,10 @@ spec:
           capabilities:
             drop:
             - ALL
+            add:
+            - CHOWN
+            - DAC_OVERRIDE
+            - FOWNER
       containers:
       - name: postfix
         image: docker.io/mwader/postfix-relay@sha256:c34e2d6cb2394a3c552592ec63d67c9705b3c7327cc7530abac05eee5082ffa6
@@ -144,6 +148,12 @@ spec:
             - ALL
             add:
             - NET_BIND_SERVICE
+            - CHOWN
+            - DAC_OVERRIDE
+            - FOWNER
+            - SETUID
+            - SETGID
+            - KILL
       volumes:
       - name: config
         configMap:

@@ -61,6 +61,8 @@ spec:
             - CHOWN
             - DAC_OVERRIDE
             - FOWNER
+            - SETUID
+            - SETGID
             drop:
             - ALL
         volumeMounts:

@@ -106,6 +106,12 @@ spec:
           capabilities:
             drop:
             - ALL
+            add:
+            - CHOWN
+            - DAC_OVERRIDE
+            - FOWNER
+            - SETGID
+            - SETUID
       - name: esphome
         image: ghcr.io/esphome/esphome:2025.2.0
         ports:

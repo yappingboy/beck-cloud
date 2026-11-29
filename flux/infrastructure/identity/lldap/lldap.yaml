@@ -63,6 +63,12 @@ spec:
           capabilities:
             drop:
             - ALL
+            add:
+            - CHOWN
+            - DAC_OVERRIDE
+            - FOWNER
+            - SETUID
+            - SETGID
       volumes:
       - name: data
         persistentVolumeClaim:

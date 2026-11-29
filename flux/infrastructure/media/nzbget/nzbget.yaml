@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: nzbget
-        image: lscr.io/linuxserver/nzbget:24.3
+        image: lscr.io/linuxserver/nzbget@sha256:c2c2d92d62e6c1c2ed054fc0bbfc9ca3629b38ba7d10714af0031a46ea92e18d
         resources:
           limits:
             cpu: 4000m
