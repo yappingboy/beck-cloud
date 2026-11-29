@@ -152,7 +152,7 @@
         state: restarted
         daemon_reload: true
 
-    - name: Restart FireEdge (pick up :auth: opennebula)
+    - name: "Restart FireEdge (pick up :auth: opennebula)"
       ansible.builtin.systemd:
         name: opennebula-fireedge
         state: restarted

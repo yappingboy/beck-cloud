@@ -54,6 +54,7 @@
   tasks:
     # ── Sanity check ───────────────────────────────────────────────────────
     - name: Verify OpenNebula API is reachable
+      no_log: true
       ansible.builtin.command: onehost list
       environment: "{{ one_auth }}"
       register: onehost_check
@@ -73,6 +74,7 @@
 
     # ── Ubuntu cloud image ─────────────────────────────────────────────────
     - name: Check if Ubuntu image already exists in OpenNebula
+      no_log: true
       ansible.builtin.command: oneimage show {{ one_k3s_image }}
       environment: "{{ one_auth }}"
       register: image_check
@@ -99,11 +101,13 @@
       when: image_check.rc != 0
 
     - name: Create image in OpenNebula datastore
+      no_log: true
       ansible.builtin.command: oneimage create /var/tmp/one-image.tmpl --datastore default
       environment: "{{ one_auth }}"
       when: image_check.rc != 0
 
     - name: Wait for image to reach READY or USED state (up to 10 min)
+      no_log: true
       ansible.builtin.shell: |
         for i in $(seq 1 60); do
           state=$(oneimage show "{{ one_k3s_image }}" --json \
@@ -119,6 +123,7 @@
 
     # ── VM templates ───────────────────────────────────────────────────────
     - name: Check if VM template exists
+      no_log: true
       ansible.builtin.command: onetemplate show {{ item.name }}-tpl
       environment: "{{ one_auth }}"
       register: template_check
@@ -129,6 +134,7 @@
         label: "{{ item.name }}"
 
     - name: Write VM template file
+      no_log: true
       ansible.builtin.copy:
         content: |
           NAME   = "{{ item.item.name }}-tpl"
@@ -168,6 +174,7 @@
         label: "{{ item.item.name }}"
 
     - name: Create VM template in OpenNebula
+      no_log: true
       ansible.builtin.command: onetemplate create /tmp/{{ item.item.name }}-tpl.tmpl
       environment: "{{ one_auth }}"
       when: item.rc != 0
@@ -176,6 +183,7 @@
         label: "{{ item.item.name }}"
 
     - name: Update VM template in OpenNebula (if already exists)
+      no_log: true
       ansible.builtin.command: onetemplate update {{ item.item.name }}-tpl /tmp/{{ item.item.name }}-tpl.tmpl
       environment: "{{ one_auth }}"
       when: item.rc == 0
@@ -185,6 +193,7 @@
 
     # ── Instantiate VMs ────────────────────────────────────────────────────
     - name: Check if VM already exists
+      no_log: true
       ansible.builtin.command: onevm show {{ item.name }}
       environment: "{{ one_auth }}"
       register: vm_check
@@ -241,6 +250,7 @@
 
     # ── Wait for VMs to be RUNNING ─────────────────────────────────────────
     - name: Wait for VM to reach RUNNING state
+      no_log: true
       ansible.builtin.shell: |
         for i in $(seq 1 30); do
           state=$(onevm show "{{ item.name }}" --json \
@@ -293,6 +303,7 @@
 
     # ── Gather IPs ─────────────────────────────────────────────────────────
     - name: Get VM IP address
+      no_log: true
       ansible.builtin.shell: |
         onevm show {{ item.name }} --json \
           | python3 -c "import sys,json; d=json.load(sys.stdin); n=d['VM']['TEMPLATE']['NIC']; print(n['IP'] if isinstance(n,dict) else n[0]['IP'])"
@@ -305,6 +316,7 @@
 
   post_tasks:
     - name: List all VMs
+      no_log: true
       ansible.builtin.command: onevm list
       environment: "{{ one_auth }}"
       register: vm_list

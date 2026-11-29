@@ -64,6 +64,7 @@
         creates: /var/lib/one/.ssh/id_rsa
 
     - name: Append oneadmin public key to authorized_keys
+      no_log: true
       ansible.builtin.shell: |
         cat /var/lib/one/.ssh/id_rsa.pub >> /var/lib/one/.ssh/authorized_keys
         chmod 600 /var/lib/one/.ssh/authorized_keys
@@ -72,6 +73,7 @@
       changed_when: true
 
     - name: Populate oneadmin known_hosts (localhost, IP, and AIO hostname)
+      no_log: true
       ansible.builtin.shell: |
         set -e
         KNOWN=/var/lib/one/.ssh/known_hosts
@@ -221,6 +223,7 @@
 
     # ── Add KVM host (AIO: localhost) ──────────────────────────────────────
     - name: Check if KVM host already registered
+      no_log: true
       ansible.builtin.command: onehost show {{ homelab_hostname }}
       environment:
         ONE_AUTH: /var/lib/one/.one/one_auth
@@ -229,12 +232,14 @@
       changed_when: false
 
     - name: Add localhost as KVM node
+      no_log: true
       ansible.builtin.command: onehost create {{ homelab_hostname }} -i kvm -v kvm
       environment:
         ONE_AUTH: /var/lib/one/.one/one_auth
       when: onehost_check.rc != 0
 
     - name: Wait for KVM host to reach MONITORED state (up to 120s)
+      no_log: true
       ansible.builtin.shell: |
         onehost list --no-header | grep {{ homelab_hostname }} | grep -w MONITORED
       environment:
@@ -316,6 +321,7 @@
     # Must be the first custom datastore created so it lands on ID 101,
     # matching the /var/lib/one/datastores/101 mount from 01-lvm-storage.yml.
     - name: Check if Tank datastore already exists
+      no_log: true
       ansible.builtin.command: onedatastore show {{ one_media_datastore_name }}
       environment:
         ONE_AUTH: /var/lib/one/.one/one_auth
@@ -342,6 +348,7 @@
       when: tank_ds_check.rc != 0
 
     - name: Get Tank datastore ID
+      no_log: true
       ansible.builtin.shell: |
         onedatastore show {{ one_media_datastore_name }} | awk '/^ID[[:space:]]*:/{print $NF; exit}'
       environment:
@@ -351,6 +358,7 @@
 
     # ── BecklabMedia DATABLOCK image (sparse, persistent) ────────────────
     - name: Check if BecklabMedia image already exists
+      no_log: true
       ansible.builtin.command: oneimage show {{ one_media_image_name }}
       environment:
         ONE_AUTH: /var/lib/one/.one/one_auth
@@ -372,6 +380,7 @@
       when: media_img_check.rc != 0
 
     - name: Create BecklabMedia DATABLOCK image
+      no_log: true
       ansible.builtin.command: >
         oneimage create /tmp/becklab-media.one
         --datastore {{ tank_ds_id.stdout | trim }}
@@ -380,6 +389,7 @@
       when: media_img_check.rc != 0
 
     - name: Wait for BecklabMedia image to be READY
+      no_log: true
       ansible.builtin.shell: |
         oneimage show {{ one_media_image_name }} | awk '/^STATE[[:space:]]*:/{print $NF; exit}'
       environment:
@@ -394,6 +404,7 @@
     # (LN_TARGET). Non-persistent would clone the full 40TiB into DS 0 and blow
     # out system datastore capacity → "not enough capacity on datastores".
     - name: Ensure BecklabMedia image is persistent
+      no_log: true
       ansible.builtin.command: oneimage persistent {{ one_media_image_name }}
       environment:
         ONE_AUTH: /var/lib/one/.one/one_auth
