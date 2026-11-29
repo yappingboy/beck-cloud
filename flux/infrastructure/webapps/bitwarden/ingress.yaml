@@ -13,6 +13,8 @@ spec:
         - name: bitwarden-secrets-manager
           port: 80
           scheme: http
-      middlewares: []
+      middlewares:
+        - name: vw-csp-override
+          namespace: traefik
   tls:
     secretName: bw-tls
