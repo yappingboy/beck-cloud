@@ -206,7 +206,7 @@ spec:
           valueFrom:
             secretKeyRef:
               name: manyfold-secret-key
-              key: secret-key-base
+              key: secret-key
         - name: HOSTNAME
           value: manyfold.becklab.cloud
         - name: PUID
