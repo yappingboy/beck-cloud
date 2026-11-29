@@ -34,6 +34,9 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: identity
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: micro
       ports:
         - port: 6379
           protocol: TCP

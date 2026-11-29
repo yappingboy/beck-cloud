@@ -75,6 +75,13 @@ spec:
       labels:
         app: admin-panel-api
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       imagePullSecrets:
         - name: ghcr-credentials
       serviceAccountName: admin-panel-sa
@@ -82,6 +89,10 @@ spec:
         - name: admin-panel-api
           image: ghcr.io/yappingboy/admin-panel@sha256:363f2517d880a9885e55aa3f2f5124bfd0e989e64f54794d09fc738b3675808c
           imagePullPolicy: Always
+          securityContext:
+            capabilities:
+              drop:
+                - ALL
           ports:
             - containerPort: 8080
               name: http

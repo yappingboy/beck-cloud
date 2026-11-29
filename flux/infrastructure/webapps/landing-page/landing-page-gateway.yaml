@@ -32,7 +32,12 @@ spec:
         prometheus.io/port: "8080"
     spec:
       securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       imagePullSecrets:
       - name: ghcr-credentials
       containers:
@@ -40,6 +45,9 @@ spec:
         image: ghcr.io/yappingboy/becklab-landing@sha256:129b54755827de7c061289696eb995af61f6d91a8533bae4d0f369f7ef68144d
         securityContext:
           runAsGroup: 1000
+          capabilities:
+            drop:
+            - ALL
         ports:
         - containerPort: 8080
           name: http
