@@ -5,4 +5,3 @@ resources:
   - dashboard-ingress.yaml
   - helmrelease.yaml
   - middlewares.yaml
-  - bouncer-middleware-namespaces.yaml
