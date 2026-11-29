@@ -152,6 +152,7 @@ spec:
             - SETGID
             - KILL
             - MKNOD
+            - SYS_CHROOT
       volumes:
       - name: config
         configMap:
