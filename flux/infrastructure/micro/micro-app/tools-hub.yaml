@@ -85,8 +85,6 @@ spec:
   - match: Host(`tools.becklab.cloud`)
     kind: Rule
     middlewares:
-    - name: security-headers
-      namespace: traefik
     - name: rate-limit-tools-hub
       namespace: micro
     services:

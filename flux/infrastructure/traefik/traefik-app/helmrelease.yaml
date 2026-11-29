@@ -27,8 +27,8 @@ spec:
       - "--serversTransport.insecureSkipVerify=false"
       - "--providers.file.directory=/etc/traefik/dynamic"
       - "--providers.file.watch=true"
-      - "--entrypoints.web.http.middlewares=crowdsec-bouncer@file"
-      - "--entrypoints.websecure.http.middlewares=crowdsec-bouncer@file"
+      - "--entrypoints.web.http.middlewares=secure-chain@file"
+      - "--entrypoints.websecure.http.middlewares=secure-chain@file"
     logs:
       general:
         level: INFO

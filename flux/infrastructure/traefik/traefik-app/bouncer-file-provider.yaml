@@ -1,6 +1,10 @@
-# Dynamic (file-provider) config for the CrowdSec bouncer.
+# Dynamic (file-provider) config for the CrowdSec bouncer + global edge chain.
 # The file provider is global, so entrypoint-level middleware refs resolve
 # regardless of router namespace (kubernetescrd entrypoint refs do not).
+# secure-chain = crowdsec bouncer + full security headers (CSP, Referrer-Policy,
+# Permissions-Policy, HSTS, ...) applied as the default middleware on BOTH the
+# web and websecure entrypoints, so every router is covered without per-route
+# refs. Route-level security-headers refs were removed to avoid double headers.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -25,3 +29,25 @@ data:
                 - "10.0.0.0/8"
                 - "172.16.0.0/16"
                 - "192.168.0.0/16"
+        edge-headers:
+          headers:
+            stsSeconds: 31536000
+            stsIncludeSubdomains: true
+            stsPreload: true
+            forceSTSHeader: true
+            frameDeny: true
+            contentTypeNosniff: true
+            browserXssFilter: true
+            referrerPolicy: no-referrer-when-downgrade
+            customRequestHeaders:
+              X-Forwarded-Proto: "https"
+            customResponseHeaders:
+              Content-Security-Policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+              X-Content-Type-Options: "nosniff"
+              X-Frame-Options: "DENY"
+              Permissions-Policy: "geolocation=(), microphone=(), camera=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()"
+        secure-chain:
+          chain:
+            middlewares:
+              - crowdsec-bouncer
+              - edge-headers

@@ -2,10 +2,10 @@
 # Micro Services Middleware Stack
 # ============================================================
 # All middlewares live in the `micro` namespace.
-# `security-headers` is in `traefik` namespace (already exists).
+# `security-headers` (traefik ns) is superseded by the global entrypoint secure-chain@file for new routes.
 #
 # Middleware chain per service:
-#   1. security-headers (traefik ns) — HSTS, X-Frame-Deny, etc.
+#   1. security-headers: now applied fleet-wide at the web/websecure entrypoints (secure-chain@file); no per-route ref needed
 #   2. rate-limit-<service> (micro ns) — per-service rate limit
 #   3. auth-micro-paid (micro ns) — optional, for paid-tier services
 #   4. cors-<service> (micro ns) — optional, for browser-facing services
