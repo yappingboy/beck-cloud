@@ -22,18 +22,27 @@ spec:
         app: emdr
     spec:
       containers:
-        - name: nginx
-          image: ghcr.io/yappingboy/emdr@sha256:6c4b733218cd32cad67e8381abca954661b265f8d6d5479162f52b5a883b03e9
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 80
-              name: http
-          resources:
-            limits:
-              cpu: 100m
-              memory: 64Mi
-            requests:
-              cpu: 25m
-              memory: 32Mi
+      - name: nginx
+        image: ghcr.io/yappingboy/emdr@sha256:6c4b733218cd32cad67e8381abca954661b265f8d6d5479162f52b5a883b03e9
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 80
+          name: http
+        resources:
+          limits:
+            cpu: 100m
+            memory: 64Mi
+          requests:
+            cpu: 25m
+            memory: 32Mi
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+            add:
+            - NET_BIND_SERVICE
       imagePullSecrets:
-        - name: ghcr-credentials
+      - name: ghcr-credentials
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault

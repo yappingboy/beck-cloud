@@ -19,54 +19,67 @@ spec:
         kubernetes.io/hostname: ip-192-168-100-11
       securityContext:
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: jellyfin
-          image: lscr.io/linuxserver/jellyfin:1.11.3
-          resources:
-            limits:
-              cpu: "8"
-              memory: 8Gi
-            requests:
-              cpu: 1
-              memory: 2Gi
-          env:
-            - name: PUID
-              value: "1000"
-            - name: PGID
-              value: "1000"
-            - name: TZ
-              value: America/New_York
-          ports:
-            - containerPort: 8096
-              name: http
-              protocol: TCP
-          volumeMounts:
-            - name: config
-              mountPath: /config
-            - name: media-movies
-              mountPath: /data/movies
-            - name: media-shows
-              mountPath: /data/shows
-            - name: media-anime
-              mountPath: /data/anime
-            - name: media-youtube
-              mountPath: /data/youtube
-      volumes:
+      - name: jellyfin
+        image: lscr.io/linuxserver/jellyfin:1.11.3
+        resources:
+          limits:
+            cpu: '8'
+            memory: 8Gi
+          requests:
+            cpu: 1
+            memory: 2Gi
+        env:
+        - name: PUID
+          value: '1000'
+        - name: PGID
+          value: '1000'
+        - name: TZ
+          value: America/New_York
+        ports:
+        - containerPort: 8096
+          name: http
+          protocol: TCP
+        volumeMounts:
         - name: config
-          persistentVolumeClaim:
-            claimName: jellyfin-config
+          mountPath: /config
         - name: media-movies
-          persistentVolumeClaim:
-            claimName: media-movies
+          mountPath: /data/movies
         - name: media-shows
-          persistentVolumeClaim:
-            claimName: media-shows
+          mountPath: /data/shows
         - name: media-anime
-          persistentVolumeClaim:
-            claimName: media-anime
+          mountPath: /data/anime
         - name: media-youtube
-          persistentVolumeClaim:
-            claimName: media-youtube
+          mountPath: /data/youtube
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+            add:
+            - CHOWN
+            - DAC_OVERRIDE
+            - FOWNER
+            - SETFCAP
+            - SETGID
+            - SETUID
+      volumes:
+      - name: config
+        persistentVolumeClaim:
+          claimName: jellyfin-config
+      - name: media-movies
+        persistentVolumeClaim:
+          claimName: media-movies
+      - name: media-shows
+        persistentVolumeClaim:
+          claimName: media-shows
+      - name: media-anime
+        persistentVolumeClaim:
+          claimName: media-anime
+      - name: media-youtube
+        persistentVolumeClaim:
+          claimName: media-youtube
 ---
 apiVersion: v1
 kind: Service
@@ -77,13 +90,12 @@ spec:
   selector:
     app: jellyfin
   ports:
-    - name: http
-      port: 8096
-      targetPort: 8096
-      protocol: TCP
+  - name: http
+    port: 8096
+    targetPort: 8096
+    protocol: TCP
   type: ClusterIP
 ---
-# NodePort — Local network streams
 apiVersion: v1
 kind: Service
 metadata:
@@ -95,11 +107,11 @@ spec:
   selector:
     app: jellyfin
   ports:
-    - name: http
-      protocol: TCP
-      port: 8096
-      targetPort: 8096
-      nodePort: 31096
+  - name: http
+    protocol: TCP
+    port: 8096
+    targetPort: 8096
+    nodePort: 31096
   type: NodePort
 ---
 apiVersion: traefik.io/v1alpha1
@@ -111,12 +123,12 @@ metadata:
     app: jellyfin
 spec:
   entryPoints:
-    - websecure
+  - websecure
   routes:
-    - match: Host(`jellyfin.becklab.cloud`)
-      kind: Rule
-      services:
-        - name: jellyfin
-          port: 8096
+  - match: Host(`jellyfin.becklab.cloud`)
+    kind: Rule
+    services:
+    - name: jellyfin
+      port: 8096
   tls:
     secretName: jellyfin-tls

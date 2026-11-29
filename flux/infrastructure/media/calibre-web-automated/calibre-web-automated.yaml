@@ -7,8 +7,6 @@ metadata:
     app: calibre-web-automated
 spec:
   replicas: 1
-  # Calibre library is a file-based sqlite setup; concurrent writers risk
-  # corruption. Upstream k8s example: single replica + Recreate.
   strategy:
     type: Recreate
   selector:
@@ -23,62 +21,63 @@ spec:
         kubernetes.io/hostname: ip-192-168-100-11
       securityContext:
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: calibre-web-automated
-          image: crocodilestick/calibre-web-automated@sha256:5e00373854247750cc3e4479b492ae09293ff5e06ed10177f226634d97888679
-          resources:
-            limits:
-              cpu: 2000m
-              memory: 2Gi
-            requests:
-              cpu: 250m
-              memory: 512Mi
-          env:
-            - name: PUID
-              value: "1000"
-            - name: PGID
-              value: "1000"
-            - name: TZ
-              value: America/Los_Angeles
-          ports:
-            - containerPort: 8083
-              name: http
-              protocol: TCP
-          volumeMounts:
-            - name: config
-              mountPath: /config
-            - name: media-books
-              mountPath: /calibre-library
-            - name: media-books
-              mountPath: /cwa-book-ingest
-              subPath: .cwa-ingest
-            - name: media-books
-              mountPath: /deleted
-              subPath: .deleted
-          startupProbe:
-            httpGet:
-              path: /login
-              port: 8083
-            initialDelaySeconds: 10
-            periodSeconds: 5
-            failureThreshold: 60
-          readinessProbe:
-            httpGet:
-              path: /login
-              port: 8083
-            periodSeconds: 10
-      volumes:
-        # ONE volume for the media-books claim. Three separate volume entries
-        # on the same PVC made kubelet's local-volume publisher time out
-        # ('unmounted volumes=[calibre-library cwa-ingest]: context deadline
-        # exceeded', k3s journal 2026-11-14). subPath mounts on a single
-        # volume are resolved by the runtime instead — no contention.
-        - name: media-books
-          persistentVolumeClaim:
-            claimName: media-books
+      - name: calibre-web-automated
+        image: crocodilestick/calibre-web-automated@sha256:5e00373854247750cc3e4479b492ae09293ff5e06ed10177f226634d97888679
+        resources:
+          limits:
+            cpu: 2000m
+            memory: 2Gi
+          requests:
+            cpu: 250m
+            memory: 512Mi
+        env:
+        - name: PUID
+          value: '1000'
+        - name: PGID
+          value: '1000'
+        - name: TZ
+          value: America/Los_Angeles
+        ports:
+        - containerPort: 8083
+          name: http
+          protocol: TCP
+        volumeMounts:
         - name: config
-          persistentVolumeClaim:
-            claimName: calibre-web-automated-config
+          mountPath: /config
+        - name: media-books
+          mountPath: /calibre-library
+        - name: media-books
+          mountPath: /cwa-book-ingest
+          subPath: .cwa-ingest
+        - name: media-books
+          mountPath: /deleted
+          subPath: .deleted
+        startupProbe:
+          httpGet:
+            path: /login
+            port: 8083
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          failureThreshold: 60
+        readinessProbe:
+          httpGet:
+            path: /login
+            port: 8083
+          periodSeconds: 10
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: media-books
+        persistentVolumeClaim:
+          claimName: media-books
+      - name: config
+        persistentVolumeClaim:
+          claimName: calibre-web-automated-config
 ---
 apiVersion: v1
 kind: Service
@@ -89,16 +88,12 @@ spec:
   selector:
     app: calibre-web-automated
   ports:
-    - name: http
-      port: 8083
-      targetPort: 8083
-      protocol: TCP
+  - name: http
+    port: 8083
+    targetPort: 8083
+    protocol: TCP
   type: ClusterIP
 ---
-# Browser UI stays behind SSO (sso-media-chain). Device clients — OPDS readers,
-# the built-in web reader, Kobo sync, book downloads — cannot do a Keycloak
-# redirect dance, so those path prefixes bypass forwardAuth and fall back to
-# CWA's own user auth (low risk: these endpoints already require a CWA login).
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -108,20 +103,20 @@ metadata:
     app: calibre-web-automated
 spec:
   entryPoints:
-    - websecure
+  - websecure
   routes:
-    - match: Host(`books.becklab.cloud`) && (PathPrefix(`/opds`) || PathPrefix(`/read`) || PathPrefix(`/serve`) || PathPrefix(`/download`) || PathPrefix(`/display`) || PathPrefix(`/images`) || PathPrefix(`/sync`))
-      kind: Rule
-      services:
-        - name: calibre-web-automated
-          port: 8083
-    - match: Host(`books.becklab.cloud`)
-      kind: Rule
-      services:
-        - name: calibre-web-automated
-          port: 8083
-      middlewares:
-        - name: sso-media-chain
-          namespace: identity
+  - match: Host(`books.becklab.cloud`) && (PathPrefix(`/opds`) || PathPrefix(`/read`) || PathPrefix(`/serve`) || PathPrefix(`/download`) || PathPrefix(`/display`) || PathPrefix(`/images`) || PathPrefix(`/sync`))
+    kind: Rule
+    services:
+    - name: calibre-web-automated
+      port: 8083
+  - match: Host(`books.becklab.cloud`)
+    kind: Rule
+    services:
+    - name: calibre-web-automated
+      port: 8083
+    middlewares:
+    - name: sso-media-chain
+      namespace: identity
   tls:
     secretName: books-tls

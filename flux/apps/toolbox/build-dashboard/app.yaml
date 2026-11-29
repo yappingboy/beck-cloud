@@ -17,17 +17,24 @@ spec:
     spec:
       serviceAccountName: dashboard-builder
       containers:
-        - name: server
-          # Rebuilt with each source push; dashboard source lives in
-          # tools/build-dashboard under the beck-cloud repo (see server.js comment).
-          image: ghcr.io/yappingboy/build-dashboard@sha256:bc84c52df34f846c9ef338710badc4819fa2a6b9e2b4d37f50f6a96bea3998c2
-          command: ["/usr/local/bin/node", "/app/server.js"]
-          ports:
-            - containerPort: 8080
-          resources:
-            requests:
-              cpu: 50m
-              memory: 128Mi
-            limits:
-              cpu: 500m
-              memory: 512Mi
+      - name: server
+        image: ghcr.io/yappingboy/build-dashboard@sha256:bc84c52df34f846c9ef338710badc4819fa2a6b9e2b4d37f50f6a96bea3998c2
+        command:
+        - /usr/local/bin/node
+        - /app/server.js
+        ports:
+        - containerPort: 8080
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault

@@ -1,15 +1,11 @@
-# BumpMesh — browser-based mesh texture displacement tool
-# Pure client-side app (no backend) served via nginx:alpine-slim
-# Files downloaded from GitHub on first boot via initContainer into a PVC
-# Source: https://github.com/CNCKitchen/stlTexturizer (aka BumpMesh by CNC Kitchen)
----
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: bumpmesh-html
   namespace: 3dprinting
 spec:
-  accessModes: ["ReadWriteOnce"]
+  accessModes:
+  - ReadWriteOnce
   resources:
     requests:
       storage: 200Mi
@@ -32,38 +28,56 @@ spec:
         app: bumpmesh
     spec:
       initContainers:
-        - name: download
-          image: docker.io/library/busybox:1.37
-          command:
-            - sh
-            - -c
-            - |
-              rm -rf /html/*;
-              cd /tmp && wget -qO- https://github.com/MarkusNiewoehner/BumpMesh/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 BumpMesh-main/index.html BumpMesh-main/style.css BumpMesh-main/logo.png BumpMesh-main/js BumpMesh-main/textures -C /html;
-          volumeMounts:
-            - name: html
-              mountPath: /html
-      containers:
-        - name: nginx
-          image: docker.io/library/nginx:alpine-slim
-          resources:
-            limits:
-              cpu: "1"
-              memory: 256Mi
-            requests:
-              cpu: 10m
-              memory: 32Mi
-          ports:
-            - containerPort: 80
-              name: http
-              protocol: TCP
-          volumeMounts:
-            - name: html
-              mountPath: /usr/share/nginx/html
-      volumes:
+      - name: download
+        image: docker.io/library/busybox:1.37
+        command:
+        - sh
+        - -c
+        - 'rm -rf /html/*;
+
+          cd /tmp && wget -qO- https://github.com/MarkusNiewoehner/BumpMesh/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 BumpMesh-main/index.html BumpMesh-main/style.css BumpMesh-main/logo.png BumpMesh-main/js BumpMesh-main/textures -C /html;
+
+          '
+        volumeMounts:
         - name: html
-          persistentVolumeClaim:
-            claimName: bumpmesh-html
+          mountPath: /html
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+      containers:
+      - name: nginx
+        image: docker.io/library/nginx:alpine-slim
+        resources:
+          limits:
+            cpu: '1'
+            memory: 256Mi
+          requests:
+            cpu: 10m
+            memory: 32Mi
+        ports:
+        - containerPort: 80
+          name: http
+          protocol: TCP
+        volumeMounts:
+        - name: html
+          mountPath: /usr/share/nginx/html
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+            add:
+            - CHOWN
+            - DAC_OVERRIDE
+            - FOWNER
+            - NET_BIND_SERVICE
+      volumes:
+      - name: html
+        persistentVolumeClaim:
+          claimName: bumpmesh-html
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
 ---
 apiVersion: v1
 kind: Service
@@ -74,10 +88,9 @@ spec:
   selector:
     app: bumpmesh
   ports:
-    - port: 80
-      targetPort: 80
+  - port: 80
+    targetPort: 80
   type: ClusterIP
----
 ---
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
@@ -88,12 +101,12 @@ metadata:
     app: bumpmesh
 spec:
   entryPoints:
-    - websecure
+  - websecure
   routes:
-    - match: Host(`bump.becklab.cloud`)
-      kind: Rule
-      services:
-        - name: bumpmesh
-          port: 80
+  - match: Host(`bump.becklab.cloud`)
+    kind: Rule
+    services:
+    - name: bumpmesh
+      port: 80
   tls:
     secretName: bumpmesh-tls

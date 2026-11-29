@@ -19,30 +19,36 @@ spec:
         kubernetes.io/hostname: ip-192-168-100-11
       securityContext:
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: jellyseerr
-          image: seerr/seerr:1.21.0
-          resources:
-            limits:
-              cpu: "1"
-              memory: 2Gi
-            requests:
-              cpu: 200m
-              memory: 512Mi
-          env:
-            - name: LOG_LEVEL
-              value: debug
-          ports:
-            - containerPort: 5055
-              name: http
-              protocol: TCP
-          volumeMounts:
-            - name: config
-              mountPath: /app/config
-      volumes:
+      - name: jellyseerr
+        image: seerr/seerr:1.21.0
+        resources:
+          limits:
+            cpu: '1'
+            memory: 2Gi
+          requests:
+            cpu: 200m
+            memory: 512Mi
+        env:
+        - name: LOG_LEVEL
+          value: debug
+        ports:
+        - containerPort: 5055
+          name: http
+          protocol: TCP
+        volumeMounts:
         - name: config
-          persistentVolumeClaim:
-            claimName: jellyseerr-config
+          mountPath: /app/config
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: config
+        persistentVolumeClaim:
+          claimName: jellyseerr-config
 ---
 apiVersion: v1
 kind: Service
@@ -53,10 +59,10 @@ spec:
   selector:
     app: jellyseerr
   ports:
-    - name: http
-      port: 5055
-      targetPort: 5055
-      protocol: TCP
+  - name: http
+    port: 5055
+    targetPort: 5055
+    protocol: TCP
   type: ClusterIP
 ---
 apiVersion: traefik.io/v1alpha1
@@ -68,15 +74,15 @@ metadata:
     app: jellyseerr
 spec:
   entryPoints:
-    - websecure
+  - websecure
   routes:
-    - match: Host(`requests.becklab.cloud`)
-      kind: Rule
-      services:
-        - name: jellyseerr
-          port: 5055
-      middlewares:
-        - name: sso-media-chain
-          namespace: identity
+  - match: Host(`requests.becklab.cloud`)
+    kind: Rule
+    services:
+    - name: jellyseerr
+      port: 5055
+    middlewares:
+    - name: sso-media-chain
+      namespace: identity
   tls:
     secretName: jellyseerr-tls

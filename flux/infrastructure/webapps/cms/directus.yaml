@@ -10,7 +10,7 @@ metadata:
   namespace: webapps
 spec:
   accessModes:
-    - ReadWriteOnce
+  - ReadWriteOnce
   storageClassName: local-path
   resources:
     requests:
@@ -34,56 +34,65 @@ spec:
         app: directus
     spec:
       containers:
-        - name: directus
-          image: directus/directus:11
-          resources:
-            requests:
-              cpu: 250m
-              memory: 512Mi
-            limits:
-              cpu: "1"
-              memory: 1Gi
-          ports:
-            - containerPort: 8055
-          env:
-            - name: KEY
-              value: "becklab-cms-secret-key"
-            - name: SECRET
-              value: "becklab-cms-secret"
-            - name: ADMIN_EMAIL
-              value: "admin@becklab.cloud"
-            - name: ADMIN_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: directus-admin-password
-                  key: admin-password
-            - name: DB_CLIENT
-              value: "sqlite3"
-            - name: DB_FILENAME
-              value: "/directus/database/data.db"
-            - name: DB_AUTO_MIGRATE
-              value: "true"
-            - name: PUBLIC_URL
-              value: "https://cms.becklab.cloud"
-            - name: SERVER_DOMAIN
-              value: "cms.becklab.cloud"
-            - name: CORS_ENABLED
-              value: "true"
-            - name: CORS_ORIGIN
-              value: "https://silex.becklab.cloud"
-            - name: CORS_METHODS
-              value: "GET,POST,PATCH,DELETE,OPTIONS"
-            - name: CORS_ALLOWED_HEADERS
-              value: "Content-Type,Authorization,Accept"
-            - name: CORS_CREDENTIALS
-              value: "true"
-          volumeMounts:
-            - name: data
-              mountPath: /directus/database
-      volumes:
+      - name: directus
+        image: directus/directus:11
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: '1'
+            memory: 1Gi
+        ports:
+        - containerPort: 8055
+        env:
+        - name: KEY
+          value: becklab-cms-secret-key
+        - name: SECRET
+          value: becklab-cms-secret
+        - name: ADMIN_EMAIL
+          value: admin@becklab.cloud
+        - name: ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: directus-admin-password
+              key: admin-password
+        - name: DB_CLIENT
+          value: sqlite3
+        - name: DB_FILENAME
+          value: /directus/database/data.db
+        - name: DB_AUTO_MIGRATE
+          value: 'true'
+        - name: PUBLIC_URL
+          value: https://cms.becklab.cloud
+        - name: SERVER_DOMAIN
+          value: cms.becklab.cloud
+        - name: CORS_ENABLED
+          value: 'true'
+        - name: CORS_ORIGIN
+          value: https://silex.becklab.cloud
+        - name: CORS_METHODS
+          value: GET,POST,PATCH,DELETE,OPTIONS
+        - name: CORS_ALLOWED_HEADERS
+          value: Content-Type,Authorization,Accept
+        - name: CORS_CREDENTIALS
+          value: 'true'
+        volumeMounts:
         - name: data
-          persistentVolumeClaim:
-            claimName: directus-data
+          mountPath: /directus/database
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: directus-data
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 1000
 ---
 apiVersion: v1
 kind: Service
@@ -94,9 +103,9 @@ spec:
   selector:
     app: directus
   ports:
-    - name: http
-      port: 8055
-      targetPort: 8055
+  - name: http
+    port: 8055
+    targetPort: 8055
 ---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
@@ -106,11 +115,11 @@ metadata:
 spec:
   headers:
     customResponseHeaders:
-      Access-Control-Allow-Origin: "https://silex.becklab.cloud"
-      Access-Control-Allow-Methods: "GET,POST,PATCH,DELETE,OPTIONS"
-      Access-Control-Allow-Headers: "Content-Type,Authorization,Accept"
-      Access-Control-Allow-Credentials: "true"
-      Access-Control-Max-Age: "86400"
+      Access-Control-Allow-Origin: https://silex.becklab.cloud
+      Access-Control-Allow-Methods: GET,POST,PATCH,DELETE,OPTIONS
+      Access-Control-Allow-Headers: Content-Type,Authorization,Accept
+      Access-Control-Allow-Credentials: 'true'
+      Access-Control-Max-Age: '86400'
 ---
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
@@ -119,24 +128,24 @@ metadata:
   namespace: webapps
 spec:
   entryPoints:
-    - websecure
+  - websecure
   routes:
-    - kind: Rule
-      match: Host(`cms.becklab.cloud`) && Method(`OPTIONS`)
-      middlewares:
-        - name: directus-cors
-      services:
-        - name: directus
-          port: 8055
-    - kind: Rule
-      match: Host(`cms.becklab.cloud`)
-      middlewares:
-        - name: directus-cors
-        - name: sso-admin-chain
-          namespace: identity
-      services:
-        - name: directus
-          port: 8055
+  - kind: Rule
+    match: Host(`cms.becklab.cloud`) && Method(`OPTIONS`)
+    middlewares:
+    - name: directus-cors
+    services:
+    - name: directus
+      port: 8055
+  - kind: Rule
+    match: Host(`cms.becklab.cloud`)
+    middlewares:
+    - name: directus-cors
+    - name: sso-admin-chain
+      namespace: identity
+    services:
+    - name: directus
+      port: 8055
   tls:
     secretName: cms-tls
 ---
@@ -151,4 +160,4 @@ spec:
     name: letsencrypt-prod
     kind: ClusterIssuer
   dnsNames:
-    - cms.becklab.cloud
+  - cms.becklab.cloud

@@ -19,49 +19,62 @@ spec:
         kubernetes.io/hostname: ip-192-168-100-11
       securityContext:
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: sonarr
-          image: lscr.io/linuxserver/sonarr:4.0.11
-          resources:
-            limits:
-              cpu: "4"
-              memory: 4Gi
-            requests:
-              cpu: 200m
-              memory: 512Mi
-          env:
-            - name: PUID
-              value: "1000"
-            - name: PGID
-              value: "1000"
-            - name: TZ
-              value: America/New_York
-          ports:
-            - containerPort: 8989
-              name: http
-              protocol: TCP
-          volumeMounts:
-            - name: config
-              mountPath: /config
-            - name: media-shows
-              mountPath: /data/shows
-            - name: media-anime
-              mountPath: /data/anime
-            - name: media-downloads
-              mountPath: /downloads
-      volumes:
+      - name: sonarr
+        image: lscr.io/linuxserver/sonarr:4.0.11
+        resources:
+          limits:
+            cpu: '4'
+            memory: 4Gi
+          requests:
+            cpu: 200m
+            memory: 512Mi
+        env:
+        - name: PUID
+          value: '1000'
+        - name: PGID
+          value: '1000'
+        - name: TZ
+          value: America/New_York
+        ports:
+        - containerPort: 8989
+          name: http
+          protocol: TCP
+        volumeMounts:
         - name: config
-          persistentVolumeClaim:
-            claimName: sonarr-config
+          mountPath: /config
         - name: media-shows
-          persistentVolumeClaim:
-            claimName: media-shows
+          mountPath: /data/shows
         - name: media-anime
-          persistentVolumeClaim:
-            claimName: media-anime
+          mountPath: /data/anime
         - name: media-downloads
-          persistentVolumeClaim:
-            claimName: media-downloads
+          mountPath: /downloads
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+            add:
+            - CHOWN
+            - DAC_OVERRIDE
+            - FOWNER
+            - SETFCAP
+            - SETGID
+            - SETUID
+      volumes:
+      - name: config
+        persistentVolumeClaim:
+          claimName: sonarr-config
+      - name: media-shows
+        persistentVolumeClaim:
+          claimName: media-shows
+      - name: media-anime
+        persistentVolumeClaim:
+          claimName: media-anime
+      - name: media-downloads
+        persistentVolumeClaim:
+          claimName: media-downloads
 ---
 apiVersion: v1
 kind: Service
@@ -72,10 +85,10 @@ spec:
   selector:
     app: sonarr
   ports:
-    - name: http
-      port: 8989
-      targetPort: 8989
-      protocol: TCP
+  - name: http
+    port: 8989
+    targetPort: 8989
+    protocol: TCP
   type: ClusterIP
 ---
 apiVersion: traefik.io/v1alpha1
@@ -87,15 +100,15 @@ metadata:
     app: sonarr
 spec:
   entryPoints:
-    - websecure
+  - websecure
   routes:
-    - match: Host(`sonarr.becklab.cloud`)
-      kind: Rule
-      services:
-        - name: sonarr
-          port: 8989
-      middlewares:
-        - name: sso-admin-chain
-          namespace: identity
+  - match: Host(`sonarr.becklab.cloud`)
+    kind: Rule
+    services:
+    - name: sonarr
+      port: 8989
+    middlewares:
+    - name: sso-admin-chain
+      namespace: identity
   tls:
     secretName: sonarr-tls

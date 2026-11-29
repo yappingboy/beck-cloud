@@ -18,116 +18,124 @@ spec:
     spec:
       nodeSelector:
         kubernetes.io/hostname: ip-192-168-100-11
-      # Migrations run inside the app entrypoint on first boot (it waits
-      # for Postgres itself); no separate init container is needed.
       containers:
-        - name: tooljet
-          image: tooljet/tooljet:ee-lts-latest
-          # Image's default CMD waits on PGRST_HOST which we don't set;
-          # invoke the same npm start:prod the upstream k8s manifest uses.
-          args: ["npm", "run", "start:prod"]
-          resources:
-            limits:
-              cpu: "2"
-              memory: 3Gi
-            requests:
-              cpu: 500m
-              memory: 1Gi
-          env:
-            - name: TOOLJET_HOST
-              value: https://tooljet.becklab.cloud
-            - name: DEPLOYMENT_PLATFORM
-              value: docker
-            - name: WORKER
-              value: "true"
-            - name: PG_HOST
-              value: tooljet-postgres.webapps.svc.cluster.local
-            - name: PG_PORT
-              value: "5432"
-            - name: PG_USER
-              valueFrom:
-                secretKeyRef:
-                  name: tooljet-db
-                  key: username
-            - name: PG_PASS
-              valueFrom:
-                secretKeyRef:
-                  name: tooljet-db
-                  key: password
-            - name: PG_DB
-              valueFrom:
-                secretKeyRef:
-                  name: tooljet-db
-                  key: database-name
-            - name: TOOLJET_DB
-              valueFrom:
-                secretKeyRef:
-                  name: tooljet-db
-                  key: tooljet-db
-            - name: TOOLJET_DB_HOST
-              value: tooljet-postgres.webapps.svc.cluster.local
-            - name: TOOLJET_DB_PORT
-              value: "5432"
-            - name: TOOLJET_DB_USER
-              valueFrom:
-                secretKeyRef:
-                  name: tooljet-db
-                  key: username
-            - name: TOOLJET_DB_PASS
-              valueFrom:
-                secretKeyRef:
-                  name: tooljet-db
-                  key: password
-            - name: LOCKBOX_MASTER_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: tooljet-db
-                  key: lockbox-master-key
-            - name: SECRET_KEY_BASE
-              valueFrom:
-                secretKeyRef:
-                  name: tooljet-db
-                  key: secret-key-base
-            - name: REDIS_HOST
-              value: localhost
-            - name: REDIS_PORT
-              value: "6379"
-            - name: PGRST_HOST
-              value: localhost:3001
-            - name: PGRST_SERVER_PORT
-              value: "3001"
-            - name: PGRST_JWT_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: tooljet-db
-                  key: pgrst-jwt-secret
-            - name: PGRST_DB_PRE_CONFIG
-              value: postgrest.pre_config
-            - name: PGRST_DB_URI
-              valueFrom:
-                secretKeyRef:
-                  name: tooljet-db
-                  key: pgrst-db-uri
-            - name: PGRST_LOG_LEVEL
-              value: info
-          ports:
-            - containerPort: 3000
-              name: http
-              protocol: TCP
-          volumeMounts:
-            - name: storage
-              mountPath: /opt/tooljet/data
-          livenessProbe:
-            tcpSocket:
-              port: 3000
-            initialDelaySeconds: 120
-            periodSeconds: 30
-          readinessProbe:
-            tcpSocket:
-              port: 3000
-            initialDelaySeconds: 30
-            periodSeconds: 10
-      volumes:
+      - name: tooljet
+        image: tooljet/tooljet:ee-lts-latest
+        args:
+        - npm
+        - run
+        - start:prod
+        resources:
+          limits:
+            cpu: '2'
+            memory: 3Gi
+          requests:
+            cpu: 500m
+            memory: 1Gi
+        env:
+        - name: TOOLJET_HOST
+          value: https://tooljet.becklab.cloud
+        - name: DEPLOYMENT_PLATFORM
+          value: docker
+        - name: WORKER
+          value: 'true'
+        - name: PG_HOST
+          value: tooljet-postgres.webapps.svc.cluster.local
+        - name: PG_PORT
+          value: '5432'
+        - name: PG_USER
+          valueFrom:
+            secretKeyRef:
+              name: tooljet-db
+              key: username
+        - name: PG_PASS
+          valueFrom:
+            secretKeyRef:
+              name: tooljet-db
+              key: password
+        - name: PG_DB
+          valueFrom:
+            secretKeyRef:
+              name: tooljet-db
+              key: database-name
+        - name: TOOLJET_DB
+          valueFrom:
+            secretKeyRef:
+              name: tooljet-db
+              key: tooljet-db
+        - name: TOOLJET_DB_HOST
+          value: tooljet-postgres.webapps.svc.cluster.local
+        - name: TOOLJET_DB_PORT
+          value: '5432'
+        - name: TOOLJET_DB_USER
+          valueFrom:
+            secretKeyRef:
+              name: tooljet-db
+              key: username
+        - name: TOOLJET_DB_PASS
+          valueFrom:
+            secretKeyRef:
+              name: tooljet-db
+              key: password
+        - name: LOCKBOX_MASTER_KEY
+          valueFrom:
+            secretKeyRef:
+              name: tooljet-db
+              key: lockbox-master-key
+        - name: SECRET_KEY_BASE
+          valueFrom:
+            secretKeyRef:
+              name: tooljet-db
+              key: secret-key-base
+        - name: REDIS_HOST
+          value: localhost
+        - name: REDIS_PORT
+          value: '6379'
+        - name: PGRST_HOST
+          value: localhost:3001
+        - name: PGRST_SERVER_PORT
+          value: '3001'
+        - name: PGRST_JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: tooljet-db
+              key: pgrst-jwt-secret
+        - name: PGRST_DB_PRE_CONFIG
+          value: postgrest.pre_config
+        - name: PGRST_DB_URI
+          valueFrom:
+            secretKeyRef:
+              name: tooljet-db
+              key: pgrst-db-uri
+        - name: PGRST_LOG_LEVEL
+          value: info
+        ports:
+        - containerPort: 3000
+          name: http
+          protocol: TCP
+        volumeMounts:
         - name: storage
-          persistentVolumeClaim:
-            claimName: tooljet-storage
+          mountPath: /opt/tooljet/data
+        livenessProbe:
+          tcpSocket:
+            port: 3000
+          initialDelaySeconds: 120
+          periodSeconds: 30
+        readinessProbe:
+          tcpSocket:
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: storage
+        persistentVolumeClaim:
+          claimName: tooljet-storage
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 1000

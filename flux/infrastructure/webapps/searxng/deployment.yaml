@@ -1,6 +1,3 @@
----
-# SearXNG web app
-# https://docs.searxng.org/admin/installation-docker.html
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -22,62 +19,67 @@ spec:
         app: searxng
     spec:
       containers:
-        - name: searxng
-          image: docker.io/searxng/searxng@sha256:462d8dbeadd7c7c304be08d47084f5caba70f47a9145a01fd25990a7944e61b7
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
-          env:
-            - name: SEARXNG_BASE_URL
-              value: "https://searx.becklab.cloud"
-            - name: SEARXNG_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: searxng-secrets
-                  key: secret-key
-            - name: SEARXNG_LIMITER
-              value: "true"
-            - name: SEARXNG_PUBLIC_INSTANCE
-              value: "false"
-            - name: SEARXNG_OPEN_METRICS
-              valueFrom:
-                secretKeyRef:
-                  name: searxng-secrets
-                  key: open-metrics-password
-          envFrom:
-            - configMapRef:
-                name: searxng-config
-          resources:
-            limits:
-              cpu: 500m
-              memory: 512Mi
-            requests:
-              cpu: 100m
-              memory: 256Mi
-          volumeMounts:
-            - name: searxng-config
-              mountPath: /etc/searxng
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: http
-            initialDelaySeconds: 30
-            periodSeconds: 30
-          readinessProbe:
-            httpGet:
-              path: /healthz
-              port: http
-            initialDelaySeconds: 10
-            periodSeconds: 10
-      volumes:
-        - name: searxng-config
-          configMap:
+      - name: searxng
+        image: docker.io/searxng/searxng@sha256:462d8dbeadd7c7c304be08d47084f5caba70f47a9145a01fd25990a7944e61b7
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        env:
+        - name: SEARXNG_BASE_URL
+          value: https://searx.becklab.cloud
+        - name: SEARXNG_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: searxng-secrets
+              key: secret-key
+        - name: SEARXNG_LIMITER
+          value: 'true'
+        - name: SEARXNG_PUBLIC_INSTANCE
+          value: 'false'
+        - name: SEARXNG_OPEN_METRICS
+          valueFrom:
+            secretKeyRef:
+              name: searxng-secrets
+              key: open-metrics-password
+        envFrom:
+        - configMapRef:
             name: searxng-config
+        resources:
+          limits:
+            cpu: 500m
+            memory: 512Mi
+          requests:
+            cpu: 100m
+            memory: 256Mi
+        volumeMounts:
+        - name: searxng-config
+          mountPath: /etc/searxng
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: searxng-config
+        configMap:
+          name: searxng-config
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
 ---
-# Valkey for the bot-protection limiter
-# https://docs.searxng.org/admin/searx.limiter.html
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -99,32 +101,45 @@ spec:
         app: searxng-valkey
     spec:
       containers:
-        - name: valkey
-          image: docker.io/valkey/valkey:9-alpine
-          args:
-            - valkey-server
-            - --save
-            - "30"
-            - "1"
-            - --loglevel
-            - warning
-          ports:
-            - containerPort: 6379
-              name: valkey
-              protocol: TCP
-          resources:
-            limits:
-              cpu: 100m
-              memory: 128Mi
-            requests:
-              cpu: 10m
-              memory: 32Mi
-          volumeMounts:
-            - name: valkey-data
-              mountPath: /data
-      volumes:
+      - name: valkey
+        image: docker.io/valkey/valkey:9-alpine
+        args:
+        - valkey-server
+        - --save
+        - '30'
+        - '1'
+        - --loglevel
+        - warning
+        ports:
+        - containerPort: 6379
+          name: valkey
+          protocol: TCP
+        resources:
+          limits:
+            cpu: 100m
+            memory: 128Mi
+          requests:
+            cpu: 10m
+            memory: 32Mi
+        volumeMounts:
         - name: valkey-data
-          emptyDir: {}
+          mountPath: /data
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+            add:
+            - CHOWN
+            - DAC_OVERRIDE
+            - FOWNER
+            - SETGID
+            - SETUID
+      volumes:
+      - name: valkey-data
+        emptyDir: {}
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
 ---
 apiVersion: v1
 kind: Service
@@ -137,9 +152,9 @@ spec:
   selector:
     app: searxng
   ports:
-    - port: 80
-      targetPort: 8080
-      protocol: TCP
+  - port: 80
+    targetPort: 8080
+    protocol: TCP
 ---
 apiVersion: v1
 kind: Service
@@ -152,6 +167,6 @@ spec:
   selector:
     app: searxng-valkey
   ports:
-    - port: 6379
-      targetPort: valkey
-      protocol: TCP
+  - port: 6379
+    targetPort: valkey
+    protocol: TCP

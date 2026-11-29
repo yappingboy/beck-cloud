@@ -1,14 +1,11 @@
-# GridSpace apps — Kiri:Moto, Mesh:Tool, Void:Form
-# Single container serving all three on port 8080 with path-based routing.
-# Source: https://github.com/GridSpace/grid-apps
----
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: gridspace-data
   namespace: gridspace
 spec:
-  accessModes: ["ReadWriteOnce"]
+  accessModes:
+  - ReadWriteOnce
   resources:
     requests:
       storage: 2Gi
@@ -34,54 +31,56 @@ spec:
         kubernetes.io/hostname: ip-192-168-100-11
       securityContext:
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       imagePullSecrets:
-        - name: ghcr-credentials
+      - name: ghcr-credentials
       containers:
-        - name: gridspace
-          # Pinned: :latest build 878c656 (2026-11-28) ships invalid apps/grid/app.json
-          # and crash-loops ("invalid app.json for apps/grid"). Re-pin or drop the pin
-          # once a fixed image builds. Previous good digest below.
-          image: ghcr.io/yappingboy/becklab-gridspace@sha256:0f2dd852b098916c94a4fc2f3a792c62ece90c3defb63dfa88d86c5a90af24a5
-          resources:
-            limits:
-              cpu: "2"
-              memory: 4Gi
-            requests:
-              cpu: 500m
-              memory: 1Gi
-          env:
-            - name: PUID
-              value: "1000"
-            - name: PGID
-              value: "1000"
-            - name: TZ
-              value: America/Los_Angeles
-            # Run as non-root
-            - name: NODE_ENV
-              value: production
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
-          volumeMounts:
-            - name: data
-              mountPath: /data
-          livenessProbe:
-            httpGet:
-              path: /boot/
-              port: 8080
-            initialDelaySeconds: 30
-            periodSeconds: 15
-          readinessProbe:
-            httpGet:
-              path: /boot/
-              port: 8080
-            initialDelaySeconds: 10
-            periodSeconds: 5
-      volumes:
+      - name: gridspace
+        image: ghcr.io/yappingboy/becklab-gridspace@sha256:0f2dd852b098916c94a4fc2f3a792c62ece90c3defb63dfa88d86c5a90af24a5
+        resources:
+          limits:
+            cpu: '2'
+            memory: 4Gi
+          requests:
+            cpu: 500m
+            memory: 1Gi
+        env:
+        - name: PUID
+          value: '1000'
+        - name: PGID
+          value: '1000'
+        - name: TZ
+          value: America/Los_Angeles
+        - name: NODE_ENV
+          value: production
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        volumeMounts:
         - name: data
-          persistentVolumeClaim:
-            claimName: gridspace-data
+          mountPath: /data
+        livenessProbe:
+          httpGet:
+            path: /boot/
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 15
+        readinessProbe:
+          httpGet:
+            path: /boot/
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: gridspace-data
 ---
 apiVersion: v1
 kind: Service
@@ -92,7 +91,7 @@ spec:
   selector:
     app: gridspace
   ports:
-    - port: 8080
-      targetPort: 8080
-      name: http
+  - port: 8080
+    targetPort: 8080
+    name: http
   type: ClusterIP

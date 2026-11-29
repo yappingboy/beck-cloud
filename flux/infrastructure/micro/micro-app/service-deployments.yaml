@@ -1,18 +1,3 @@
-# ============================================================
-# Service Deployment Manifests for Micro Services
-# ============================================================
-# All services share:
-#   - ImagePullSecret: ghcr-credentials
-#   - Namespace: micro
-#   - Port: 8080
-#   - SecurityContext: runAsNonRoot, runAsUser: 1000
-#   - Liveness/Readiness probes on /healthz:8080
-#   - Prometheus metrics on /metrics:8080 (auto-exposed by container)
-
-# ============================================================
-# 1. Hash Service
-# ============================================================
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -39,39 +24,45 @@ spec:
     spec:
       serviceAccountName: default
       imagePullSecrets:
-        - name: ghcr-credentials
+      - name: ghcr-credentials
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: hasher
-          image: ghcr.io/yappingboy/hash@sha256:520876e18ba3af9fdc923d163a2411cf2783769b9088c4576693a524db0cb754
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
-          resources:
-            requests:
-              memory: 16Mi
-              cpu: 25m
-            limits:
-              memory: 32Mi
-              cpu: 100m
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          readinessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 3
-            periodSeconds: 5
+      - name: hasher
+        image: ghcr.io/yappingboy/hash@sha256:520876e18ba3af9fdc923d163a2411cf2783769b9088c4576693a524db0cb754
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          requests:
+            memory: 16Mi
+            cpu: 25m
+          limits:
+            memory: 32Mi
+            cpu: 100m
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
 ---
 apiVersion: v1
 kind: Service
@@ -85,15 +76,11 @@ spec:
   selector:
     app: hasher
   ports:
-    - port: 8080
-      targetPort: 8080
-      name: http
-      protocol: TCP
+  - port: 8080
+    targetPort: 8080
+    name: http
+    protocol: TCP
   type: ClusterIP
-
-# ============================================================
-# 2. Base64 Converter
-# ============================================================
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -121,39 +108,45 @@ spec:
     spec:
       serviceAccountName: default
       imagePullSecrets:
-        - name: ghcr-credentials
+      - name: ghcr-credentials
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: converter
-          image: ghcr.io/yappingboy/converter@sha256:47f337eaba4fb43d0afc1720dc787f610962ac4f676587fb59c541629b92a3f4
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
-          resources:
-            requests:
-              memory: 16Mi
-              cpu: 25m
-            limits:
-              memory: 32Mi
-              cpu: 100m
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          readinessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 3
-            periodSeconds: 5
+      - name: converter
+        image: ghcr.io/yappingboy/converter@sha256:47f337eaba4fb43d0afc1720dc787f610962ac4f676587fb59c541629b92a3f4
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          requests:
+            memory: 16Mi
+            cpu: 25m
+          limits:
+            memory: 32Mi
+            cpu: 100m
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
 ---
 apiVersion: v1
 kind: Service
@@ -167,15 +160,11 @@ spec:
   selector:
     app: converter
   ports:
-    - port: 8080
-      targetPort: 8080
-      name: http
-      protocol: TCP
+  - port: 8080
+    targetPort: 8080
+    name: http
+    protocol: TCP
   type: ClusterIP
-
-# ============================================================
-# 3. URL Shortener
-# ============================================================
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -203,46 +192,52 @@ spec:
     spec:
       serviceAccountName: default
       imagePullSecrets:
-        - name: ghcr-credentials
+      - name: ghcr-credentials
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: url-shortener
-          image: ghcr.io/yappingboy/url-shortener@sha256:06c443ded0bfa897dd0a20e0cae1b2832ad8c63b1f2f2618d5d5cd60b04404f0
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
-          resources:
-            requests:
-              memory: 32Mi
-              cpu: 25m
-            limits:
-              memory: 64Mi
-              cpu: 100m
-          volumeMounts:
-            - name: sqlite-data
-              mountPath: /data
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          readinessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 3
-            periodSeconds: 5
-      volumes:
+      - name: url-shortener
+        image: ghcr.io/yappingboy/url-shortener@sha256:06c443ded0bfa897dd0a20e0cae1b2832ad8c63b1f2f2618d5d5cd60b04404f0
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          requests:
+            memory: 32Mi
+            cpu: 25m
+          limits:
+            memory: 64Mi
+            cpu: 100m
+        volumeMounts:
         - name: sqlite-data
-          persistentVolumeClaim:
-            claimName: micro-storage
+          mountPath: /data
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: sqlite-data
+        persistentVolumeClaim:
+          claimName: micro-storage
 ---
 apiVersion: v1
 kind: Service
@@ -256,15 +251,11 @@ spec:
   selector:
     app: url-shortener
   ports:
-    - port: 8080
-      targetPort: 8080
-      name: http
-      protocol: TCP
+  - port: 8080
+    targetPort: 8080
+    name: http
+    protocol: TCP
   type: ClusterIP
-
-# ============================================================
-# 4. QR Code Generator
-# ============================================================
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -292,39 +283,45 @@ spec:
     spec:
       serviceAccountName: default
       imagePullSecrets:
-        - name: ghcr-credentials
+      - name: ghcr-credentials
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: qr-generator
-          image: ghcr.io/yappingboy/qr-generator@sha256:ff05aee6d7336651ee66132e5c039b0eb0f3a4a9c098b3038dd6b01e3d063517
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
-          resources:
-            requests:
-              memory: 16Mi
-              cpu: 25m
-            limits:
-              memory: 32Mi
-              cpu: 100m
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          readinessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 3
-            periodSeconds: 5
+      - name: qr-generator
+        image: ghcr.io/yappingboy/qr-generator@sha256:ff05aee6d7336651ee66132e5c039b0eb0f3a4a9c098b3038dd6b01e3d063517
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          requests:
+            memory: 16Mi
+            cpu: 25m
+          limits:
+            memory: 32Mi
+            cpu: 100m
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
 ---
 apiVersion: v1
 kind: Service
@@ -338,15 +335,11 @@ spec:
   selector:
     app: qr-generator
   ports:
-    - port: 8080
-      targetPort: 8080
-      name: http
-      protocol: TCP
+  - port: 8080
+    targetPort: 8080
+    name: http
+    protocol: TCP
   type: ClusterIP
-
-# ============================================================
-# 5. YAML/JSON Formatter
-# ============================================================
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -374,39 +367,45 @@ spec:
     spec:
       serviceAccountName: default
       imagePullSecrets:
-        - name: ghcr-credentials
+      - name: ghcr-credentials
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: yaml-json-tool
-          image: ghcr.io/yappingboy/yaml-json-tool@sha256:826a248ac609f0e65f4cea2c9f135ed9291c7dbb14f93eccecc9ccafab24e5cd
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
-          resources:
-            requests:
-              memory: 16Mi
-              cpu: 25m
-            limits:
-              memory: 32Mi
-              cpu: 100m
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          readinessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 3
-            periodSeconds: 5
+      - name: yaml-json-tool
+        image: ghcr.io/yappingboy/yaml-json-tool@sha256:826a248ac609f0e65f4cea2c9f135ed9291c7dbb14f93eccecc9ccafab24e5cd
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          requests:
+            memory: 16Mi
+            cpu: 25m
+          limits:
+            memory: 32Mi
+            cpu: 100m
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
 ---
 apiVersion: v1
 kind: Service
@@ -420,15 +419,11 @@ spec:
   selector:
     app: yaml-json-tool
   ports:
-    - port: 8080
-      targetPort: 8080
-      name: http
-      protocol: TCP
+  - port: 8080
+    targetPort: 8080
+    name: http
+    protocol: TCP
   type: ClusterIP
-
-# ============================================================
-# 6. Webhook Relay
-# ============================================================
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -456,46 +451,52 @@ spec:
     spec:
       serviceAccountName: default
       imagePullSecrets:
-        - name: ghcr-credentials
+      - name: ghcr-credentials
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: webhook-relay
-          image: ghcr.io/yappingboy/webhook-relay@sha256:271321a0ea83035d7dc2f25bb96d5d09defd3216acbccd6a36e472e0487c9af9
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
-          resources:
-            requests:
-              memory: 32Mi
-              cpu: 25m
-            limits:
-              memory: 64Mi
-              cpu: 100m
-          volumeMounts:
-            - name: sqlite-data
-              mountPath: /data
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          readinessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 3
-            periodSeconds: 5
-      volumes:
+      - name: webhook-relay
+        image: ghcr.io/yappingboy/webhook-relay@sha256:271321a0ea83035d7dc2f25bb96d5d09defd3216acbccd6a36e472e0487c9af9
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          requests:
+            memory: 32Mi
+            cpu: 25m
+          limits:
+            memory: 64Mi
+            cpu: 100m
+        volumeMounts:
         - name: sqlite-data
-          persistentVolumeClaim:
-            claimName: micro-storage
+          mountPath: /data
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: sqlite-data
+        persistentVolumeClaim:
+          claimName: micro-storage
 ---
 apiVersion: v1
 kind: Service
@@ -509,15 +510,11 @@ spec:
   selector:
     app: webhook-relay
   ports:
-    - port: 8080
-      targetPort: 8080
-      name: http
-      protocol: TCP
+  - port: 8080
+    targetPort: 8080
+    name: http
+    protocol: TCP
   type: ClusterIP
-
-# ============================================================
-# 7. Cron Jobs
-# ============================================================
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -545,46 +542,52 @@ spec:
     spec:
       serviceAccountName: default
       imagePullSecrets:
-        - name: ghcr-credentials
+      - name: ghcr-credentials
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: cron-jobs
-          image: ghcr.io/yappingboy/cron-jobs@sha256:1c5d246f3b2274c86e63aee1bec2d56cd0777955a677f1f6d617bf527a11dbb0
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
-          resources:
-            requests:
-              memory: 32Mi
-              cpu: 25m
-            limits:
-              memory: 64Mi
-              cpu: 100m
-          volumeMounts:
-            - name: sqlite-data
-              mountPath: /data
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          readinessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 3
-            periodSeconds: 5
-      volumes:
+      - name: cron-jobs
+        image: ghcr.io/yappingboy/cron-jobs@sha256:1c5d246f3b2274c86e63aee1bec2d56cd0777955a677f1f6d617bf527a11dbb0
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          requests:
+            memory: 32Mi
+            cpu: 25m
+          limits:
+            memory: 64Mi
+            cpu: 100m
+        volumeMounts:
         - name: sqlite-data
-          persistentVolumeClaim:
-            claimName: micro-storage
+          mountPath: /data
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: sqlite-data
+        persistentVolumeClaim:
+          claimName: micro-storage
 ---
 apiVersion: v1
 kind: Service
@@ -598,15 +601,11 @@ spec:
   selector:
     app: cron-jobs
   ports:
-    - port: 8080
-      targetPort: 8080
-      name: http
-      protocol: TCP
+  - port: 8080
+    targetPort: 8080
+    name: http
+    protocol: TCP
   type: ClusterIP
-
-# ============================================================
-# 8. DNS Monitor
-# ============================================================
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -634,39 +633,45 @@ spec:
     spec:
       serviceAccountName: default
       imagePullSecrets:
-        - name: ghcr-credentials
+      - name: ghcr-credentials
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: dns-monitor
-          image: ghcr.io/yappingboy/dns-monitor@sha256:ca64bdb90dba7a46527fe39c8b826d98ab8a494c35cff458b6f753ac84e33b37
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
-          resources:
-            requests:
-              memory: 16Mi
-              cpu: 25m
-            limits:
-              memory: 32Mi
-              cpu: 100m
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          readinessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 3
-            periodSeconds: 5
+      - name: dns-monitor
+        image: ghcr.io/yappingboy/dns-monitor@sha256:ca64bdb90dba7a46527fe39c8b826d98ab8a494c35cff458b6f753ac84e33b37
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          requests:
+            memory: 16Mi
+            cpu: 25m
+          limits:
+            memory: 32Mi
+            cpu: 100m
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
 ---
 apiVersion: v1
 kind: Service
@@ -680,15 +685,11 @@ spec:
   selector:
     app: dns-monitor
   ports:
-    - port: 8080
-      targetPort: 8080
-      name: http
-      protocol: TCP
+  - port: 8080
+    targetPort: 8080
+    name: http
+    protocol: TCP
   type: ClusterIP
-
-# ============================================================
-# 9. Image Editor API
-# ============================================================
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -716,46 +717,52 @@ spec:
     spec:
       serviceAccountName: default
       imagePullSecrets:
-        - name: ghcr-credentials
+      - name: ghcr-credentials
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: image-editor-api
-          image: ghcr.io/yappingboy/image-editor-api@sha256:35e7464c43d8842956ea254b00ade02b7fb113ea0bbce3777e3318a0badb71ce
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
-          resources:
-            requests:
-              memory: 32Mi
-              cpu: 50m
-            limits:
-              memory: 128Mi
-              cpu: 250m
-          volumeMounts:
-            - name: image-data
-              mountPath: /data/images
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          readinessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 3
-            periodSeconds: 5
-      volumes:
+      - name: image-editor-api
+        image: ghcr.io/yappingboy/image-editor-api@sha256:35e7464c43d8842956ea254b00ade02b7fb113ea0bbce3777e3318a0badb71ce
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          requests:
+            memory: 32Mi
+            cpu: 50m
+          limits:
+            memory: 128Mi
+            cpu: 250m
+        volumeMounts:
         - name: image-data
-          persistentVolumeClaim:
-            claimName: micro-storage
+          mountPath: /data/images
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: image-data
+        persistentVolumeClaim:
+          claimName: micro-storage
 ---
 apiVersion: v1
 kind: Service
@@ -769,15 +776,11 @@ spec:
   selector:
     app: image-editor-api
   ports:
-    - port: 8080
-      targetPort: 8080
-      name: http
-      protocol: TCP
+  - port: 8080
+    targetPort: 8080
+    name: http
+    protocol: TCP
   type: ClusterIP
-
-# ============================================================
-# 10. Image Editor Frontend
-# ============================================================
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -805,27 +808,33 @@ spec:
     spec:
       serviceAccountName: default
       imagePullSecrets:
-        - name: ghcr-credentials
+      - name: ghcr-credentials
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: nginx
-          image: ghcr.io/yappingboy/image-editor-frontend@sha256:3268a4b47e10862c30ad4e6559b7e1fa4268cea702a10c8b9ccd20595eb1917a
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
-          resources:
-            requests:
-              memory: 16Mi
-              cpu: 25m
-            limits:
-              memory: 32Mi
-              cpu: 100m
+      - name: nginx
+        image: ghcr.io/yappingboy/image-editor-frontend@sha256:3268a4b47e10862c30ad4e6559b7e1fa4268cea702a10c8b9ccd20595eb1917a
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          requests:
+            memory: 16Mi
+            cpu: 25m
+          limits:
+            memory: 32Mi
+            cpu: 100m
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
 ---
 apiVersion: v1
 kind: Service
@@ -839,15 +848,11 @@ spec:
   selector:
     app: image-editor-frontend
   ports:
-    - port: 8080
-      targetPort: 8080
-      name: http
-      protocol: TCP
+  - port: 8080
+    targetPort: 8080
+    name: http
+    protocol: TCP
   type: ClusterIP
-
-# ============================================================
-# 11. BeckFlow API
-# ============================================================
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -875,46 +880,52 @@ spec:
     spec:
       serviceAccountName: default
       imagePullSecrets:
-        - name: ghcr-credentials
+      - name: ghcr-credentials
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: beckflow-api
-          image: ghcr.io/yappingboy/beckflow@sha256:9951977b28fb18b83ae87a09d2882284ca06fd9ece98db0efd93800e1e60ece3
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
-          resources:
-            requests:
-              memory: 32Mi
-              cpu: 50m
-            limits:
-              memory: 128Mi
-              cpu: 250m
-          volumeMounts:
-            - name: sqlite-data
-              mountPath: /data
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          readinessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 3
-            periodSeconds: 5
-      volumes:
+      - name: beckflow-api
+        image: ghcr.io/yappingboy/beckflow@sha256:9951977b28fb18b83ae87a09d2882284ca06fd9ece98db0efd93800e1e60ece3
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          requests:
+            memory: 32Mi
+            cpu: 50m
+          limits:
+            memory: 128Mi
+            cpu: 250m
+        volumeMounts:
         - name: sqlite-data
-          persistentVolumeClaim:
-            claimName: micro-storage
+          mountPath: /data
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: sqlite-data
+        persistentVolumeClaim:
+          claimName: micro-storage
 ---
 apiVersion: v1
 kind: Service
@@ -928,15 +939,11 @@ spec:
   selector:
     app: beckflow-api
   ports:
-    - port: 8080
-      targetPort: 8080
-      name: http
-      protocol: TCP
+  - port: 8080
+    targetPort: 8080
+    name: http
+    protocol: TCP
   type: ClusterIP
-
-# ============================================================
-# 12. BeckFlow Frontend
-# ============================================================
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -964,27 +971,35 @@ spec:
     spec:
       serviceAccountName: default
       imagePullSecrets:
-        - name: ghcr-credentials
+      - name: ghcr-credentials
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: nginx
-          image: ghcr.io/yappingboy/beckflow-frontend@sha256:69225d2b18a1e91a4123999af9fa4c3abc3e53f4277e20fb353c110d62c5c866
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 80
-              name: http
-              protocol: TCP
-          resources:
-            requests:
-              memory: 16Mi
-              cpu: 25m
-            limits:
-              memory: 32Mi
-              cpu: 100m
+      - name: nginx
+        image: ghcr.io/yappingboy/beckflow-frontend@sha256:69225d2b18a1e91a4123999af9fa4c3abc3e53f4277e20fb353c110d62c5c866
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 80
+          name: http
+          protocol: TCP
+        resources:
+          requests:
+            memory: 16Mi
+            cpu: 25m
+          limits:
+            memory: 32Mi
+            cpu: 100m
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+            add:
+            - NET_BIND_SERVICE
 ---
 apiVersion: v1
 kind: Service
@@ -998,8 +1013,8 @@ spec:
   selector:
     app: beckflow-frontend
   ports:
-    - port: 80
-      targetPort: 80
-      name: http
-      protocol: TCP
+  - port: 80
+    targetPort: 80
+    name: http
+    protocol: TCP
   type: ClusterIP

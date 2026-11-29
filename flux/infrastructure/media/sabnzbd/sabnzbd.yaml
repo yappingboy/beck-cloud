@@ -19,48 +19,61 @@ spec:
         kubernetes.io/hostname: ip-192-168-100-11
       securityContext:
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: sabnzbd
-          image: lscr.io/linuxserver/sabnzbd:4.4.1
-          resources:
-            limits:
-              cpu: 4000m
-              memory: 4Gi
-            requests:
-              cpu: 800m
-              memory: 512Mi
-          env:
-            - name: PUID
-              value: "1000"
-            - name: PGID
-              value: "1000"
-            - name: TZ
-              value: America/New_York
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
-          volumeMounts:
-            - name: config
-              mountPath: /config
-            - name: media-downloads
-              mountPath: /downloads
-          startupProbe:
-            exec:
-              command:
-                - /bin/sh
-                - -c
-                - nc -z localhost 8080
-            initialDelaySeconds: 10
-            periodSeconds: 5
-            failureThreshold: 30
-      volumes:
+      - name: sabnzbd
+        image: lscr.io/linuxserver/sabnzbd:4.4.1
+        resources:
+          limits:
+            cpu: 4000m
+            memory: 4Gi
+          requests:
+            cpu: 800m
+            memory: 512Mi
+        env:
+        - name: PUID
+          value: '1000'
+        - name: PGID
+          value: '1000'
+        - name: TZ
+          value: America/New_York
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        volumeMounts:
         - name: config
-          persistentVolumeClaim:
-            claimName: sabnzbd-config
+          mountPath: /config
         - name: media-downloads
-          persistentVolumeClaim:
-            claimName: media-downloads
+          mountPath: /downloads
+        startupProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - nc -z localhost 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          failureThreshold: 30
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+            add:
+            - CHOWN
+            - DAC_OVERRIDE
+            - FOWNER
+            - SETFCAP
+            - SETGID
+            - SETUID
+      volumes:
+      - name: config
+        persistentVolumeClaim:
+          claimName: sabnzbd-config
+      - name: media-downloads
+        persistentVolumeClaim:
+          claimName: media-downloads
 ---
 apiVersion: v1
 kind: Service
@@ -71,10 +84,10 @@ spec:
   selector:
     app: sabnzbd
   ports:
-    - name: http
-      port: 8080
-      targetPort: 8080
-      protocol: TCP
+  - name: http
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
   type: ClusterIP
 ---
 apiVersion: traefik.io/v1alpha1
@@ -86,15 +99,15 @@ metadata:
     app: sabnzbd
 spec:
   entryPoints:
-    - websecure
+  - websecure
   routes:
-    - match: Host(`sabnzbd.becklab.cloud`)
-      kind: Rule
-      services:
-        - name: sabnzbd
-          port: 8080
-      middlewares:
-        - name: sso-admin-chain
-          namespace: identity
+  - match: Host(`sabnzbd.becklab.cloud`)
+    kind: Rule
+    services:
+    - name: sabnzbd
+      port: 8080
+    middlewares:
+    - name: sso-admin-chain
+      namespace: identity
   tls:
     secretName: sabnzbd-tls

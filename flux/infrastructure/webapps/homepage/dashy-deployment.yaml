@@ -16,34 +16,41 @@ spec:
         app: dashy
     spec:
       containers:
-        - name: dashy
-          image: lissy93/dashy@sha256:84f10e0d4fd2ec1480bfd29dd5af39afe08162c57a4b24e84f221f48ac6f9c0a
-          ports:
-            - containerPort: 8080
-              name: http
-          volumeMounts:
-            - name: config
-              mountPath: /app/user-data
-          resources:
-            requests:
-              cpu: 200m
-              memory: 256Mi
-            limits:
-              cpu: 500m
-              memory: 512Mi
-          readinessProbe:
-            httpGet:
-              path: /
-              port: 8080
-            initialDelaySeconds: 10
-            periodSeconds: 10
-          livenessProbe:
-            httpGet:
-              path: /
-              port: 8080
-            initialDelaySeconds: 30
-            periodSeconds: 30
-      volumes:
+      - name: dashy
+        image: lissy93/dashy@sha256:84f10e0d4fd2ec1480bfd29dd5af39afe08162c57a4b24e84f221f48ac6f9c0a
+        ports:
+        - containerPort: 8080
+          name: http
+        volumeMounts:
         - name: config
-          configMap:
-            name: dashy-conf
+          mountPath: /app/user-data
+        resources:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        securityContext:
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: config
+        configMap:
+          name: dashy-conf
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
