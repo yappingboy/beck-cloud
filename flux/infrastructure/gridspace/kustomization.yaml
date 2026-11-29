@@ -1,15 +1,9 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-
 resources:
-  - namespace.yaml
-  - gridspace-app
-
+- namespace.yaml
+- gridspace-app
 images:
-  # Digest-pinned: the `:latest` build 878c656 (2026-11-28) ships an invalid
-  # apps/grid/app.json and crash-loops ("invalid app.json for apps/grid").
-  # This transformer previously forced newTag: latest, overriding the base pin.
-  # Revert to `newTag: latest` once a fixed image is published.
-  - name: ghcr.io/yappingboy/becklab-gridspace
-    newName: ghcr.io/yappingboy/becklab-gridspace
-    digest: sha256:0f2dd852b098916c94a4fc2f3a792c62ece90c3defb63dfa88d86c5a90af24a5
+- name: ghcr.io/yappingboy/becklab-gridspace
+  newName: ghcr.io/yappingboy/becklab-gridspace
+  digest: sha256:0f2dd852b098916c94a4fc2f3a792c62ece90c3defb63dfa88d86c5a90af24a5

@@ -79,7 +79,7 @@ spec:
                 - NET_ADMIN
                 - NET_RAW
 #        - name: route-fix
-#          image: alpine:latest
+#          image: alpine:3.22
 #          command:
 #            - sh
 #            - -c

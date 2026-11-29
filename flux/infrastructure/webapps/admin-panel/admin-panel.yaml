@@ -80,7 +80,7 @@ spec:
       serviceAccountName: admin-panel-sa
       containers:
         - name: admin-panel-api
-          image: ghcr.io/yappingboy/admin-panel:latest
+          image: ghcr.io/yappingboy/admin-panel@sha256:363f2517d880a9885e55aa3f2f5124bfd0e989e64f54794d09fc738b3675808c
           imagePullPolicy: Always
           ports:
             - containerPort: 8080

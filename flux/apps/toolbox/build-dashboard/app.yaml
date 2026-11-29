@@ -20,7 +20,7 @@ spec:
         - name: server
           # Rebuilt with each source push; dashboard source lives in
           # tools/build-dashboard under the beck-cloud repo (see server.js comment).
-          image: ghcr.io/yappingboy/build-dashboard:latest
+          image: ghcr.io/yappingboy/build-dashboard@sha256:bc84c52df34f846c9ef338710badc4819fa2a6b9e2b4d37f50f6a96bea3998c2
           command: ["/usr/local/bin/node", "/app/server.js"]
           ports:
             - containerPort: 8080

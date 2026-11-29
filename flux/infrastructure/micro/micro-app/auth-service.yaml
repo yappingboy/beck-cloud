@@ -97,7 +97,7 @@ spec:
       serviceAccountName: auth-micro
       containers:
         - name: auth
-          image: ghcr.io/yappingboy/auth-micro:latest
+          image: ghcr.io/yappingboy/auth-micro@sha256:07804a228ee9ee422994b5d6cdd707abe2e4af54c0985ef65977a6e1d5a152a9
           imagePullPolicy: Always
           command: ["./auth-service"]
           args:

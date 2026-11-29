@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: dashy
-          image: lissy93/dashy:latest
+          image: lissy93/dashy@sha256:84f10e0d4fd2ec1480bfd29dd5af39afe08162c57a4b24e84f221f48ac6f9c0a
           ports:
             - containerPort: 8080
               name: http

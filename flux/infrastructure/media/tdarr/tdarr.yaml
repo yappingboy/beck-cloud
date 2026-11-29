@@ -21,7 +21,7 @@ spec:
         kubernetes.io/hostname: ip-192-168-100-11
       containers:
         - name: tdarr
-          image: ghcr.io/haveagitgat/tdarr:latest
+          image: ghcr.io/haveagitgat/tdarr@sha256:98137b694eed678f14ebc5f1d594d87ff8086df5cbc04203a15a53d95fe518b7
           # 8Gi limit backed by media-quota raised to 50Gi (limits.yaml).
           # Quota must exceed old-pod-held + new-pod during rollout.
           resources:

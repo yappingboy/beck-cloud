@@ -47,7 +47,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: hasher
-          image: ghcr.io/yappingboy/hasher:latest
+          image: ghcr.io/yappingboy/hash@sha256:520876e18ba3af9fdc923d163a2411cf2783769b9088c4576693a524db0cb754
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
@@ -129,7 +129,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: converter
-          image: ghcr.io/yappingboy/converter:latest
+          image: ghcr.io/yappingboy/converter@sha256:47f337eaba4fb43d0afc1720dc787f610962ac4f676587fb59c541629b92a3f4
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
@@ -211,7 +211,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: url-shortener
-          image: ghcr.io/yappingboy/url-shortener:latest
+          image: ghcr.io/yappingboy/url-shortener@sha256:06c443ded0bfa897dd0a20e0cae1b2832ad8c63b1f2f2618d5d5cd60b04404f0
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
@@ -300,7 +300,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: qr-generator
-          image: ghcr.io/yappingboy/qr-generator:latest
+          image: ghcr.io/yappingboy/qr-generator@sha256:ff05aee6d7336651ee66132e5c039b0eb0f3a4a9c098b3038dd6b01e3d063517
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
@@ -382,7 +382,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: yaml-json-tool
-          image: ghcr.io/yappingboy/yaml-json-tool:latest
+          image: ghcr.io/yappingboy/yaml-json-tool@sha256:826a248ac609f0e65f4cea2c9f135ed9291c7dbb14f93eccecc9ccafab24e5cd
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
@@ -464,7 +464,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: webhook-relay
-          image: ghcr.io/yappingboy/webhook-relay:latest
+          image: ghcr.io/yappingboy/webhook-relay@sha256:271321a0ea83035d7dc2f25bb96d5d09defd3216acbccd6a36e472e0487c9af9
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
@@ -553,7 +553,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: cron-jobs
-          image: ghcr.io/yappingboy/cron-jobs:latest
+          image: ghcr.io/yappingboy/cron-jobs@sha256:1c5d246f3b2274c86e63aee1bec2d56cd0777955a677f1f6d617bf527a11dbb0
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
@@ -642,7 +642,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: dns-monitor
-          image: ghcr.io/yappingboy/dns-monitor:latest
+          image: ghcr.io/yappingboy/dns-monitor@sha256:ca64bdb90dba7a46527fe39c8b826d98ab8a494c35cff458b6f753ac84e33b37
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
@@ -724,7 +724,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: image-editor-api
-          image: ghcr.io/yappingboy/image-editor-api:latest
+          image: ghcr.io/yappingboy/image-editor-api@sha256:35e7464c43d8842956ea254b00ade02b7fb113ea0bbce3777e3318a0badb71ce
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
@@ -813,7 +813,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: nginx
-          image: ghcr.io/yappingboy/image-editor-frontend:latest
+          image: ghcr.io/yappingboy/image-editor-frontend@sha256:3268a4b47e10862c30ad4e6559b7e1fa4268cea702a10c8b9ccd20595eb1917a
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
@@ -883,7 +883,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: beckflow-api
-          image: ghcr.io/yappingboy/beckflow:latest
+          image: ghcr.io/yappingboy/beckflow@sha256:9951977b28fb18b83ae87a09d2882284ca06fd9ece98db0efd93800e1e60ece3
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
@@ -972,7 +972,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: nginx
-          image: ghcr.io/yappingboy/beckflow-frontend:latest
+          image: ghcr.io/yappingboy/beckflow-frontend@sha256:69225d2b18a1e91a4123999af9fa4c3abc3e53f4277e20fb353c110d62c5c866
           imagePullPolicy: Always
           ports:
             - containerPort: 80
