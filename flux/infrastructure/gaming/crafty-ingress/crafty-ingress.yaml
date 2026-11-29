@@ -10,6 +10,8 @@ spec:
     - kind: Rule
       match: Host(`crafty.becklab.cloud`)
       middlewares:
+        - name: security-headers
+          namespace: traefik
         - name: sso-admin-chain
           namespace: identity
       services:

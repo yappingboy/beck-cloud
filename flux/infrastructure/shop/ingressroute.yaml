@@ -1,0 +1,23 @@
+# Declarative capture of the previously imperative (kubectl-created) shop route.
+# Adds the global security-headers middleware (CSP) like every other public route.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  labels:
+    app: dopamine-shop
+  name: dopamine-shop
+  namespace: shop
+spec:
+  entryPoints:
+  - websecure
+  routes:
+  - kind: Rule
+    match: Host(`shop.becklab.cloud`)
+    middlewares:
+    - name: security-headers
+      namespace: traefik
+    services:
+    - name: dopamine-shop
+      port: 80
+  tls:
+    secretName: shop-tls
