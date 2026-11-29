@@ -68,13 +68,16 @@ spec:
           volumeMounts:
             - name: gluetun-config
               mountPath: /etc/gluetun
+            - name: dev-net-tun
+              mountPath: /dev/net/tun
           securityContext:
-            privileged: true
+            privileged: false
             runAsUser: 0
             runAsNonRoot: false
             capabilities:
               add:
                 - NET_ADMIN
+                - NET_RAW
 #        - name: route-fix
 #          image: alpine:latest
 #          command:
@@ -131,6 +134,10 @@ spec:
             claimName: media-downloads
         - name: gluetun-config
           emptyDir: {}
+        - name: dev-net-tun
+          hostPath:
+            path: /dev/net/tun
+            type: CharDevice
         - name: qbit-config
           persistentVolumeClaim:
             claimName: qbit-config
