@@ -38,6 +38,11 @@
       <div id="colorPanel" class="hidden"></div>
     </div>
     <div class="group">
+      <div class="group-label">Stitch profile</div>
+      <div class="btn-grid" id="profRow"></div>
+      <div id="profHint" class="hint"></div>
+    </div>
+    <div class="group">
       <div class="group-label">Display</div>
       <label class="checkrow"><input type="checkbox" id="tGrid" checked> Grid</label>
       <label class="checkrow"><input type="checkbox" id="tNums" checked> Row numbers</label>
@@ -54,7 +59,20 @@
 
   <section id="stage" class="stage hidden">
     <canvas id="cv"></canvas>
+    <div id="stepsPanel" class="steps hidden">
+      <div class="steps-head">
+        <div class="steps-title">&#9989; Step-by-step <span id="stepsProg" class="hint"></span></div>
+        <div class="bar" id="stepsBar"><i id="stepsBarFill"></i></div>
+        <div class="steps-actions">
+          <button id="stepsReset" class="secondary">Reset checks</button>
+          <button id="stepsTxt" class="secondary">Checklist .txt</button>
+          <button id="stepsClose" class="secondary">Close</button>
+        </div>
+      </div>
+      <div id="stepsList" class="steps-list"></div>
+    </div>
     <div class="zoombar">
+      <button id="btnSteps" class="hidden" title="Toggle the step-by-step checklist">&#9745; Steps</button>
       <button id="zOut">&minus;</button><span id="zLbl">&times;1</span><button id="zIn">+</button>
       <button id="zFit">Fit</button>
     </div>

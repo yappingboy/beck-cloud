@@ -8,7 +8,8 @@ var S = {
   zoom: 12, ox: 40, oy: 40,
   tool: 'brush', code: 'k',
   hist: [], hi: -1, dirty: false,
-  drag: null, libList: [], convImg: null, convName: '', rzAspect: null
+  drag: null, libList: [], convImg: null, convName: '', rzAspect: null,
+  viewMode: 'chart'
 };
 
 var cv = $('cv'), ctx = cv.getContext('2d');
@@ -415,6 +416,9 @@ function setTab(t) {
   if (t === 'stamp') renderStampTab();
   if (t === 'shape') { renderShapeForm(); renderShapeView(); updateShapeBindBox(); }
   if (t === 'view' && !S.viewPat) status('Viewer: pick a pattern in the library and press View.');
+  $('btnSteps').classList.toggle('hidden', t !== 'view');
+  if (t !== 'view') closeSteps();
+  renderProfileRow();
   syncForm();
   if (activePat()) { S.zoom = -1; fit(); } // force refit on tab switch
   draw();
@@ -522,10 +526,16 @@ function setTool(t) {
   cv.style.cursor = t === 'pick' ? 'copy' : 'crosshair';
 }
 /* ---------- color slots (intarsia) ---------- */
-var _palPatRef = null, _palColRef = null;
+var _palPatRef = null, _palColRef = null, _palProfId = null;
 
 function paletteAutoRefresh() {
   var p = activePat() || null;
+  var pid = KS.profiles.of(p || 'machine').id;
+  if (pid !== _palProfId) {
+    _palProfId = pid;
+    rebuildPalette();
+    renderProfileRow();
+  }
   if (p !== _palPatRef || (p && p.colors && p.colors !== _palColRef)) {
     _palPatRef = p; _palColRef = p ? p.colors : null;
     refreshColorSwatches();
@@ -627,16 +637,23 @@ function renderColorPanel() {
   host.appendChild(add);
 }
 
+function currentProfile() { return KS.profiles.of(S.pat || 'machine'); }
+function rebuildPalette() {
+  var host = $('palette');
+  host.innerHTML = '';
+  buildPalette();
+}
 function buildPalette() {
   var host = $('palette');
-  KS.PALETTE.forEach(function (code) {
+  var prof = currentProfile();
+  prof.palette.forEach(function (code) {
     var b = document.createElement('button');
-    b.title = KS.CODES[code].label + ' \u2014 ' + KS.CODES[code].hint;
+    b.title = KS.profiles.name(prof, code) + ' \u2014 ' + KS.profiles.hint(prof, code);
     b.dataset.code = code;
     var c = document.createElement('canvas');
     c.width = c.height = 24;
     var g = c.getContext('2d');
-    KS.drawCell(g, code, 0, 0, 24);
+    KS.drawCell(g, code, 0, 0, 24, null, prof.id);
     if (code === '.') { g.strokeStyle = '#888'; g.strokeRect(0.5, 0.5, 23, 23); }
     b.appendChild(c);
     b.onclick = function () {
@@ -658,8 +675,126 @@ function syncPalette() {
     var col = KS.colorAt(p, ci);
     $('symHint').textContent = col.name + ' (code "' + S.code + '"): ' + col.hex;
   } else {
-    $('symHint').textContent = KS.CODES[S.code].label + ': ' + KS.CODES[S.code].hint;
+    var prof = KS.profiles.of(activePat() || 'machine');
+    $('symHint').textContent = KS.profiles.name(prof, S.code) + ': ' + KS.profiles.hint(prof, S.code);
   }
+}
+
+/* ---------- stitch profile (editor) ---------- */
+function renderProfileRow() {
+  var host = $('profRow');
+  if (!host) return;
+  var cur = KS.profiles.of(S.pat || 'machine');
+  if (host.childElementCount !== KS.profiles.list().length) {
+    host.innerHTML = '';
+    KS.profiles.list().forEach(function (prof) {
+      var b = document.createElement('button');
+      b.textContent = prof.label;
+      b.title = prof.desc;
+      b.dataset.profile = prof.id;
+      b.onclick = function () { setProfile(prof.id); };
+      host.appendChild(b);
+    });
+  }
+  Array.prototype.forEach.call(host.querySelectorAll('button'), function (b) {
+    b.classList.toggle('active', b.dataset.profile === cur.id);
+  });
+  $('profHint').textContent = cur.desc + (S.pat ? '' : ' \u2014 open a pattern to switch.');
+}
+function setProfile(id) {
+  var p = S.pat;
+  if (!p) return status('Open or create a pattern to choose a stitch profile.', true);
+  if (KS.profiles.of(p).id === id) return;
+  p.meta = p.meta || {};
+  if (id === 'hand') p.meta.profile = 'hand';
+  else delete p.meta.profile;
+  _palProfId = id;
+  rebuildPalette();
+  renderProfileRow();
+  dirty();
+  draw();
+  status('Stitch profile: ' + KS.profiles.of(p).label + ' \u2014 save to persist.');
+}
+
+/* ---------- viewer step checklist ---------- */
+var stepsState = { res: null, done: {}, key: '' };
+function stepsKey(p) { return 'ks-steps-' + (S.id || KS.slug(p.name)); }
+function stepsGetDone(key) {
+  try {
+    var v = JSON.parse(localStorage.getItem(key) || '{}');
+    return v && typeof v === 'object' ? v : {};
+  } catch (e) { return {}; }
+}
+function stepsSetDone(key, done) {
+  try { localStorage.setItem(key, JSON.stringify(done)); } catch (e) {}
+}
+function openSteps() { S.viewMode = 'steps'; renderSteps(); }
+function closeSteps() {
+  S.viewMode = 'chart';
+  $('stepsPanel').classList.add('hidden');
+  $('btnSteps').classList.remove('active');
+}
+function stepsHead(total, done) {
+  var n = 0;
+  Object.keys(done).forEach(function (k) { if (done[k]) n++; });
+  if (n > total) n = total;
+  $('stepsProg').textContent = n + ' / ' + total + ' done';
+  $('stepsBarFill').style.width = (total ? Math.round(100 * n / total) : 0) + '%';
+}
+function stepMiniCanvas(p, st) {
+  var r0 = Math.max(1, st.r0), r1 = Math.min(p.height, st.r1);
+  if (r1 < r0) return null;
+  var rows = p.rows.slice(p.height - r1, p.height - r0 + 1); // top-down slice
+  var host = $('stepsList');
+  var cw = Math.max(260, Math.min(680, (host.clientWidth || 680) - 60));
+  var z = Math.max(1, Math.floor((cw - 10) / Math.max(1, p.width)));
+  var chH = Math.min(420, rows.length * z + 10);
+  var d = dpr();
+  var c = document.createElement('canvas');
+  c.width = Math.round(cw * d); c.height = Math.round(chH * d);
+  c.style.width = cw + 'px'; c.style.height = chH + 'px';
+  var g = c.getContext('2d');
+  g.setTransform(d, 0, 0, d, 0, 0);
+  KS.renderChart(g, { width: p.width, height: rows.length, rows: rows, colors: p.colors, meta: p.meta },
+    { zoom: z, ox: 5, oy: 5, showGrid: z >= 6, showNumbers: false, w: cw, h: chH });
+  return c;
+}
+function renderSteps() {
+  var p = activePat();
+  var on = S.viewMode === 'steps' && S.tab === 'view' && !!p;
+  $('btnSteps').classList.toggle('active', on);
+  $('stepsPanel').classList.toggle('hidden', !on);
+  if (!on) return;
+  var res = KS.buildSteps(p);
+  stepsState.res = res;
+  stepsState.key = stepsKey(p);
+  var done = stepsState.done = stepsGetDone(stepsState.key);
+  var host = $('stepsList');
+  host.innerHTML = '';
+  res.steps.forEach(function (st) {
+    var lab = document.createElement('div');
+    lab.className = 'step-item kind-' + st.kind + (done[st.n] ? ' done' : '');
+    var cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = !!done[st.n];
+    var main = document.createElement('div');
+    main.className = 'step-main';
+    var tx = document.createElement('div');
+    tx.className = 'step-text';
+    tx.textContent = st.n + '. ' + st.text;
+    main.appendChild(tx);
+    var crop = stepMiniCanvas(p, st);
+    if (crop) main.appendChild(crop);
+    lab.appendChild(cb); lab.appendChild(main);
+    host.appendChild(lab);
+    cb.onchange = function () {
+      if (cb.checked) done[st.n] = 1; else delete done[st.n];
+      lab.classList.toggle('done', cb.checked);
+      stepsSetDone(stepsState.key, done);
+      stepsHead(res.total, done);
+      if (res.total && Object.keys(done).length === res.total) status('Pattern complete \u2014 nice knitting!');
+    };
+  });
+  stepsHead(res.total, done);
 }
 
 /* ---------- cell geometry ---------- */
@@ -905,7 +1040,7 @@ function libAction(act, id) {
         status('Duplicated as "' + nid + '".'); loadLib();
       });
     }
-    if (act === 'view') { S.viewPat = p; setTab('view'); return; }
+    if (act === 'view') { S.viewPat = p; closeSteps(); setTab('view'); return; }
     S.pat = p; S.id = id; resetHist(); clean(); setTab('edit');
   }).catch(function (e) { status(e.message, true); });
 }
@@ -2485,6 +2620,22 @@ $('btnRedo').onclick = redo;
 $('zIn').onclick = function () { zoomBy(1.25); };
 $('zOut').onclick = function () { zoomBy(1 / 1.25); };
 $('zFit').onclick = function () { fit(); draw(); };
+$('btnSteps').onclick = function () {
+  if (!activePat()) return status('Viewer: pick a pattern in the library and press View.', true);
+  if (S.viewMode === 'steps') closeSteps(); else openSteps();
+};
+$('stepsClose').onclick = closeSteps;
+$('stepsReset').onclick = function () {
+  if (!stepsState.key) return;
+  stepsSetDone(stepsState.key, {});
+  renderSteps();
+};
+$('stepsTxt').onclick = function () {
+  var p = activePat();
+  if (!p) return;
+  var res = KS.buildSteps(p);
+  download(KS.slug(p.name) + '-steps.txt', KS.stepsToText(res, stepsGetDone(stepsKey(p))), 'text/plain');
+};
 $('btnNew').onclick = newPattern;
 $('btnOpenFile').onclick = function () { $('fileOpen').click(); };
 bind('fileOpen', 'change', function (e) { if (e.target.files[0]) openFile(e.target.files[0]); e.target.value = ''; });

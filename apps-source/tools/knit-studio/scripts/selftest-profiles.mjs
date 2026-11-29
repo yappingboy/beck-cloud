@@ -1,0 +1,208 @@
+/* knit-studio selftest: stitch profiles + step checklist.
+ * node scripts/selftest-profiles.mjs */
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const KS = require('../public/core.js');
+
+let pass = 0, fail = 0;
+function t(name, fn) {
+  try { fn(); pass++; console.log('ok   ' + name); }
+  catch (e) { fail++; console.log('FAIL ' + name + ': ' + e.message); }
+}
+function eq(a, b, msg) {
+  const ja = JSON.stringify(a), jb = JSON.stringify(b);
+  if (ja !== jb) throw new Error((msg || '') + ' got ' + ja + ' want ' + jb);
+}
+function has(hay, needle, msg) {
+  if (String(hay).indexOf(needle) < 0) throw new Error((msg || '') + ' missing ' + JSON.stringify(needle) + ' in ' + JSON.stringify(String(hay).slice(0, 240)));
+}
+function nhas(hay, needle, msg) {
+  if (String(hay).indexOf(needle) >= 0) throw new Error((msg || '') + ' should not contain ' + JSON.stringify(needle));
+}
+
+/* ---------- profiles ---------- */
+
+t('profiles API surface', () => {
+  const list = KS.profiles.list();
+  eq(list.map(p => p.id), ['machine', 'hand']);
+  if (KS.profiles.of('machine').label !== 'Machine') throw new Error('label');
+  if (KS.profiles.of('hand').label !== 'Hand') throw new Error('label');
+  // unknown / missing falls back to machine
+  if (KS.profiles.of('bogus') !== KS.profiles.machine) throw new Error('bogus -> machine');
+  if (KS.profiles.of({}) !== KS.profiles.machine) throw new Error('no meta -> machine');
+  if (KS.profiles.of({ meta: { profile: 'hand' } }) !== KS.profiles.hand) throw new Error('pattern ref');
+});
+
+t('hand profile vocabulary', () => {
+  const hand = KS.profiles.of('hand');
+  if (KS.profiles.name(hand, 'x') !== 'Purl') throw new Error('x name');
+  if (KS.profiles.name(hand, 'i') !== 'Yarn Over') throw new Error('i name');
+  if (KS.profiles.name(hand, 'h') !== 'Wrap & Turn') throw new Error('h name');
+  has(KS.profiles.hint(hand, 'x'), 'purl', 'hint');
+  // machine keeps historic labels
+  if (KS.profiles.name(KS.profiles.machine, 'x') !== KS.CODES['x'].label) throw new Error('machine name falls back to CODES');
+  // hand palette drops transfers, machine keeps them
+  const hp = hand.palette, mp = KS.profiles.machine.palette;
+  if (hp.indexOf('>') >= 0) throw new Error('hand palette should drop >');
+  if (mp.indexOf('<') < 0 || mp.indexOf('>') < 0) throw new Error('machine palette unchanged');
+  if (hp.indexOf('k') < 0 || hp.indexOf('x') < 0 || hp.indexOf('i') < 0) throw new Error('hand palette has knit/purl/yo');
+});
+
+t('validate keeps meta.profile hand, strips garbage', () => {
+  const p = KS.blank('p', 2, 1);
+  p.meta.profile = 'hand';
+  KS.validate(p);
+  if (p.meta.profile !== 'hand') throw new Error('hand must survive validate');
+  const q = KS.blank('q', 2, 1);
+  q.meta.profile = 'nonsense';
+  KS.validate(q);
+  if ('profile' in q.meta) throw new Error('garbage profile must be stripped');
+});
+
+t('rle tokens per profile', () => {
+  const hand = KS.profiles.of('hand');
+  if (KS.rle('kkxxx..', null) !== 'k2 x3') throw new Error('machine default unchanged');
+  if (KS.rle('kkxxx..', hand) !== 'k2 p3') throw new Error('x -> p');
+  if (KS.rle('kktttt..', hand) !== 'k2 (k2tog)x4') throw new Error('multi-char token count format');
+  if (KS.rle('kkii..', hand) !== 'k2 (yo)x2') throw new Error('yo count format');
+  if (KS.rle('ki.k', hand) !== 'k1 yo k1') throw new Error('count 1 has no number');
+});
+
+t('toText machine output stays byte-identical', () => {
+  const p = KS.blank('t', 6, 4);
+  p.rows = ['kkkkk.', 'kkxkk.', 'kikkk.', 'kkkkkk'];
+  const txt = KS.toText(p);
+  has(txt, 't \u2014 6 st x 4 rows\n');
+  has(txt, 'Row 2 (WS): k1 i1 k3');
+  has(txt, 'Row 3 (RS): k2 x1 k2');
+  nhas(txt, 'hand-stitch');
+  nhas(txt, 'yarn over');
+});
+
+t('toText hand profile speaks hand', () => {
+  const p = KS.blank('t', 6, 4);
+  p.rows = ['kkkkk.', 'kkxkk.', 'kikkk.', 'kkkkkk'];
+  p.meta.profile = 'hand';
+  const txt = KS.toText(p);
+  has(txt, '(hand-stitch chart)');
+  has(txt, 'Row 2 (WS): k1 yo k3  \u2014  1 yarn over');
+  has(txt, 'Row 3 (RS): k2 p1 k2');
+  nhas(txt, 'x1');
+});
+
+t('SVG export uses hand symbols for hand charts', () => {
+  const p = KS.blank('t', 4, 2);
+  p.rows = ['kxi.', 'xx<<'];
+  const m = KS.toSvg(p, 10);
+  nhas(m, '<circle', 'machine svg has no purl dot');
+  p.meta.profile = 'hand';
+  const h = KS.toSvg(p, 10);
+  has(h, '<circle', 'purl dot + yo circle');
+});
+
+/* ---------- buildSteps ---------- */
+
+function demo(name) {
+  const p = KS.blank(name || 'demo', 6, 7);
+  p.rows = [
+    'kkkkk.',  // top    = row 7
+    'kkkkkk',  // row 6
+    'kkkkkk',  // row 5
+    'kkkkkk',  // row 4
+    'kddkkk',  // row 3  (two decreases)
+    'kkkkkk',  // row 2
+    'kkkkkk',  // bottom = row 1
+  ];
+  return p;
+}
+
+t('steps bracket chart with cast-on + bind-off', () => {
+  const res = KS.buildSteps(demo());
+  eq(res.total, 6);
+  eq(res.steps[0].kind, 'cast-on');
+  has(res.steps[0].text, 'Cast on 6 sts');
+  const last = res.steps[res.steps.length - 1];
+  eq(last.kind, 'bind-off');
+  has(last.text, 'Bind off all 6 sts');
+  // opts can drop them
+  const mid = KS.buildSteps(demo(), { castOn: false, bindOff: false });
+  eq(mid.steps[0].kind, 'work');
+  eq(mid.total, 4);
+});
+
+t('steps group identical plain rows', () => {
+  const res = KS.buildSteps(demo(), { castOn: false, bindOff: false });
+  // bottom two rows identical -> grouped; row 3 shaping alone; rows 4-6 identical
+  eq(res.steps.map(s => [s.kind, s.r0, s.r1]), [['work', 1, 2], ['shape', 3, 3], ['work', 4, 6], ['work', 7, 7]]);
+  has(res.steps[0].text, 'Rows 1\u20132: work 2 rows even');
+  has(res.steps[1].text, 'Row 3 (RS)');
+  has(res.steps[1].text, '2 decreases');
+  has(res.steps[2].text, 'Rows 4\u20136: work 3 rows even');
+});
+
+t('steps repeat colorwork block', () => {
+  const p = KS.blank('fairisle', 4, 10);
+  // 5 repeating 2-row bands, rows[0] is top (row 10)
+  for (let y = 0; y < 10; y++) p.rows[y] = y % 2 ? 'aakk' : 'kkaa';
+  const res = KS.buildSteps(p, { castOn: false, bindOff: false });
+  eq(res.total, 1);
+  eq(res.steps[0].kind, 'color');
+  eq(res.steps[0].r0, 1); eq(res.steps[0].r1, 10);
+  has(res.steps[0].text, 'repeat block of 2 rows 5\u00d7');
+  eq(res.steps[0].unit.length, 2);
+});
+
+t('steps repeat identical color rows', () => {
+  const p = KS.blank('stripes', 4, 6);
+  for (let y = 0; y < 6; y++) p.rows[y] = 'aakk';
+  const res = KS.buildSteps(p, { castOn: false, bindOff: false });
+  eq(res.total, 1);
+  has(res.steps[0].text, 'Rows 1\u20136: repeat "a4" 6\u00d7'.replace('a4', KS.rle('aakk', KS.profiles.machine)));
+});
+
+t('steps word shaping per profile and side', () => {
+  const p = KS.blank('sr', 4, 3);
+  p.rows = ['kkkk', 'hkkk', 'kk>k'];
+  const m = KS.buildSteps(p);
+  const holdStep = m.steps.find(s => s.kind === 'shape' && s.text.indexOf('Row 2') === 0);
+  has(holdStep.text, 'holding');
+  const decStep = m.steps.find(s => s.text.indexOf('Row 1') === 0);
+  has(decStep.text, 'transfer right');
+  has(decStep.text, '(RS)');
+  const h = KS.buildSteps(p, { profile: 'hand' });
+  const hHold = h.steps.find(s => s.text.indexOf('Row 2') === 0);
+  has(hHold.text, 'wrap & turn');
+  const hDec = h.steps.find(s => s.text.indexOf('Row 1') === 0);
+  has(hDec.text, 'k2tog');
+});
+
+t('steps cast-on carries gauge width', () => {
+  const p = demo('gaugey');
+  p.gauge = { stsPer10cm: 20, rowsPer10cm: 26 };
+  const res = KS.buildSteps(p);
+  has(res.steps[0].text, '\u2248 3 cm at your gauge');
+  has(res.gaugeText, '20 sts x 26 rows / 10cm');
+});
+
+t('stepsToText ticks and profile line', () => {
+  const res = KS.buildSteps(demo());
+  const txt = KS.stepsToText(res, { 1: true, 2: true });
+  has(txt, 'step checklist (machine-chart)');
+  has(txt, '[x] 1. Cast on');
+  has(txt, '[x] 2. Row');
+  has(txt, '[ ] ' + res.total + '. Bind off');
+  const h = KS.stepsToText(KS.buildSteps(demo(), { profile: 'hand' }));
+  has(h, '(hand-knit stitches)');
+});
+
+t('buildSteps reads pattern profile by default', () => {
+  const p = demo('handy');
+  p.meta.profile = 'hand';
+  const res = KS.buildSteps(p);
+  eq(res.profile, 'hand');
+  const dec = res.steps.find(s => s.kind === 'shape');
+  has(dec.text, 'decreases');
+});
+
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);

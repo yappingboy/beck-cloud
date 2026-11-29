@@ -81,7 +81,39 @@ button.primary:hover { background: var(--acc-hi); }
 .zoombar button, .zoombar span {
   width: auto; margin: 0; padding: 4px 12px; background: rgba(43,43,43,0.9);
 }
+.zoombar button.active { background: var(--acc); color: #fff; }
 .zoombar span { border: 1px solid #555; border-radius: 4px; }
+
+/* step-by-step checklist (Viewer) */
+.steps {
+  position: absolute; inset: 0; z-index: 3; overflow-y: auto;
+  background: var(--bg); padding: 12px 18px 60px;
+}
+.steps-head {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 14px;
+  flex-wrap: wrap; background: var(--bg); padding: 4px 0 10px; border-bottom: 1px solid #3a3a3a;
+}
+.steps-title { font-weight: 700; white-space: nowrap; }
+.steps-actions { display: flex; gap: 6px; margin-left: auto; }
+.steps-actions button { width: auto; margin: 0; padding: 4px 10px; font-size: 12px; }
+.bar { flex: 1; min-width: 120px; height: 8px; background: var(--bg4); border-radius: 4px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--ok); transition: width 0.2s; }
+.steps-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; max-width: 860px; }
+.step-item {
+  display: flex; gap: 10px; align-items: flex-start;
+  background: var(--bg3); border: 1px solid #3a3a3a; border-radius: 8px; padding: 10px 12px;
+}
+.step-item:hover { border-color: var(--acc); }
+.step-item.done { opacity: 0.55; }
+.step-item.done .step-text { text-decoration: line-through; }
+.step-item input[type=checkbox] { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--ok); cursor: pointer; flex: 0 0 auto; }
+.step-main { flex: 1; min-width: 0; }
+.step-text { white-space: pre-wrap; word-break: break-word; }
+.step-item canvas { border: 1px solid #3a3a3a; border-radius: 4px; background: var(--bg2); margin-top: 8px; max-width: 100%; height: auto; }
+.kind-cast-on, .kind-bind-off { border-left: 3px solid var(--warn); }
+.kind-shape { border-left: 3px solid var(--acc); }
+.kind-color { border-left: 3px solid #d33682; }
+.kind-work { border-left: 3px solid #555; }
 
 .panel-wide { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 18px; }
 .libbar { display: flex; gap: 8px; margin-bottom: 14px; }

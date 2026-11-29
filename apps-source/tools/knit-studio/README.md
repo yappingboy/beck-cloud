@@ -2,7 +2,8 @@
 
 Knitting diagram/pattern suite: viewer, editor, shaping designer, library,
 image→chart conversion (SVG/PNG/JPEG), and pattern resize. Japanese machine-chart
-notation. Zero dependencies: Node built-ins only, vanilla JS frontend, no
+notation plus hand-knit stitch profiles and a step-by-step viewer checklist.
+Zero dependencies: Node built-ins only, vanilla JS frontend, no
 build step.
 
 Related: `beck-cloud/apps-source/tools/knitting-slicer` ("S2S Knitting CAM")
@@ -27,6 +28,7 @@ tools/knit-studio/
 │   │                #   Templates/CAM/Ami/Stamps/Viewer/Convert tabs)
 │   ├── style.css
 │   ├── core.js      # pattern model + transforms + chart renderer (UMD: window.KS / require)
+│   │                #   + stitch profiles (KS.profiles) + step checklist (KS.buildSteps)
 │   ├── shaping.js   # shaping engine: parametric garment edges (UMD: KS.shaping)
 │   ├── templates.js # garment templates (UMD: KS.templates)
 │   ├── customtpl.js # user-defined templates + storage (UMD: KS.customTpl)
@@ -45,7 +47,9 @@ tools/knit-studio/
     ├── selftest-templates.mjs # garment templates
     ├── selftest-customtpl.mjs # custom templates
     ├── selftest-stamps.mjs    # pixel-art stamps
-    └── selftest-patterns.mjs  # patterning tools
+    ├── selftest-patterns.mjs  # patterning tools
+    ├── selftest-profiles.mjs  # stitch profiles + step checklist engine
+    └── uismoke.mjs            # stub-DOM boot of app.js + profile/checklist UI probes
 ```
 
 Conventions:
@@ -86,6 +90,47 @@ bottom. Each character is one cell:
 | `i`  | ▲ | increase (shaping) |
 | `d`  | ▼ | decrease (shaping) |
 | `t`  | ⾆ | k2tog — knit 2 together, right-leaning decrease |
+
+`meta.profile` optionally selects the stitch profile (`"hand"`; absent =
+`"machine"`). See "Stitch profiles" below — the cell codes never change,
+only their meaning, symbols, and wording.
+
+## Stitch profiles
+
+Same chart format, two dialects. A profile decides what the cells MEAN, how
+they render on canvas/SVG, how `.txt` instructions and the step checklist
+word them, and which tools the Editor palette offers. Stored at
+`meta.profile`; `validate()` strips unknown ids, so an absent field is
+machine notation — every pre-profile chart renders exactly as before.
+
+| code | machine (default)      | hand (`meta.profile:"hand"`)     |
+|------|------------------------|----------------------------------|
+| `k`  | needle in work (□)     | knit stitch (blank)              |
+| `x`  | needle out (■)         | purl stitch (dot)                |
+| `h`  | holding position       | wrap & turn                      |
+| `<`  | transfer left          | SSK (left-leaning dec)            |
+| `>`  | transfer right         | k2tog (right-leaning dec)         |
+| `i`  | increase shaping       | yarn over (circle)               |
+| `d`  | decrease shaping       | decrease                         |
+| `t`  | k2tog                  | k2tog                            |
+
+Engine: `KS.profiles` (`list()`, `of(ref)`, `name/hint/token`), profile-aware
+`rle`, `rowMarks`, `toText`, `toSvg`, `drawCell`. UI: Editor toolbar "Stitch
+profile" segmented row — switching rebuilds the palette and repaints the
+chart; machine leaves `meta` clean. Hand `.txt`/SVG stay distinct from
+machine output; machine output is byte-identical to pre-profile builds
+(regression-tested).
+
+## Step checklist (Viewer)
+
+`KS.buildSteps(p)` turns a chart into an ordered pattern: `cast-on` (stitch
+count, + cm width when gauge is set) → per-row steps that group identical
+plain rows ("work N rows even"), collapse repeated colorwork rows into
+repeat blocks, and word shaping per profile/side → `bind-off` with a
+finishing note. `KS.stepsToText(res, done)` exports ticked `[x]/[ ]` lines.
+UI: Viewer shows a Steps button — overlay panel with per-step mini chart
+canvases, tick checkboxes persisted to localStorage (`ks-steps-<id>`),
+progress bar, reset, and .txt export.
 
 ## Shaping format `knit-studio-shape/1`
 
@@ -334,7 +379,7 @@ library volume, so existing PVCs keep them without manifest changes).
 ## Tests
 
 ```sh
-npm test                              # all eight suites
+npm test                              # all nine selftest suites + UI smoke
 node scripts/selftest.mjs             # core model/transforms/exports
 node scripts/selftest-shaping.mjs     # shaping engine
 node scripts/selftest-projects.mjs    # projects + CAM slicer
@@ -343,4 +388,6 @@ node scripts/selftest-templates.mjs   # garment templates
 node scripts/selftest-customtpl.mjs   # custom template editor
 node scripts/selftest-stamps.mjs      # pixel-art stamps
 node scripts/selftest-patterns.mjs    # patterning tools
+node scripts/selftest-profiles.mjs    # stitch profiles + step checklist
+node scripts/uismoke.mjs              # stub-DOM app boot + UI probes (no browser needed)
 ```

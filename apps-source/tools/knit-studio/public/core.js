@@ -53,6 +53,81 @@
   // Symbol palette: non-color tools; color slots render dynamically per chart.
   var PALETTE = ['.', 'k', 'x', 'h', '<', '>', 'i', 'd', 't'];
 
+  /* ---------- stitch profiles ----------
+   * The chart format never changes; a profile decides what the cells MEAN
+   * and how they render/speak. 'machine' is the Japanese machine-chart
+   * notation (historic default). 'hand' reinterprets the same cells as
+   * hand-knit stitches: k=knit, x=purl, h=wrap & turn, i=yarn over,
+   * <=SSK, >=k2tog, t=k2tog, d=decrease. Stored at meta.profile ('hand';
+   * absent means machine) and honored by the canvas, SVG export, .txt
+   * instructions, editor palette and step checklist. */
+  var SHAPE_CODES = { '<': 1, '>': 1, 'h': 1, 'i': 1, 'd': 1, 't': 1 };
+  // [singular, plural] words per shaping code, per profile.
+  var PROFILES = {
+    machine: {
+      id: 'machine', label: 'Machine',
+      desc: 'Japanese machine-chart: needles in and out of work',
+      palette: PALETTE.slice(),
+      names: {}, hints: {}, tokens: {},
+      words: {
+        '<': ['transfer left', 'transfers left'], '>': ['transfer right', 'transfers right'],
+        't': ['k2tog', 'k2tog'], 'd': ['decrease', 'decreases'],
+        'i': ['increase', 'increases'], 'h': ['holding', 'holding']
+      }
+    },
+    hand: {
+      id: 'hand', label: 'Hand',
+      desc: 'Hand-knit stitches: knit, purl, yarn over, decreases',
+      palette: ['.', 'k', 'x', 'h', 'i', 'd', 't', '<'],
+      names: {
+        'k': 'Knit', 'x': 'Purl', 'h': 'Wrap & Turn', 'i': 'Yarn Over',
+        'd': 'Decrease', 't': 'K2tog', '<': 'SSK', '>': 'K2tog'
+      },
+      hints: {
+        'k': 'knit stitch (blank cell, standard hand-chart RS)',
+        'x': 'purl stitch (dot)',
+        'h': 'wrap & turn at this stitch (short rows)',
+        'i': 'yarn over (yo)',
+        'd': 'decrease at this stitch',
+        't': 'knit 2 together, right-leaning',
+        '<': 'slip slip knit, left-leaning decrease',
+        '>': 'knit 2 together, right-leaning'
+      },
+      tokens: { 'k': 'k', 'x': 'p', 'h': 'w&t', 'i': 'yo', 'd': 'dec', 't': 'k2tog', '<': 'ssk', '>': 'k2tog' },
+      words: {
+        '<': ['SSK', 'SSKs'], '>': ['k2tog', 'k2tog'], 't': ['k2tog', 'k2tog'],
+        'd': ['decrease', 'decreases'], 'i': ['yarn over', 'yarn overs'],
+        'h': ['wrap & turn', 'wraps & turns']
+      }
+    }
+  };
+  function profileOf(ref) {
+    if (typeof ref === 'string') return PROFILES[ref] || PROFILES.machine;
+    if (ref && ref.id && PROFILES[ref.id]) return PROFILES[ref.id];
+    var id = ref && ref.meta && ref.meta.profile;
+    return PROFILES[id] || PROFILES.machine;
+  }
+  function profName(prof, code) {
+    return (prof.names && prof.names[code]) || (CODES[code] && CODES[code].label) || code;
+  }
+  function profHint(prof, code) {
+    return (prof.hints && prof.hints[code]) || (CODES[code] && CODES[code].hint) || '';
+  }
+  // Run token for one code in this profile ('p4', '(k2tog)2'); machine = raw code.
+  function profToken(prof, code, n) {
+    var tok;
+    if (prof.tokens && prof.tokens[code]) tok = prof.tokens[code];
+    else if (colorIndex(code) >= 0) tok = prof === PROFILES.machine ? code : 'C' + (colorIndex(code) + 1);
+    else tok = code;
+    if (tok.length === 1) return tok + n;
+    return n === 1 ? tok : '(' + tok + ')x' + n;
+  }
+  var profiles = {
+    machine: PROFILES.machine, hand: PROFILES.hand,
+    list: function () { return [PROFILES.machine, PROFILES.hand]; },
+    of: profileOf, name: profName, hint: profHint, token: profToken
+  };
+
   function colorIndex(code) { return COLOR_CODES.indexOf(code); }
   function colorsOf(p) {
     var out = [];
@@ -133,6 +208,7 @@
     if (p.colors) p.colors = colorsOf(p);
     if (!p.meta || typeof p.meta !== 'object') p.meta = { tags: [], notes: '' };
     if (!Array.isArray(p.meta.tags)) p.meta.tags = [];
+    if (p.meta.profile && !PROFILES[p.meta.profile]) delete p.meta.profile;
     return p;
   }
 
@@ -354,28 +430,52 @@
   // Run-length encoding of one row: "k10 x4 k6". Unworked cells ('.')
   // are skipped: instructions list only stitches you actually work;
   // wrap/hold marks show the chart's real turns.
-  function rle(row) {
+  function rle(row, prof) {
     var out = [], prev = null, n = 0;
     for (var i = 0; i <= row.length; i++) {
       var c = i < row.length ? row[i] : null;
       if (c === prev) { n++; continue; }
-      if (prev !== null && prev !== '.') out.push(prev + n);
+      if (prev !== null && prev !== '.') out.push(prof ? profToken(prof, prev, n) : prev + n);
       prev = c; n = 1;
     }
     return out.join(' ');
   }
 
+  // Count shaping marks in one row -> [{code, n, word}]. Order: < > t d i h.
+  function rowMarks(row, prof) {
+    var counts = {}, out = [];
+    for (var x = 0; x < row.length; x++) {
+      var ch = row[x];
+      if (SHAPE_CODES[ch]) counts[ch] = (counts[ch] || 0) + 1;
+    }
+    ['<', '>', 't', 'd', 'i', 'h'].forEach(function (c) {
+      if (!counts[c]) return;
+      var w = (prof.words && prof.words[c]) || PROFILES.machine.words[c];
+      out.push({ code: c, n: counts[c], word: counts[c] > 1 ? w[1] : w[0] });
+    });
+    return out;
+  }
+
   // Per-row knitting instructions, bottom row = 1. Face rows odd.
+  // Profile-aware: a hand chart speaks knit/purl/yo; machine stays machine-chart.
   function toText(p) {
-    var lines = [p.name + ' — ' + p.width + ' st x ' + p.height + ' rows'];
+    var prof = profileOf(p);
+    var hand = prof.id === 'hand';
+    var lines = [p.name + ' \u2014 ' + p.width + ' st x ' + p.height + ' rows' +
+      (hand ? ' (hand-stitch chart)' : '')];
     if (p.gauge) lines.push('gauge: ' + p.gauge.stsPer10cm + ' sts x ' + p.gauge.rowsPer10cm + ' rows / 10cm');
     lines.push('');
     for (var r = 0; r < p.height; r++) {
       var y = p.height - 1 - r; // bottom-up
       var side = (r % 2 === 0) ? 'RS' : 'WS';
-      var body = rle(p.rows[y]);
+      var body = rle(p.rows[y], hand ? prof : null);
+      var marks = '';
+      if (hand) {
+        var mk = rowMarks(p.rows[y], prof);
+        if (mk.length) marks = '  \u2014  ' + mk.map(function (m) { return m.n + ' ' + m.word; }).join(', ');
+      }
       lines.push('Row ' + (r + 1) + ' (' + side + '): ' +
-        (body || 'not worked (short rows / held edge - see chart turns)'));
+        (body || 'not worked (short rows / held edge - see chart turns)') + marks);
     }
     var uc = usedColorCodes(p);
     if (uc.length) {
@@ -388,9 +488,127 @@
     return lines.join('\n');
   }
 
+  /* ---------- step checklist ----------
+   * Turn a chart into a knittable step-by-step checklist. Row numbers count
+   * from the bottom (row 1 = cast-on edge). Runs of identical rows collapse
+   * into "work N rows even"; a repeating colorwork block folds into
+   * "repeat block N rows x k"; shaping rows get their own step, worded by
+   * the active stitch profile. Cast-on and bind-off steps bracket the chart.
+   * opts: { castOn=true, bindOff=true, profile } - profile overrides the
+   * pattern's own. Returns { name, profile, width, height, gaugeText,
+   * total, steps: [{ n, kind, r0, r1, text, unit|null }] }. */
+  function detectPeriod(seq) {
+    var max = Math.min(8, Math.floor(seq.length / 2));
+    for (var P = 1; P <= max; P++) {
+      var ok = true;
+      for (var i = P; i < seq.length; i++) {
+        if (seq[i] !== seq[i - P]) { ok = false; break; }
+      }
+      if (ok) return P;
+    }
+    return 0;
+  }
+
+  function buildSteps(p, opts) {
+    opts = opts || {};
+    var prof = profileOf(opts.profile || p);
+    var H = p.height, W = p.width;
+    var steps = [], n = 0;
+    function y(r) { return H - r; }                    // knitting row -> rows[] index
+    function add(kind, r0, r1, text, unit) {
+      steps.push({ n: ++n, kind: kind, r0: r0, r1: r1, text: text, unit: unit || null });
+    }
+    function body(r) { return rle(p.rows[y(r)], prof); }
+    function marks(r) {
+      return rowMarks(p.rows[y(r)], prof).map(function (m) { return m.n + ' ' + m.word; });
+    }
+    function side(r) { return r % 2 ? 'RS' : 'WS'; }
+    function shaping(r) { return /[<>hidt]/.test(p.rows[y(r)]); }
+    function colored(r) {
+      var s = p.rows[y(r)];
+      for (var x = 0; x < s.length; x++) if (colorIndex(s[x]) >= 0) return true;
+      return false;
+    }
+
+    if (opts.castOn !== false) {
+      var co = 'Cast on ' + W + ' sts';
+      if (p.gauge && p.gauge.stsPer10cm > 0) {
+        co += ' (\u2248 ' + Math.round(W * 100 / p.gauge.stsPer10cm) / 10 + ' cm at your gauge)';
+      }
+      add('cast-on', 0, 0, co);
+    }
+
+    var r = 1;
+    while (r <= H) {
+      var L = 1;
+      while (r + L <= H && p.rows[y(r + L)] === p.rows[y(r)]) L++;
+      var hi = r + L - 1, mk;
+      if (L >= 2) {
+        mk = marks(r);
+        if (!shaping(r) && !colored(r)) {
+          add('work', r, hi, 'Rows ' + r + '\u2013' + hi + ': work ' + L + ' rows even' +
+            (body(r) ? ' \u2014 ' + body(r) : ''));
+        } else if (!shaping(r)) {
+          add('color', r, hi, 'Rows ' + r + '\u2013' + hi + ': repeat "' + body(r) +
+            '" ' + L + '\u00d7', [body(r)]);
+        } else {
+          add('shape', r, hi, 'Rows ' + r + '\u2013' + hi + ': each row \u2014 ' + body(r) +
+            (mk.length ? ' (' + mk.join(', ') + ')' : '') + ' \u00d7' + L);
+        }
+        r = hi + 1; continue;
+      }
+      // single row so far: try to fold a repeating no-shaping colorwork block
+      if (!shaping(r) && colored(r)) {
+        var sEnd = r;
+        while (sEnd + 1 <= H && !shaping(sEnd + 1) && colored(sEnd + 1)) sEnd++;
+        var seq = [];
+        for (var q = r; q <= sEnd; q++) seq.push(p.rows[y(q)]);
+        var P = seq.length >= 4 ? detectPeriod(seq) : 0;
+        if (P >= 2 && seq.length >= 2 * P) {
+          var unitRows = seq.slice(0, P).map(function (row) { return rle(row, prof); });
+          add('color', r, r + seq.length - 1,
+            'Rows ' + r + '\u2013' + (r + seq.length - 1) + ': repeat block of ' + P +
+            ' rows ' + Math.floor(seq.length / P) + '\u00d7 \u2014 ' + unitRows.join(' / '),
+            unitRows);
+          r += seq.length; continue;
+        }
+      }
+      mk = marks(r);
+      add(mk.length ? 'shape' : (colored(r) ? 'color' : 'work'), r, r,
+        'Row ' + r + ' (' + side(r) + '): ' + (body(r) || 'not worked \u2014 held edge / short-row gap') +
+        (mk.length ? '  \u2014  ' + mk.join(', ') : ''));
+      r++;
+    }
+
+    if (opts.bindOff !== false) {
+      add('bind-off', H + 1, H + 1, 'Bind off all ' + W + ' sts. Weave in ends, wet-block to measurements.');
+    }
+    var gaugeText = '';
+    if (p.gauge) {
+      gaugeText = 'gauge: ' + p.gauge.stsPer10cm + ' sts x ' + p.gauge.rowsPer10cm + ' rows / 10cm';
+    }
+    return {
+      name: p.name || 'pattern', profile: prof.id, width: W, height: H,
+      gaugeText: gaugeText, total: steps.length, steps: steps
+    };
+  }
+
+  // Plain-text checklist; doneMap {stepN: true} ticks boxes for export.
+  function stepsToText(res, doneMap) {
+    var lines = [res.name + ' \u2014 step checklist (' +
+      (res.profile === 'hand' ? 'hand-knit stitches' : 'machine-chart') + ')'];
+    if (res.gaugeText) lines.push(res.gaugeText);
+    lines.push('');
+    res.steps.forEach(function (s) {
+      lines.push((doneMap && doneMap[s.n] ? '[x] ' : '[ ] ') + s.n + '. ' + s.text);
+    });
+    return lines.join('\n');
+  }
+
   // Printable SVG chart, rows top-down with edge row numbers.
   function toSvg(p, cell) {
     cell = cell || 20;
+    var prof = profileOf(p);
     var W = p.width * cell, H = p.height * cell, pad = 24;
     var uc = usedColorCodes(p);
     var legendH = uc.length ? 12 + Math.ceil(uc.length / 8) * 16 : 0;
@@ -401,7 +619,7 @@
     s += '<g' + g + '>\n';
     for (var y = 0; y < p.height; y++) {
       for (var x = 0; x < p.width; x++) {
-        s += cellSvg(p.rows[y][x], x * cell, y * cell, cell, p);
+        s += cellSvg(p.rows[y][x], x * cell, y * cell, cell, p, prof.id);
       }
     }
     for (var x2 = 0; x2 <= p.width; x2++) s += '<line x1="' + x2 * cell + '" y1="0" x2="' + x2 * cell + '" y2="' + H + '" stroke="#999" stroke-width="0.5"/>';
@@ -428,12 +646,26 @@
     return s;
   }
 
-  function cellSvg(code, px, py, c, p) {
+  function cellSvg(code, px, py, c, p, profId) {
+    var hand = profId === 'hand';
     var m = c * 0.15, s = '';
     var ci = colorIndex(code);
     if (ci >= 0) {
       return '<rect x="' + (px + m) + '" y="' + (py + m) + '" width="' + (c - 2 * m) + '" height="' + (c - 2 * m) +
         '" fill="' + colorHex(p, ci) + '" stroke="#101010" stroke-width="0.5"/>';
+    }
+    if (hand && (code === 'x' || code === 'i' || code === '<' || code === '>' || code === 't')) {
+      // standard hand-chart symbols: purl dot, yo circle, slanting decreases
+      if (code === 'x') {
+        s += '<circle cx="' + (px + c / 2) + '" cy="' + (py + c / 2) + '" r="' + (c * 0.14) + '" fill="#111"/>';
+      } else if (code === 'i') {
+        s += '<circle cx="' + (px + c / 2) + '" cy="' + (py + c / 2) + '" r="' + (c * 0.32) + '" fill="none" stroke="#111" stroke-width="1.5"/>';
+      } else if (code === '<') { // SSK: backslash
+        s += '<line x1="' + (px + c * 0.15) + '" y1="' + (py + c * 0.15) + '" x2="' + (px + c * 0.85) + '" y2="' + (py + c * 0.85) + '" stroke="#8959a8" stroke-width="2"/>';
+      } else { // '>' and 't': k2tog slash
+        s += '<line x1="' + (px + c * 0.15) + '" y1="' + (py + c * 0.85) + '" x2="' + (px + c * 0.85) + '" y2="' + (py + c * 0.15) + '" stroke="#8959a8" stroke-width="2"/>';
+      }
+      return s;
     }
     switch (code) {
       case 'x': s += '<rect x="' + px + '" y="' + py + '" width="' + c + '" height="' + c + '" fill="#111"/>'; break;
@@ -646,8 +878,9 @@
 
   /* ---------- canvas rendering (browsers only) ---------- */
 
-  function drawCell(ctx, code, px, py, size, p) {
+  function drawCell(ctx, code, px, py, size, p, profId) {
     if (code === '.') return;
+    var hand = profileOf(profId || p).id === 'hand';
     var c = size, m = c * 0.15;
     var ci = colorIndex(code);
     if (ci >= 0) {
@@ -661,6 +894,32 @@
       return;
     }
     ctx.save();
+    if (hand && code !== 'k' && code !== 'h' && code !== 'd') {
+      // hand-chart symbols: purl dot, yo circle, slanting decrease strokes
+      if (code === 'x') {
+        ctx.fillStyle = '#101010';
+        ctx.beginPath();
+        ctx.arc(px + c / 2, py + c / 2, Math.max(1.5, c * 0.14), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (code === 'i') {
+        ctx.strokeStyle = '#2aa198';
+        ctx.lineWidth = Math.max(1, c * 0.09);
+        ctx.beginPath();
+        ctx.arc(px + c / 2, py + c / 2, c * 0.3, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // '<' SSK = backslash, '>' / 't' k2tog = slash
+        ctx.strokeStyle = '#8959a8';
+        ctx.lineWidth = Math.max(1.5, c * 0.12);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        if (code === '<') { ctx.moveTo(px + c * 0.15, py + c * 0.15); ctx.lineTo(px + c * 0.85, py + c * 0.85); }
+        else { ctx.moveTo(px + c * 0.15, py + c * 0.85); ctx.lineTo(px + c * 0.85, py + c * 0.15); }
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
     if (code === 'x') {
       ctx.fillStyle = '#101010';
       ctx.fillRect(px + 0.5, py + 0.5, c - 1, c - 1);
@@ -803,6 +1062,7 @@
     colorHex: colorHex, usedColorCodes: usedColorCodes,
     COLOR_CODES: COLOR_CODES, COLOR_RAMP: COLOR_RAMP,
     rle: rle, toText: toText, toSvg: toSvg, slug: slug,
+    profiles: profiles, buildSteps: buildSteps, stepsToText: stepsToText,
     drawCell: drawCell, renderChart: renderChart, fitView: fitView
   };
 });
