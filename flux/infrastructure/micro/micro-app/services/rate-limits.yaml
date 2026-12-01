@@ -187,3 +187,15 @@ spec:
     average: 300
     burst: 100
     period: 60s
+---
+# Echo: debug/webhook inspector; single requests only, roomy bucket
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: rate-limit-echo
+  namespace: micro
+spec:
+  rateLimit:
+    average: 300
+    burst: 100
+    period: 60s

@@ -833,3 +833,69 @@ spec:
       - name: library
         persistentVolumeClaim:
           claimName: micro-storage
+---
+# echo — first service from apps-source/tools/_template (one-line build.yml entry)
+# NB: image is :latest until the first CI build; pin the digest immediately after.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: echo
+  namespace: micro
+  labels:
+    app: echo
+    service: micro
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: echo
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: echo
+        service: micro
+    spec:
+      imagePullSecrets:
+      - name: ghcr-credentials
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: echo
+        image: ghcr.io/yappingboy/echo:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 25m
+            memory: 32Mi
+          limits:
+            cpu: 200m
+            memory: 64Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL

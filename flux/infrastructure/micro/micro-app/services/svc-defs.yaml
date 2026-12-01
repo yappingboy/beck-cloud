@@ -276,3 +276,20 @@ spec:
       targetPort: 8080
       protocol: TCP
       name: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: echo-service
+  namespace: micro
+  labels:
+    app: echo
+    service: micro
+spec:
+  selector:
+    app: echo
+  ports:
+    - port: 8080
+      targetPort: 8080
+      protocol: TCP
+      name: http

@@ -27,3 +27,4 @@ spec:
     - beckflow.tools.becklab.cloud
     - knit.tools.becklab.cloud
     - knit-studio.tools.becklab.cloud
+    - echo.tools.becklab.cloud

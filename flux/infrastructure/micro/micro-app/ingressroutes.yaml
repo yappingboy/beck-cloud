@@ -524,3 +524,33 @@ spec:
           port: 8080
   tls:
     secretName: tools-tls
+---
+# -----------------------------------------------------------
+# Echo (request inspector) — first _template service
+# -----------------------------------------------------------
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: echo
+  namespace: micro
+  labels:
+    app: echo
+    service: micro
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`echo.tools.becklab.cloud`)
+      kind: Rule
+      middlewares:
+        - name: security-headers
+          namespace: traefik
+        - name: rate-limit-echo
+          namespace: micro
+        - name: micro-maxbody-default
+          namespace: micro
+      services:
+        - name: echo-service
+          port: 8080
+  tls:
+    secretName: tools-tls

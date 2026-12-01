@@ -1,6 +1,12 @@
 # Build and push all container images to GHCR.
-# Triggered on push to main branch when apps/ or tools/ change.
+# Triggered on push to main branch when service sources or this workflow change.
 # Replaces the in-cluster Kaniko job approach.
+#
+# New services: copy apps-source/tools/_template and add ONE line to the
+# matrix below: `- name: <name>`. Conventions (see _template/README.md):
+#   source apps-source/tools/<name>/, image ghcr.io/yappingboy/<name>,
+#   Dockerfile at the context root. Non-standard services keep explicit
+#   `image:`, `context:`, and/or `dockerfile:` keys as overrides.
 
 name: Build and Push
 
@@ -9,9 +15,12 @@ on:
     branches: [main]
     paths:
       - 'apps-source/**'
-      - 'tools/**'
+      - 'apps/tools/**'
       - 'flux/infrastructure/webapps/emdr/static/**'
       - '.github/workflows/build.yml'
+    paths-ignore:
+      # editing the template itself must not trigger the full matrix rebuild
+      - 'apps-source/tools/_template/**'
   workflow_dispatch:
 
 env:
@@ -122,6 +131,9 @@ jobs:
             image: knit-studio
             context: apps-source/tools/knit-studio
 
+          # ---- one-line convention entries (apps-source/tools/<name>) ----
+          - name: echo
+
           # ---- static web apps ----
           - name: emdr
             path: flux/infrastructure/webapps/emdr/static
@@ -162,7 +174,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ matrix.image }}
+          images: ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ matrix.image || matrix.name }}
           tags: |
             type=sha,prefix=
             type=raw,value=latest
@@ -170,7 +182,7 @@ jobs:
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
-          context: ${{ matrix.context }}
+          context: ${{ matrix.context || format('apps-source/tools/{0}', matrix.name) }}
           file: ${{ matrix.dockerfile || format('{0}/Dockerfile', matrix.context) }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
