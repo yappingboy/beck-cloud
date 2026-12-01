@@ -61,6 +61,10 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Behind Traefik: TLS terminates at the proxy, so trust the forwarded proto
+// (otherwise express-session silently drops the Secure session cookie).
+app.set('trust proxy', 1);
+
 // Session (stores in Redis in production, memory in dev)
 let sessionStore;
 let RedisClient;
@@ -80,8 +84,9 @@ const sessionOptions = {
   resave: false,
   saveUninitialized: false,
   cookie: {
-    secure: process.env.NODE_ENV === 'production',
+    secure: process.env.NODE_ENV === 'production' ? 'auto' : false,
     httpOnly: true,
+    sameSite: 'lax',
     maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
   },
   name: 'beckcloud.sid',
