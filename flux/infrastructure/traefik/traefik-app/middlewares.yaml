@@ -48,7 +48,11 @@ spec:
       # renders but React never hydrates (menus dead, no /api/v1 calls). Applied after
       # security-headers so its CSP is overwritten. Minimal relaxation: add
       # 'unsafe-inline' to script-src only.
-      Content-Security-Policy: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+      # img-src https:: Seerr loads posters directly from https://image.tmdb.org (verified
+      # in chunk 3753qj-iw8zya.js) and Plex avatars from plex.tv (chunk 0mibw2618a3r7.js);
+      # imageproxy 307s to image.tmdb.org and CSP re-checks redirect targets. Broadened to
+      # https: per kc-csp-override precedent so the fork adding a CDN doesn't break images.
+      Content-Security-Policy: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
 ---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
