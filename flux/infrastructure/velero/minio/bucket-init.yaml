@@ -9,6 +9,18 @@ spec:
   template:
     spec:
       restartPolicy: Never
+      # quay.io/minio/* rejects anonymous pulls (401), so this Job can only use an
+      # image already present on the node. Pin it to the same node the minio server
+      # runs on (its nodeAffinity pins ip-172-16-0-20 too), where the image is cached.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - ip-172-16-0-20
       # Exception: one-shot mc client job; MC_CONFIG_DIR already /tmp.
       securityContext:
         seccompProfile:
