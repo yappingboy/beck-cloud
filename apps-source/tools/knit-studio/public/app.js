@@ -8,7 +8,7 @@ var S = {
   zoom: 12, ox: 40, oy: 40,
   tool: 'brush', code: 'k',
   hist: [], hi: -1, dirty: false,
-  drag: null, libList: [], convImg: null, convName: '', rzAspect: null,
+  drag: null, libList: [], convImg: null, convName: '', rzAspect: null, rzBaseG: null,
   viewMode: 'chart'
 };
 
@@ -920,7 +920,8 @@ function syncForm() {
       ? 'Open chart belongs to project "' + S.project.name + '" \u00b7 panel "' + pn.name + '"'
       : '';
   }
-  ['pName', 'pTags', 'pGSts', 'pGRows', 'pNotes', 'rzW', 'rzH', 'btnResize', 'btnDup', 'btnPatFill']
+  ['pName', 'pTags', 'pGSts', 'pGRows', 'pNotes', 'rzW', 'rzH', 'rzMode', 'rzGS', 'rzGR', 'rzCmW', 'rzCmH',
+   'btnResize', 'btnDup', 'btnPatFill']
     .forEach(function (id) { $(id).disabled = !editable; });
   ['btnSave', 'btnSaveAs'].forEach(function (id) { $(id).disabled = S.tab !== 'edit'; });
   ['btnExJson', 'btnExPng', 'btnExSvg', 'btnExTxt'].forEach(function (id) { $(id).disabled = !p; });
@@ -935,6 +936,16 @@ function syncForm() {
   $('rzW').value = p.width;
   $('rzH').value = p.height;
   S.rzAspect = p.width / p.height;
+  if (p.gauge) {
+    // prefill target gauge from the pattern unless the user typed custom targets
+    var gkey = $('rzGS').value + '/' + $('rzGR').value;
+    if (!S.rzBaseG || S.rzBaseG === gkey) {
+      $('rzGS').value = p.gauge.stsPer10cm;
+      $('rzGR').value = p.gauge.rowsPer10cm;
+    }
+    S.rzBaseG = p.gauge.stsPer10cm + '/' + p.gauge.rowsPer10cm;
+  }
+  rzPreview();
 }
 
 function syncFromForm() {
@@ -949,10 +960,51 @@ function syncFromForm() {
 }
 
 /* ---------- resize ---------- */
+var RZ_HINT = 'Nearest-neighbour on cells. Gauge scales with it to keep physical size.';
+function rzMode() { return $('rzMode').value || 'cells'; }
+function rzOpts() {
+  return rzMode() === 'gauge'
+    ? { toGauge: { stsPer10cm: Number($('rzGS').value), rowsPer10cm: Number($('rzGR').value) } }
+    : { wCm: Number($('rzCmW').value), hCm: Number($('rzCmH').value) };
+}
+function rzModeUI() {
+  var m = rzMode();
+  $('rzCellsRow').classList.toggle('hidden', m !== 'cells');
+  $('rzLockRow').classList.toggle('hidden', m !== 'cells');
+  $('rzGaugeRow').classList.toggle('hidden', m !== 'gauge');
+  $('rzCmRow').classList.toggle('hidden', m !== 'cm');
+  rzPreview();
+}
+function rzPreview() {
+  var hint = $('rzPrev'), p = activePat();
+  if (!hint) return;
+  if (!p || rzMode() === 'cells') { hint.textContent = RZ_HINT; return; }
+  try {
+    var d = KS.gaugeResample(p, rzOpts());
+    hint.textContent = '\u2192 ' + d.width + '\u00d7' + d.height + ' cells \u00b7 ' +
+      d.wCm.toFixed(1) + '\u00d7' + d.hCm.toFixed(1) + ' cm at ' + d.gauge.stsPer10cm + '/' + d.gauge.rowsPer10cm;
+  } catch (e) { hint.textContent = e.message; }
+}
 function doResize() {
   syncFromForm();
   var p = S.pat;
   if (!p) return;
+  if (rzMode() !== 'cells') {
+    var d;
+    try { d = KS.gaugeResample(p, rzOpts()); } catch (e) { return status(e.message, true); }
+    var same = d.width === p.width && d.height === p.height && p.gauge &&
+      d.gauge.stsPer10cm === p.gauge.stsPer10cm && d.gauge.rowsPer10cm === p.gauge.rowsPer10cm;
+    if (same) return status('Already at that gauge / size.');
+    var q = KS.resample(p, d.width, d.height);
+    q.gauge = d.gauge;
+    S.pat = q;
+    resetHist(); syncForm(); fit(); draw();
+    status((rzMode() === 'gauge'
+      ? 'Re-gauged to ' + d.gauge.stsPer10cm + '/' + d.gauge.rowsPer10cm + ': '
+      : 'Sized to ' + d.wCm.toFixed(1) + '\u00d7' + d.hCm.toFixed(1) + ' cm: ') +
+      p.width + '\u00d7' + p.height + ' \u2192 ' + d.width + '\u00d7' + d.height + ' cells');
+    return;
+  }
   var nw = Number($('rzW').value), nh = Number($('rzH').value);
   if (!(nw >= 1 && nh >= 1 && nw <= 4000 && nh <= 4000)) return status('Resize: need 1-4000 cells', true);
   if (nw === p.width && nh === p.height) return status('Already that size.');
@@ -2644,6 +2696,8 @@ bind('libSearch', 'input', renderCards);
   bind(id, 'change', function () { syncFromForm(); dirty(); });
 });
 $('btnResize').onclick = doResize;
+bind('rzMode', 'change', rzModeUI);
+['rzGS', 'rzGR', 'rzCmW', 'rzCmH'].forEach(function (id) { bind(id, 'input', rzPreview); });
 bind('rzW', 'input', function () {
   if ($('rzLock').checked && S.rzAspect) $('rzH').value = Math.max(1, Math.round(Number($('rzW').value) / S.rzAspect));
 });

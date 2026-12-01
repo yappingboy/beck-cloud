@@ -113,8 +113,47 @@ t('boot browser scripts with no pattern (null-guard path)', () => {
 
 t('index.html ids referenced by app.js all exist', () => {
   const html = readFileSync(pub('index.html'), 'utf8');
-  const need = ['btnSteps', 'stepsPanel', 'stepsList', 'stepsProg', 'stepsBarFill', 'stepsReset', 'stepsTxt', 'stepsClose', 'profRow', 'profHint', 'palette', 'symHint'];
+  const need = ['btnSteps', 'stepsPanel', 'stepsList', 'stepsProg', 'stepsBarFill', 'stepsReset', 'stepsTxt', 'stepsClose', 'profRow', 'profHint', 'palette', 'symHint',
+    'rzMode', 'rzCellsRow', 'rzGaugeRow', 'rzCmRow', 'rzLockRow', 'rzGS', 'rzGR', 'rzCmW', 'rzCmH', 'rzPrev'];
   for (const id of need) if (!html.includes('id="' + id + '"')) throw new Error('missing #' + id);
+});
+
+/* ---------- editor: gauge-driven resize ---------- */
+t('gauge-targeted resize through doResize: dims + gauge follow, preview updates', () => {
+  const p = KS.blank('rz', 40, 52);
+  p.gauge = { stsPer10cm: 20, rowsPer10cm: 26 };
+  globalThis.S.pat = p;
+  globalThis.setTab('edit'); // syncForm prefills target gauge from pattern
+  if (String(els.rzGS.value) !== '20' || String(els.rzGR.value) !== '26') {
+    throw new Error('target gauge not prefilled: ' + els.rzGS.value + '/' + els.rzGR.value);
+  }
+  els.rzMode.value = 'gauge';
+  globalThis.rzModeUI();
+  els.rzGS.value = '30'; els.rzGR.value = '39';
+  globalThis.rzPreview();
+  const prev = String(els.rzPrev.textContent || '');
+  if (prev.indexOf('60') < 0 || prev.indexOf('78') < 0) throw new Error('preview missing 60x78: ' + prev);
+  globalThis.doResize();
+  const q = globalThis.S.pat;
+  if (q.width !== 60 || q.height !== 78) throw new Error('dims ' + q.width + 'x' + q.height);
+  if (q.gauge.stsPer10cm !== 30 || q.gauge.rowsPer10cm !== 39) throw new Error('gauge: ' + JSON.stringify(q.gauge));
+  KS.validate(q);
+});
+
+t('cm-targeted resize through doResize: cells from gauge, gauge kept', () => {
+  els.rzMode.value = 'cm';
+  globalThis.rzModeUI();
+  els.rzCmW.value = '20'; els.rzCmH.value = '20';
+  globalThis.doResize();
+  const q = globalThis.S.pat; // 20cm @ 30/10cm = 60; @ 39/10cm = 78 -> already that size: refused
+  if (q.width !== 60 || q.height !== 78) throw new Error('should refuse same size, got ' + q.width + 'x' + q.height);
+  els.rzCmW.value = '10'; els.rzCmH.value = '10';
+  globalThis.doResize();
+  if (globalThis.S.pat.width !== 30 || globalThis.S.pat.height !== 39) throw new Error('cm dims ' + globalThis.S.pat.width + 'x' + globalThis.S.pat.height);
+  if (globalThis.S.pat.gauge.stsPer10cm !== 30) throw new Error('gauge must be kept');
+  // back to default mode for any later probes
+  els.rzMode.value = 'cells';
+  globalThis.rzModeUI();
 });
 
 /* ---------- editor: profile switch ---------- */

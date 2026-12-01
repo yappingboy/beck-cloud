@@ -218,5 +218,66 @@ t('legacy two-color charts: no table injected, defaults named; plain charts no l
   if (KS.toText(plain).includes('colors:')) throw new Error('no colors, no legend');
 });
 
+/* ---------- gauge-driven resize targets ---------- */
+t('gaugeResample re-gauge rescales cells, keeps physical size', () => {
+  const p = KS.blank('g', 40, 52);
+  p.gauge = { stsPer10cm: 20, rowsPer10cm: 26 };
+  const d = KS.gaugeResample(p, { toGauge: { stsPer10cm: 30, rowsPer10cm: 39 } });
+  eq([d.width, d.height], [60, 78], 'cells at new gauge');
+  eq(d.gauge, { stsPer10cm: 30, rowsPer10cm: 39 }, 'gauge = target');
+  if (Math.abs(d.wCm - 20) > 1e-9 || Math.abs(d.hCm - 20) > 1e-9) throw new Error('physical size: ' + d.wCm + 'x' + d.hCm);
+  const q = KS.resample(p, d.width, d.height);
+  q.gauge = d.gauge;
+  KS.validate(q);
+});
+
+t('gaugeResample target cm computed from current gauge, gauge kept', () => {
+  const p = KS.blank('g', 40, 52);
+  p.gauge = { stsPer10cm: 20, rowsPer10cm: 26 };
+  const d = KS.gaugeResample(p, { wCm: 10, hCm: 10 });
+  eq([d.width, d.height], [20, 26], 'cm -> cells');
+  eq(d.gauge, { stsPer10cm: 20, rowsPer10cm: 26 }, 'gauge unchanged');
+});
+
+t('gaugeResample accepts fractional gauges', () => {
+  const p = KS.blank('g', 41, 1);
+  p.gauge = { stsPer10cm: 20.5, rowsPer10cm: 25 };
+  const d = KS.gaugeResample(p, { wCm: 10, hCm: 10 });
+  eq([d.width, d.height], [21, 25], 'rounding');
+  const back = KS.gaugeResample(p, { toGauge: { stsPer10cm: 19, rowsPer10cm: 25 } });
+  eq(back.width, 38, '41 @20.5 -> 20cm -> 38 @19');
+});
+
+t('gaugeResample clamps to validate bounds 1..4000', () => {
+  const p = KS.blank('g', 40, 1);
+  p.gauge = { stsPer10cm: 20, rowsPer10cm: 25 };
+  const huge = KS.gaugeResample(p, { toGauge: { stsPer10cm: 3000, rowsPer10cm: 1000 } }); // 20cm @ 3000/10cm = 6000 -> clamp
+  if (huge.width !== 4000) throw new Error('max clamp: ' + huge.width);
+  if (huge.height !== 40) throw new Error('rows: ' + huge.height); // 0.4cm @ 1000/10cm
+  const tiny = KS.gaugeResample(p, { wCm: 0.1, hCm: 0.1 });
+  if (tiny.width < 1 || tiny.height < 1) throw new Error('min clamp');
+});
+
+t('gaugeResample errors: missing source gauge, bad target, missing cm', () => {
+  const p = KS.blank('g', 10, 10); // no gauge
+  try { KS.gaugeResample(p, { wCm: 10, hCm: 10 }); throw new Error('nope'); }
+  catch (e) { if (!/pattern gauge/.test(e.message)) throw e; }
+  p.gauge = { stsPer10cm: 20, rowsPer10cm: 25 };
+  try { KS.gaugeResample(p, { toGauge: { stsPer10cm: 0, rowsPer10cm: 30 } }); throw new Error('nope'); }
+  catch (e) { if (!/target gauge/.test(e.message)) throw e; }
+  try { KS.gaugeResample(p, { wCm: 10, hCm: 0 }); throw new Error('nope'); }
+  catch (e) { if (!/cm/.test(e.message)) throw e; }
+  const ng = KS.blank('n', 10, 10);
+  try { KS.gaugeResample(ng, { toGauge: { stsPer10cm: 22, rowsPer10cm: 30 } }); throw new Error('nope'); }
+  catch (e) { if (!/pattern gauge/.test(e.message)) throw e; }
+});
+
+t('gaugeResample opts.fromGauge overrides pattern gauge', () => {
+  const p = KS.blank('g', 40, 50);
+  p.gauge = { stsPer10cm: 20, rowsPer10cm: 25 };
+  const d = KS.gaugeResample(p, { toGauge: { stsPer10cm: 10, rowsPer10cm: 10 }, fromGauge: { stsPer10cm: 40, rowsPer10cm: 50 } });
+  eq([d.width, d.height], [10, 10], 'explicit source gauge wins');
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

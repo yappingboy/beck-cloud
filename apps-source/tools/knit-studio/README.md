@@ -132,6 +132,26 @@ UI: Viewer shows a Steps button — overlay panel with per-step mini chart
 canvases, tick checkboxes persisted to localStorage (`ks-steps-<id>`),
 progress bar, reset, and .txt export.
 
+## Resize (resample)
+
+Three target modes in the Editor's Resize group; all nearest-neighbour on
+cells. `KS.resample(p, w, h)` does the actual resample in every mode.
+
+- **Manual cells** — set W×H directly; the pattern gauge rescales per-axis
+  with the factors so the physical size stays put (`KS.resizedGauge` math).
+- **Target gauge** — type the gauge you'll knit at (sts/rows per 10 cm,
+  fractional allowed). Cells are recomputed so the fabric KEEPS its physical
+  size and the pattern gauge becomes the target. Needs a source gauge (the
+  pattern's — set it in the Gauge fields above; the targets prefill from it).
+- **Target cm** — type the physical size you want; cells are computed from
+  the current gauge, which stays unchanged.
+
+Engine: `KS.gaugeResample(p, opts)` is pure math — `opts.toGauge`
+(`{stsPer10cm, rowsPer10cm}`) or `opts.wCm`/`opts.hCm`, with optional
+`opts.fromGauge` override — returning `{width, height, gauge, wCm, hCm}`
+(result cells clamped to validate's 1–4000). The editor previews the target
+cells and cm live; physical size holds up to whole-stitch rounding.
+
 ## Shaping format `knit-studio-shape/1`
 
 Parametric garment-panel shaping. Embedded in generated chart patterns at

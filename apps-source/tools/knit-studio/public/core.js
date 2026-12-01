@@ -261,6 +261,55 @@
     return q;
   }
 
+  /* ---------- gauge-driven resize targets ----------
+   * Pure math: compute the target cell counts from a gauge instead of typed
+   * cells. Two shapes of opts:
+   *   { toGauge: {stsPer10cm, rowsPer10cm} }  — re-gauge: the fabric KEEPS its
+   *     physical size, cells are recomputed at the new gauge. Result gauge =
+   *     toGauge. Needs a source gauge (opts.fromGauge or p.gauge).
+   *   { wCm, hCm }  — target physical size in cm. Cells come from the pattern
+   *     gauge (or opts.fromGauge override); the gauge stays as-is.
+   * Fractional gauges (21.5 sts/10cm) are fine. Returns
+   * {width, height, gauge, wCm, hCm} (wCm/hCm = physical size of the RESULT,
+   * after integer rounding). Apply with resample(p, r.width, r.height) and
+   * assign r.gauge. Cells clamp to 1-4000, same bounds as validate(). */
+  function gaugeResample(p, opts) {
+    opts = opts || {};
+    function g(v) {
+      if (!v) return null;
+      var s = Number(v.stsPer10cm), r = Number(v.rowsPer10cm);
+      if (!(s > 0) || !(r > 0) || !isFinite(s) || !isFinite(r)) return null;
+      return { stsPer10cm: s, rowsPer10cm: r };
+    }
+    function dim(v) {
+      if (!isFinite(v)) throw new Error('gauge math produced an out-of-range size');
+      return Math.max(1, Math.min(4000, Math.round(v)));
+    }
+    var to = opts.toGauge ? g(opts.toGauge) : null;
+    if (opts.toGauge && !to) throw new Error('target gauge needs sts AND rows per 10 cm, both > 0');
+    var from = g(opts.fromGauge) || g(p.gauge);
+    var eff, w, h;
+    if (to) {
+      if (!from) throw new Error('to re-gauge, set the pattern gauge (sts/rows per 10 cm) first');
+      w = dim(p.width * to.stsPer10cm / from.stsPer10cm);
+      h = dim(p.height * to.rowsPer10cm / from.rowsPer10cm);
+      eff = to;
+    } else {
+      var wCm = Number(opts.wCm), hCm = Number(opts.hCm);
+      if (!(wCm > 0) || !(hCm > 0) || !isFinite(wCm) || !isFinite(hCm)) {
+        throw new Error('target size needs W and H in cm, both > 0');
+      }
+      if (!from) throw new Error('to size in cm, set the pattern gauge (sts/rows per 10 cm) first');
+      w = dim(wCm * from.stsPer10cm / 10);
+      h = dim(hCm * from.rowsPer10cm / 10);
+      eff = from;
+    }
+    return {
+      width: w, height: h, gauge: eff,
+      wCm: w * 10 / eff.stsPer10cm, hCm: h * 10 / eff.rowsPer10cm
+    };
+  }
+
   function crop(p, x0, y0, w, h) {
     x0 = Math.max(0, x0 | 0); y0 = Math.max(0, y0 | 0);
     w = Math.min(p.width - x0, Math.max(1, w | 0));
@@ -1048,7 +1097,8 @@
     CODES: CODES, PALETTE: PALETTE, FORMAT: 'knit-studio/1',
     blank: blank, validate: validate, clone: clone,
     getCell: getCell, setCell: setCell,
-    resample: resample, resizedGauge: resizedGauge, crop: crop, floodFill: floodFill,
+    resample: resample, resizedGauge: resizedGauge, gaugeResample: gaugeResample,
+    crop: crop, floodFill: floodFill,
     imageToChart: imageToChart, sampleImage: sampleImage, loadImageFile: loadImageFile,
     fromSlicer: fromSlicer,
     PANEL_ROLES: PANEL_ROLES,
