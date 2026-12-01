@@ -84,6 +84,9 @@ spec:
     middlewares:
     - name: security-headers
       namespace: traefik
+    # Seerr/Turbopack inline bootstrap needs script-src 'unsafe-inline' (see middleware comment)
+    - name: jellyseerr-csp-override
+      namespace: traefik
     - name: sso-media-chain
       namespace: identity
   tls:

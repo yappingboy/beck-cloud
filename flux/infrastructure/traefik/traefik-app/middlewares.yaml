@@ -37,6 +37,22 @@ spec:
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
+  name: jellyseerr-csp-override
+  namespace: traefik
+spec:
+  headers:
+    customResponseHeaders:
+      # Per-service override: Seerr 3.x (Next.js/Turbopack) bootstraps with an inline
+      # script — <script>(globalThis["TURBOPACK"]||...).push({...})</script> — in index.html.
+      # security-headers' script-src 'self' refuses it, so no chunks execute: the SSR shell
+      # renders but React never hydrates (menus dead, no /api/v1 calls). Applied after
+      # security-headers so its CSP is overwritten. Minimal relaxation: add
+      # 'unsafe-inline' to script-src only.
+      Content-Security-Policy: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
   name: vw-csp-override
   namespace: traefik
 spec:
