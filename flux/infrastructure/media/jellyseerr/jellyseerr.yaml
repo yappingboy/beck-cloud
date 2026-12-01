@@ -82,10 +82,12 @@ spec:
     - name: jellyseerr
       port: 5055
     middlewares:
-    - name: security-headers
-      namespace: traefik
-    # Seerr/Turbopack inline bootstrap needs script-src 'unsafe-inline' (see middleware comment)
+    # Listed FIRST (outermost) so its CSP wins over security-headers' CSP on the
+    # way out — response headers from middleware are applied outermost-last. Seerr
+    # Turbopack inline bootstrap needs script-src 'unsafe-inline'.
     - name: jellyseerr-csp-override
+      namespace: traefik
+    - name: security-headers
       namespace: traefik
     - name: sso-media-chain
       namespace: identity
