@@ -381,13 +381,23 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     const user = users[0];
+    // Keycloak's user-list endpoint returns a brief representation with empty
+    // realm_access for LDAP-federated users, so resolve real roles explicitly.
+    let realmRoles = (user.realm_access && user.realm_access.roles) || [];
+    try {
+      const admTok = await getKeycloakAdminToken();
+      const rm = await fetch(`${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${user.id}/role-mappings/realm`, {
+        headers: { Authorization: `Bearer ${admTok}` },
+      });
+      if (rm.ok) realmRoles = (await rm.json()).map(r => r.name);
+    } catch { /* fall back to brief rep roles */ }
     req.session.user = {
       id: user.id,
       username: user.username,
       email: user.email,
       firstName: user.firstName,
       lastName: user.lastName,
-      realm_access: user.realm_access || { roles: [] },
+      realm_access: { ...(user.realm_access || {}), roles: realmRoles },
       resource_access: user.resource_access || {},
     };
 
@@ -1124,7 +1134,7 @@ app.post('/api/profile/tickets/:id/comments', requireAuth, async (req, res) => {
 async function serveTicketAttachment(req, res, { isAdmin }) {
   try {
     const ticket = await getTicketForUser(req.params.id, req.session.user, { isAdmin });
-    const attResp = await directusFetch(`/items/${TK_ATTACHMENTS}/${encodeURIComponent(req.params.attId)}?fields=id,file,filename,size_bytes`);
+    const attResp = await directusFetch(`/items/${TK_ATTACHMENTS}/${encodeURIComponent(req.params.attId)}?fields=id,ticket,file,filename,size_bytes`);
     const att = attResp.data;
     if (!att || att.ticket !== ticket.id) return res.status(404).json({ error: 'Attachment not found' });
     const buf = await directusFetch(`/assets/${encodeURIComponent(att.file)}`, { raw: true, timeoutMs: 60000 });
