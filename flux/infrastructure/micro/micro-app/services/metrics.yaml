@@ -1,7 +1,11 @@
 # ============================================================
 # Prometheus ServiceMonitors for all Micro Services
-# Each service exposes /metrics endpoint in Prometheus format
+# Each service exposes /metrics endpoint in Prometheus format.
+# Selector uses the unique `metrics: <app>` label present only on
+# the backend Service (frontend Services share the `app` label and
+# must not be scraped: editor-frontend, beckflow-frontend).
 # ============================================================
+
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -15,7 +19,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: hash
+      metrics: hash
   namespaceSelector:
     matchNames:
       - micro
@@ -23,6 +27,7 @@ spec:
     - port: http
       path: /metrics
       interval: 15s
+
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -36,7 +41,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: short
+      metrics: short
   namespaceSelector:
     matchNames:
       - micro
@@ -44,6 +49,7 @@ spec:
     - port: http
       path: /metrics
       interval: 15s
+
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -57,7 +63,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: base64
+      metrics: base64
   namespaceSelector:
     matchNames:
       - micro
@@ -65,6 +71,7 @@ spec:
     - port: http
       path: /metrics
       interval: 15s
+
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -78,7 +85,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: markdown
+      metrics: markdown
   namespaceSelector:
     matchNames:
       - micro
@@ -86,6 +93,7 @@ spec:
     - port: http
       path: /metrics
       interval: 15s
+
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -99,7 +107,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: resize
+      metrics: resize
   namespaceSelector:
     matchNames:
       - micro
@@ -107,6 +115,7 @@ spec:
     - port: http
       path: /metrics
       interval: 15s
+
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -120,7 +129,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: cron
+      metrics: cron
   namespaceSelector:
     matchNames:
       - micro
@@ -128,6 +137,7 @@ spec:
     - port: http
       path: /metrics
       interval: 15s
+
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -141,7 +151,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: dns
+      metrics: dns
   namespaceSelector:
     matchNames:
       - micro
@@ -149,6 +159,7 @@ spec:
     - port: http
       path: /metrics
       interval: 15s
+
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -162,7 +173,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: webhook
+      metrics: webhook
   namespaceSelector:
     matchNames:
       - micro
@@ -170,6 +181,7 @@ spec:
     - port: http
       path: /metrics
       interval: 15s
+
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -183,7 +195,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: fmt
+      metrics: fmt
   namespaceSelector:
     matchNames:
       - micro
@@ -191,6 +203,7 @@ spec:
     - port: http
       path: /metrics
       interval: 15s
+
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -204,7 +217,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: qr
+      metrics: qr
   namespaceSelector:
     matchNames:
       - micro
@@ -212,6 +225,7 @@ spec:
     - port: http
       path: /metrics
       interval: 15s
+
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -225,7 +239,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: editor
+      metrics: editor
   namespaceSelector:
     matchNames:
       - micro
@@ -233,6 +247,7 @@ spec:
     - port: http
       path: /metrics
       interval: 15s
+
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -246,7 +261,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: beckflow
+      metrics: beckflow
   namespaceSelector:
     matchNames:
       - micro
@@ -254,11 +269,12 @@ spec:
     - port: http
       path: /metrics
       interval: 15s
+
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: auth-micro
+  name: auth-micro-service
   namespace: micro
   labels:
     app: auth-micro
@@ -267,7 +283,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: auth-micro
+      metrics: auth-micro
   namespaceSelector:
     matchNames:
       - micro

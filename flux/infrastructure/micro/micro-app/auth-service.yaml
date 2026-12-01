@@ -99,6 +99,7 @@ metadata:
   namespace: micro
   labels:
     app: auth-micro
+    metrics: auth-micro
 spec:
   replicas: 1
   selector:
@@ -194,6 +195,7 @@ metadata:
   namespace: micro
   labels:
     app: auth-micro
+    metrics: auth-micro
 spec:
   selector:
     app: auth-micro
