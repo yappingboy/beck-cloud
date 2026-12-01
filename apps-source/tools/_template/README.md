@@ -83,3 +83,7 @@ kubectl -n micro get pod -l app=<name> \
 DNS needs no action (`*.tools.becklab.cloud` resolves via wildcard). No SSO
 unless a forward-auth middleware chain is added on purpose. Full prose
 procedure: `docs/research/` new-service runbook.
+
+Note: `on.push.paths` cannot exclude this template directory — GitHub skips
+the whole push when any changed file matches `paths`. Template-only edits
+therefore trigger one harmless full-matrix rebuild.

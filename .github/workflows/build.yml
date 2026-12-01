@@ -18,9 +18,6 @@ on:
       - 'apps/tools/**'
       - 'flux/infrastructure/webapps/emdr/static/**'
       - '.github/workflows/build.yml'
-    paths-ignore:
-      # editing the template itself must not trigger the full matrix rebuild
-      - 'apps-source/tools/_template/**'
   workflow_dispatch:
 
 env:
