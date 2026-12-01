@@ -150,9 +150,28 @@ spec:
     middlewares:
       - name: security-headers
         namespace: traefik
+      - name: sso-admin-chain
+        namespace: identity
     kind: Rule
     services:
     - name: crafty
       port: 8443
+      scheme: https
   tls:
     secretName: crafty-tls
+---
+# cert for crafty subdomain (consolidated from orphaned crafty-ingress/ 2026-12-01;
+# crafty-tls had no Certificate resource and would not have renewed)
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: crafty
+  namespace: gaming
+spec:
+  secretName: crafty-tls
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  dnsNames:
+    - crafty.becklab.cloud
+

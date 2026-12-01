@@ -62,6 +62,7 @@
         </div>
         <h1>Service <span class="gradient-text">Directory</span></h1>
         <p class="page-subtitle">Everything running on BeckCloud you can touch. Public services show a live status dot — the rest are behind SSO with a request-access link.</p>
+        <p class="page-meta">🔑 Signing in: gated services redirect to BeckCloud SSO (Keycloak) automatically — log in once, visit them all. A few services (like Vaultwarden) keep their own login and say so on their page.</p>
         <p class="page-meta"><span id="result-count">16 services</span> · 10 open, 6 by request · status probed live from inside the cluster</p>
       </div>
     </section>
@@ -179,8 +180,8 @@
 
           <article class="service-card" data-category="identity" data-visibility="public" data-status-key="bw">
             <div class="card-top"><div class="card-icon">🔑</div><div class="card-header"><h3 class="card-title">Vaultwarden</h3><div class="card-host"><a href="https://bw.becklab.cloud" target="_blank" rel="noopener">bw.becklab.cloud</a></div></div></div>
-            <p class="card-body">Self-hosted Bitwarden-compatible password vault. Zero third-party servers.</p>
-            <div class="card-footer"><span class="card-category">Identity</span><span class="card-status"><span class="status-badge checking"><span class="status-dot"></span>checking</span><a class="card-link" href="https://bw.becklab.cloud" target="_blank" rel="noopener">Visit →</a></span></div>
+            <p class="card-body">Self-hosted Bitwarden-compatible password vault. Zero third-party servers. <strong>Uses its own vault login — not Keycloak SSO.</strong></p>
+            <div class="card-footer"><span class="card-category">Identity</span><span class="card-status"><span class="status-badge checking"><span class="status-dot"></span>checking</span><a class="card-link" href="https://bw.becklab.cloud" target="_blank" rel="noopener">Sign in →</a></span></div>
           </article>
 
           <article class="service-card" data-category="infrastructure" data-visibility="public" data-status-key="home">

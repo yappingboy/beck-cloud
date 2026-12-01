@@ -173,13 +173,16 @@ spec:
   entryPoints:
   - websecure
   routes:
+  # Public marketing site + static assets. This catch-all must stay SSO-free:
+  # it is the only route matching www.becklab.cloud, and the landing page is a
+  # public service (SSO coverage audit 2026-12-01). Authenticated surfaces live
+  # on their own path routes (/admin, /profile, /portal, /api/*) with
+  # app-level session auth.
   - match: Host(`becklab.cloud`) || Host(`www.becklab.cloud`)
     kind: Rule
     middlewares:
     - name: security-headers
       namespace: traefik
-    - name: sso-admin-chain
-      namespace: identity
     services:
     - name: landing-page-gateway
       port: 80
