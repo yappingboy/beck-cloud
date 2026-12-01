@@ -180,7 +180,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context || format('apps-source/tools/{0}', matrix.name) }}
-          file: ${{ matrix.dockerfile || format('{0}/Dockerfile', matrix.context) }}
+          file: ${{ matrix.dockerfile || format('{0}/Dockerfile', matrix.context || format('apps-source/tools/{0}', matrix.name)) }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
