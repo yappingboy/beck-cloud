@@ -140,21 +140,49 @@ Vaultwarden card (added 2026-12-01).
 - Unauthenticated HTTPS probes: every SSO host above returns the 401 login
   handoff (302→Keycloak after the JS redirect) — no SSO host is openly readable.
 - `oauth2.becklab.cloud` / `oauth2-media.becklab.cloud` start real Keycloak
-  `authorize` flows against realm `homelab` with the `oauth2-proxy` client.
+  `authorize` flows against realm `homelab` with the `oauth2-proxy` client; a
+  scripted flow through `oauth2/start → /auth → Keycloak login form` completes
+  up to credential entry (form + session/state cookies all issued correctly).
 - Keycloak provisioning confirmed via admin API: realm `homelab`; groups
   `/admins /media /auditors /cms /dev /download /gaming /infrastructure /monitor
   /oneadmin /security /service` (+ LLDAP groups); users `admin, aimeeyeghies,
-  cokedrinker5, dbeck, meganh, yappingboy`.
-- Public hosts returned 2xx/3xx without cookies before the fixes; www + logout
-  regressed to SSO/404 and are fixed by this change.
+  cokedrinker5, dbeck, meganh, yappingboy`; `admin` holds `/admins` + `/media`,
+  `yappingboy` holds all service groups.
 - Cookie scope `.becklab.cloud` + Redis sessions ⇒ one Keycloak login covers all
   admin-chain hosts; media chain adds a second transparent session
   (`_oauth2_media`) with the same Keycloak login.
+- **Not completed:** an end-to-end *authenticated* session could not be
+  smoke-tested by automation because no machine-usable realm credential
+  exists (see findings 1–2). The final mile — entering real credentials once
+  and riding the cookies across chains — needs a 2-minute manual check with
+  any family account (`dbeck` etc.). All upstream steps of that flow are
+  proven working above.
+
+## Findings for the operator
+
+1. **LLDAP admin credential drift:** `identity/lldap-credentials` was rotated
+   ~32 h ago, but the LLDAP database still holds a different admin password —
+   neither the old nor new secret value authenticates via the LLDAP API.
+   Reset it (`lldap password_admin` or set the DB hash) and reconcile the secret.
+2. **`admin` realm login unverified:** the master-realm bootstrap password
+   (used by admin-cli, this audit) does not authenticate the homelab-realm
+   `admin` user at the login page. If the homelab `admin` password is
+   forgotten, set a new one via admin console rather than leaving an unusable
+   user in `/admins`.
+3. **Logout page is cosmetic:** `logout.becklab.cloud` currently meta-refreshes
+   to `home.becklab.cloud`, which bounces straight back in (Keycloak SSO
+   session + proxy cookies untouched). A real logout must hit
+   `/realms/homelab/protocol/openid-connect/logout` and clear
+   `_oauth2_admin` / `_oauth2_media`.
 
 ## Remaining TODO
 
-1. Per-route group enforcement: point group chains at distinct oauth2-proxy
+1. Manual 2-minute authenticated smoke test with a real family account across
+   one admin-chain and one media-chain host (see Verification).
+2. Per-route group enforcement: point group chains at distinct oauth2-proxy
    instances/`-allowed-groups` (today all admin chains accept the union).
-2. Adopt native OIDC where available (Jellyfin plugin, Grafana sync) to retire
+3. Fix LLDAP admin credentials (finding 1) and wire them from GitOps.
+4. Implement real logout (finding 3).
+5. Adopt native OIDC where available (Jellyfin plugin, Grafana sync) to retire
    double-auth on top of SSO.
-3. Spotweb/SABnznd rebuild or manifest removal.
+6. Spotweb/SABnzbd rebuild or manifest removal.
