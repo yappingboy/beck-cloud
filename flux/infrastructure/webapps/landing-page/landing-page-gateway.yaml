@@ -100,11 +100,16 @@ spec:
             secretKeyRef:
               name: landing-page-gateway-secrets
               key: lldap-admin-password
-        - name: DIRECTUS_TOKEN
+        - name: DIRECTUS_EMAIL
           valueFrom:
             secretKeyRef:
               name: landing-page-gateway-secrets
-              key: directus-token
+              key: directus-email
+        - name: DIRECTUS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: landing-page-gateway-secrets
+              key: directus-password
         - name: KEYCLOAK_ADMIN_USERNAME
           value: admin
         - name: KEYCLOAK_ADMIN_CLIENT_ID

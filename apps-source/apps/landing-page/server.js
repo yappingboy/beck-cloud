@@ -31,6 +31,10 @@ const LLDAP_ADMIN_PASSWORD = process.env.LLDAP_ADMIN_PASSWORD || '0VFdWI9LXWugx8
 // cms namespace default pointed at an empty namespace — Trouble Ticket card).
 const DIRECTUS_URL = process.env.DIRECTUS_URL || 'http://directus.webapps.svc.cluster.local:8055';
 const DIRECTUS_TOKEN = process.env.DIRECTUS_TOKEN || '';
+// Directus 11.17+ removed static-token endpoints; the gateway service user
+// logs in with email/password and reuses the short-lived session token.
+const DIRECTUS_EMAIL = process.env.DIRECTUS_EMAIL || '';
+const DIRECTUS_PASSWORD = process.env.DIRECTUS_PASSWORD || '';
 
 // Ticket notifications (smtp-relay, same relay the user-invite app uses)
 const SMTP_HOST = process.env.SMTP_HOST || 'smtp-relay.identity.svc.cluster.local';
@@ -203,32 +207,69 @@ async function lldapGQL(query, variables = {}) {
 // ---------------------------------------------------------------------------
 // Directus Helper (ticket data store)
 // ---------------------------------------------------------------------------
-async function directusFetch(directusPath, { method = 'GET', body, raw = false, timeoutMs = 15000 } = {}) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const opts = {
-      method,
-      headers: { Authorization: `Bearer ${DIRECTUS_TOKEN}` },
-      signal: controller.signal,
-    };
-    if (body !== undefined) {
-      opts.headers['Content-Type'] = 'application/json';
-      opts.body = JSON.stringify(body);
-    }
-    const resp = await fetch(`${DIRECTUS_URL}${directusPath}`, opts);
-    if (!resp.ok) {
-      const text = await resp.text().catch(() => '');
-      const err = new Error(`Directus ${method} ${directusPath} -> ${resp.status}: ${text.slice(0, 300)}`);
-      err.status = resp.status;
-      throw err;
-    }
-    if (raw) return Buffer.from(await resp.arrayBuffer());
-    if (resp.status === 204) return null;
-    return await resp.json();
-  } finally {
-    clearTimeout(timer);
+// Token resolution order: static DIRECTUS_TOKEN (legacy) > login session from
+// DIRECTUS_EMAIL/DIRECTUS_PASSWORD, auto-refreshed on 401 / near expiry.
+let directusSession = { token: null, expiresAt: 0 };
+async function directusLogin() {
+  if (!DIRECTUS_EMAIL || !DIRECTUS_PASSWORD) return null;
+  if (directusSession.token && Date.now() < directusSession.expiresAt - 60000) {
+    return directusSession.token;
   }
+  const resp = await fetch(DIRECTUS_URL + '/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: DIRECTUS_EMAIL, password: DIRECTUS_PASSWORD }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!resp.ok) {
+    const t = await resp.text().catch(() => '');
+    throw new Error(`Directus login failed: ${resp.status} ${t.slice(0, 200)}`);
+  }
+  const data = await resp.json();
+  directusSession = {
+    token: data.data.access_token,
+    expiresAt: Date.now() + (data.data.expires || 900000),
+  };
+  return directusSession.token;
+}
+async function directusRequestToken() {
+  if (DIRECTUS_TOKEN) return DIRECTUS_TOKEN;
+  return directusLogin();
+}
+async function directusFetch(directusPath, { method = 'GET', body, raw = false, timeoutMs = 15000 } = {}) {
+  const run = async (token) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const opts = {
+        method,
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      };
+      if (body !== undefined) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(body);
+      }
+      return await fetch(`${DIRECTUS_URL}${directusPath}`, opts);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  let resp = await run(await directusRequestToken());
+  // Session expired: refresh once and replay the request.
+  if (resp.status === 401 && !DIRECTUS_TOKEN) {
+    directusSession = { token: null, expiresAt: 0 };
+    resp = await run(await directusLogin());
+  }
+  if (!resp.ok) {
+    const text = await resp.text().catch(() => '');
+    const err = new Error(`Directus ${method} ${directusPath} -> ${resp.status}: ${text.slice(0, 300)}`);
+    err.status = resp.status;
+    throw err;
+  }
+  if (raw) return Buffer.from(await resp.arrayBuffer());
+  if (resp.status === 204) return null;
+  return await resp.json();
 }
 
 // ---------------------------------------------------------------------------
@@ -753,13 +794,28 @@ const ticketSchema = {
     if (this.ready) return true;
     if (Date.now() - this.lastAttempt < 30000) return false; // back off after failures
     this.lastAttempt = Date.now();
-    if (!DIRECTUS_TOKEN) {
+    if (!DIRECTUS_TOKEN && !(DIRECTUS_EMAIL && DIRECTUS_PASSWORD)) {
       console.warn('ticket-schema: DIRECTUS_TOKEN not configured, ticket API disabled');
       return false;
     }
     try {
       // Probe with a cheap read on an existing platform collection.
       await directusFetch('/server/info', { timeoutMs: 8000 });
+
+      // Fast path: a DBA (or earlier bootstrap) already created the ticket
+      // collections. The gateway role has data-plane grants only, so probing
+      // /collections would 403 — verify readability of the data instead.
+      try {
+        await directusFetch(`/items/${TK}?limit=1`, { timeoutMs: 8000 });
+        await directusFetch(`/items/${TK_COMMENTS}?limit=1`, { timeoutMs: 8000 });
+        await directusFetch(`/items/${TK_ATTACHMENTS}?limit=1`, { timeoutMs: 8000 });
+        this.ready = true;
+        console.log('ticket-schema: existing Directus collections verified');
+        return true;
+      } catch (err) {
+        if (err.status !== 404 && err.status !== 403) throw err;
+        // else: fall through to creation (needs admin token)
+      }
 
       // 1. Collections (create-if-missing)
       const defs = [
@@ -873,13 +929,13 @@ const ticketSchema = {
       if (!fs.existsSync(legacyPath)) return;
       const legacy = JSON.parse(fs.readFileSync(legacyPath, 'utf8'));
       if (!Array.isArray(legacy) || legacy.length === 0) return;
-      const existing = await directusFetch(`/${TK}?fields=id&limit=-1`);
+      const existing = await directusFetch(`/items/${TK}?fields=id&limit=-1`);
       if ((existing.data || []).length > 0) return; // only migrate into an empty store
       let moved = 0;
       for (const t of legacy) {
         const sev = t.priority === 'urgent' ? 'high' : (t.priority === 'low' ? 'low' : 'medium');
         const st = t.status === 'new' ? 'open' : (TICKET_STATUSES.includes(t.status) ? t.status : 'closed');
-        await directusFetch(`/${TK}`, {
+        await directusFetch(`/items/${TK}`, {
           method: 'POST',
           body: [{
             user_id: t.userId || 'migrated',
@@ -907,7 +963,7 @@ const ticketSchema = {
 async function ticketNumber() {
   // Human-readable number starting at 1001; unique constraint + retry covers races.
   for (let attempt = 0; attempt < 5; attempt++) {
-    const top = await directusFetch(`/${TK}?fields=number&sort=-number&limit=1`);
+    const top = await directusFetch(`/items/${TK}?fields=number&sort=-number&limit=1`);
     const max = (top.data && top.data[0] && top.data[0].number) || 1000;
     return max + 1;
   }
@@ -930,7 +986,7 @@ async function createTicket(user, { category, description, severity, attachments
   for (let attempt = 0; attempt < 3; attempt++) {
     row.number = await ticketNumber();
     try {
-      const created = await directusFetch(`/${TK}`, { method: 'POST', body: [row] });
+      const created = await directusFetch(`/items/${TK}`, { method: 'POST', body: [row] });
       const ticket = created.data[0];
       // Attachments: [{name, type, data(base64)}]
       for (const att of attachments) {
@@ -939,15 +995,16 @@ async function createTicket(user, { category, description, severity, attachments
         fd.append('title', att.name || 'attachment');
         fd.append('filename', att.name || 'attachment');
         fd.append('content', new Blob([buf], { type: att.type || 'application/octet-stream' }), att.name || 'attachment');
+        const gwTok = await directusRequestToken();
         const resp = await fetch(`${DIRECTUS_URL}/files`, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${DIRECTUS_TOKEN}` },
+          headers: { Authorization: `Bearer ${gwTok}` },
           body: fd,
           signal: AbortSignal.timeout(30000),
         });
         if (!resp.ok) throw new Error(`Directus file upload failed: ${resp.status} ${(await resp.text()).slice(0, 200)}`);
         const fileRec = (await resp.json()).data;
-        await directusFetch(`/${TK_ATTACHMENTS}`, {
+        await directusFetch(`/items/${TK_ATTACHMENTS}`, {
           method: 'POST',
           body: [{ ticket: ticket.id, file: fileRec.id, filename: att.name || 'attachment', size_bytes: buf.length, uploaded_by: user.username, created_at: new Date().toISOString() }],
         });
@@ -961,7 +1018,7 @@ async function createTicket(user, { category, description, severity, attachments
 }
 
 async function getTicketForUser(ticketId, user, { isAdmin = false } = {}) {
-  const resp = await directusFetch(`/${TK}/${encodeURIComponent(ticketId)}`);
+  const resp = await directusFetch(`/items/${TK}/${encodeURIComponent(ticketId)}`);
   const ticket = resp.data;
   if (!ticket) throw Object.assign(new Error('Not found'), { status: 404 });
   if (!isAdmin && ticket.user_id !== user.username) throw Object.assign(new Error('Forbidden'), { status: 403 });
@@ -982,7 +1039,7 @@ app.get('/api/profile/tickets', requireAuth, async (req, res) => {
       'sort': '-created_at',
       'limit': '-1',
     });
-    const resp = await directusFetch(`/${TK}?${q}`);
+    const resp = await directusFetch(`/items/${TK}?${q}`);
     res.json({ status: 'success', result: (resp.data || []).map(r => ({ ...ticketPublicShape(r), description: undefined })) });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -994,8 +1051,8 @@ app.get('/api/profile/tickets/:id', requireAuth, async (req, res) => {
     if (!(await ticketSchema.ensure())) return res.status(503).json({ error: 'Ticket store unavailable' });
     const ticket = await getTicketForUser(req.params.id, req.session.user);
     const [comments, attachments] = await Promise.all([
-      directusFetch(`/${TK_COMMENTS}?filter[ticket][_eq]=${encodeURIComponent(ticket.id)}&sort=created_at&limit=-1`),
-      directusFetch(`/${TK_ATTACHMENTS}?filter[ticket][_eq]=${encodeURIComponent(ticket.id)}&fields=id,filename,size_bytes,created_at&sort=created_at&limit=-1`),
+      directusFetch(`/items/${TK_COMMENTS}?filter[ticket][_eq]=${encodeURIComponent(ticket.id)}&sort=created_at&limit=-1`),
+      directusFetch(`/items/${TK_ATTACHMENTS}?filter[ticket][_eq]=${encodeURIComponent(ticket.id)}&fields=id,filename,size_bytes,created_at&sort=created_at&limit=-1`),
     ]);
     res.json({
       status: 'success',
@@ -1048,11 +1105,11 @@ app.post('/api/profile/tickets/:id/comments', requireAuth, async (req, res) => {
     const body = String((req.body || {}).body || '').trim();
     if (!body) return res.status(400).json({ error: 'body is required' });
     const now = new Date().toISOString();
-    const created = await directusFetch(`/${TK_COMMENTS}`, {
+    const created = await directusFetch(`/items/${TK_COMMENTS}`, {
       method: 'POST',
       body: [{ ticket: ticket.id, author: req.session.user.username, author_role: 'user', body: body.slice(0, 10000), created_at: now }],
     });
-    await directusFetch(`/${TK}/${ticket.id}`, { method: 'PATCH', body: { updated_at: now } });
+    await directusFetch(`/items/${TK}/${ticket.id}`, { method: 'PATCH', body: { updated_at: now } });
     res.status(201).json({ status: 'success', result: created.data[0] });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -1062,7 +1119,7 @@ app.post('/api/profile/tickets/:id/comments', requireAuth, async (req, res) => {
 async function serveTicketAttachment(req, res, { isAdmin }) {
   try {
     const ticket = await getTicketForUser(req.params.id, req.session.user, { isAdmin });
-    const attResp = await directusFetch(`/${TK_ATTACHMENTS}/${encodeURIComponent(req.params.attId)}?fields=id,file,filename,size_bytes`);
+    const attResp = await directusFetch(`/items/${TK_ATTACHMENTS}/${encodeURIComponent(req.params.attId)}?fields=id,file,filename,size_bytes`);
     const att = attResp.data;
     if (!att || att.ticket !== ticket.id) return res.status(404).json({ error: 'Attachment not found' });
     const buf = await directusFetch(`/assets/${encodeURIComponent(att.file)}`, { raw: true, timeoutMs: 60000 });
@@ -1162,7 +1219,7 @@ app.get('/api/tickets', requireAdmin, async (req, res) => {
     if (req.query.status && TICKET_STATUSES.includes(req.query.status)) {
       params.set('filter[status][_eq]', req.query.status);
     }
-    const resp = await directusFetch(`/${TK}?${params}`);
+    const resp = await directusFetch(`/items/${TK}?${params}`);
     res.json({ status: 'success', result: (resp.data || []).map(ticketPublicShape) });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -1174,8 +1231,8 @@ app.get('/api/tickets/:id', requireAdmin, async (req, res) => {
     if (!(await ticketSchema.ensure())) return res.status(503).json({ error: 'Ticket store unavailable' });
     const ticket = await getTicketForUser(req.params.id, req.session.user, { isAdmin: true });
     const [comments, attachments] = await Promise.all([
-      directusFetch(`/${TK_COMMENTS}?filter[ticket][_eq]=${encodeURIComponent(ticket.id)}&sort=created_at&limit=-1`),
-      directusFetch(`/${TK_ATTACHMENTS}?filter[ticket][_eq]=${encodeURIComponent(ticket.id)}&fields=id,filename,size_bytes,created_at&sort=created_at&limit=-1`),
+      directusFetch(`/items/${TK_COMMENTS}?filter[ticket][_eq]=${encodeURIComponent(ticket.id)}&sort=created_at&limit=-1`),
+      directusFetch(`/items/${TK_ATTACHMENTS}?filter[ticket][_eq]=${encodeURIComponent(ticket.id)}&fields=id,filename,size_bytes,created_at&sort=created_at&limit=-1`),
     ]);
     res.json({
       status: 'success',
@@ -1214,7 +1271,7 @@ app.patch('/api/tickets/:id', requireAdmin, async (req, res) => {
     }
     if (Object.keys(patch).length === 0) return res.status(400).json({ error: 'nothing to update' });
     patch.updated_at = new Date().toISOString();
-    const resp = await directusFetch(`/${TK}/${ticket.id}`, { method: 'PATCH', body: patch });
+    const resp = await directusFetch(`/items/${TK}/${ticket.id}`, { method: 'PATCH', body: patch });
     appendAuditLine(`ticket.update admin=${req.session.user.username} id=${ticket.id} ${Object.entries(patch).filter(([k]) => k !== 'updated_at').map(([k, v]) => `${k}=${v}`).join(' ')}`);
     res.json({ status: 'success', result: ticketPublicShape(resp.data) });
   } catch (err) {
@@ -1229,11 +1286,11 @@ app.post('/api/tickets/:id/comments', requireAdmin, async (req, res) => {
     const body = String((req.body || {}).body || '').trim();
     if (!body) return res.status(400).json({ error: 'body is required' });
     const now = new Date().toISOString();
-    const created = await directusFetch(`/${TK_COMMENTS}`, {
+    const created = await directusFetch(`/items/${TK_COMMENTS}`, {
       method: 'POST',
       body: [{ ticket: ticket.id, author: req.session.user.username, author_role: 'admin', body: body.slice(0, 10000), created_at: now }],
     });
-    await directusFetch(`/${TK}/${ticket.id}`, { method: 'PATCH', body: { updated_at: now } });
+    await directusFetch(`/items/${TK}/${ticket.id}`, { method: 'PATCH', body: { updated_at: now } });
     res.status(201).json({ status: 'success', result: created.data[0] });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
