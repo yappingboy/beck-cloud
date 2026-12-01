@@ -64,7 +64,15 @@ spec:
         - name: LLDAP_URL
           value: http://lldap.identity.svc.cluster.local:17170
         - name: DIRECTUS_URL
-          value: http://directus.cms.svc.cluster.local:8055
+          value: http://directus.webapps.svc.cluster.local:8055
+        - name: SMTP_HOST
+          value: smtp-relay.identity.svc.cluster.local
+        - name: SMTP_PORT
+          value: "25"
+        - name: SMTP_FROM
+          value: tickets@becklab.cloud
+        - name: TICKET_NOTIFY_EMAIL
+          value: stephen@becklab.cloud
         - name: PROMETHEUS_URL
           value: http://prometheus.monitoring.svc.cluster.local:9090
         - name: REDIS_URL
@@ -254,31 +262,3 @@ spec:
     requests:
       storage: 1Gi
   storageClassName: local-path
----
-apiVersion: v1
-kind: Secret
-metadata:
-    name: landing-page-gateway-secrets
-    namespace: webapps
-type: Opaque
-stringData:
-    session-secret: ENC[AES256_GCM,data:/NKJs3OLp155Z++a4+ZINZggUYlBd4VT,iv:qcAKQSCrfZuEV8uUJJ5kwYuUjlyFGpZBieTFS4CKQ8Q=,tag:YWH+6TwroRz+pIR/U8br1A==,type:str]
-    jwt-secret: ENC[AES256_GCM,data:7JINVjkc0wtgOFfV/F4voLxhWg0=,iv:xKJIKoHKKzFd2d1ABWtL5Hmm1M8bqrGeHrO8Q7fICHc=,tag:4/PuJPqo7Lxv/ID8D+fvNA==,type:str]
-    keycloak-admin-password: ENC[AES256_GCM,data:0xeMBEu2XYQYfo+hkY3Ncrvcvq6Oyt8l,iv:yOvlOj7W13vkf8Z2+36+B5c7+E/Yb2LjuFtsLc9BS68=,tag:E/qpPX3JGTXOwlCGMAdobA==,type:str]
-    lldap-admin-password: ENC[AES256_GCM,data:/aR/74GCDkKSDG4VZe5rTI5hA8prUPwH,iv:7uNCH28uPtXoPMTrCcZyMZfiRdfDN4iDljWIqYaQJK4=,tag:9T5IqVbc/DAmbh8qs0dhNw==,type:str]
-    directus-token: ""
-sops:
-    age:
-        - enc: |
-            -----BEGIN AGE ENCRYPTED FILE-----
-            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBOSUc2WUFaTy94MmVnQi9U
-            M3ZwNHYyZUZRMmw2aGxNSy8wZkoxcEhXWTNVCnU2TmFaMWNOY3lBbjRWOGZRR2Jp
-            QzFUanVSUVlwTTlIL0wyM3lHdFlJWlEKLS0tIHA4MmYydDBiS2VTamRxTGlYU3Fp
-            MGdMa01HSzZOWHlWL2RFSmpZTjFDZ2sK3CeQvHVU3di6NbofnlqlMRjLSlaFVWTm
-            twgUiAvFz7GiRyNzQ3olOxkbbbVkRzeNhAXAzT7nOqwwO0VzVBolaA==
-            -----END AGE ENCRYPTED FILE-----
-          recipient: age1yhl457qt9vxad0zvwuyweqz4vdhfm372y9cypkvrsqnx028cyqvqrq4u8w
-    encrypted_regex: ^(data|stringData)$
-    lastmodified: "2026-11-29T16:42:53Z"
-    mac: ENC[AES256_GCM,data:B5ZQaXTE50QjgHuB1YnW7X+0eeuGEjGcHYWXctXpx9kiwXfYWKiVTbi6xfEXu2OobTHuZ1Yh2E3vpJW6dEZ1U2pF7HrXDMNHdLeMC0Oivg1odq1JRFcknq6D7JMpSU4xNLrluIBYcXN+YjpjxZIDleiIfwHiPPYfFnujWFyOZWg=,iv:1O4E38EWwp6AjgdJF0kWRfPXcy09HPdXEQOWfGqJP2g=,tag:DUPi73z2M7KBeu0bqBVW7w==,type:str]
-    version: 3.13.2

@@ -13,6 +13,7 @@ const express = require('express');
 const session = require('express-session');
 const path = require('path');
 const fs = require('fs');
+const nodemailer = require('nodemailer');
 
 // ---------------------------------------------------------------------------
 // Config
@@ -26,8 +27,21 @@ const KEYCLOAK_ADMIN_PASSWORD = process.env.KEYCLOAK_ADMIN_PASSWORD || 'suCNJ5Ct
 const LLDAP_URL = process.env.LLDAP_URL || 'http://lldap.identity.svc.cluster.local:17170';
 const LLDAP_ADMIN_USERNAME = process.env.LLDAP_ADMIN_USERNAME || 'admin';
 const LLDAP_ADMIN_PASSWORD = process.env.LLDAP_ADMIN_PASSWORD || '0VFdWI9LXWugx8H0LpV5hePG';
-const DIRECTUS_URL = process.env.DIRECTUS_URL || 'http://directus.cms.svc.cluster.local:8055';
+// Directus ticket data store (directus lives in the webapps namespace; the old
+// cms namespace default pointed at an empty namespace — Trouble Ticket card).
+const DIRECTUS_URL = process.env.DIRECTUS_URL || 'http://directus.webapps.svc.cluster.local:8055';
 const DIRECTUS_TOKEN = process.env.DIRECTUS_TOKEN || '';
+
+// Ticket notifications (smtp-relay, same relay the user-invite app uses)
+const SMTP_HOST = process.env.SMTP_HOST || 'smtp-relay.identity.svc.cluster.local';
+const SMTP_PORT = parseInt(process.env.SMTP_PORT || '25', 10);
+const SMTP_FROM = process.env.SMTP_FROM || 'tickets@becklab.cloud';
+const TICKET_NOTIFY_EMAIL = process.env.TICKET_NOTIFY_EMAIL || 'stephen@becklab.cloud';
+
+// Ticket attachment limits: 10 MiB total per ticket (card requirement)
+const TICKET_MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const TICKET_MAX_ATTACHMENTS = 10;
+const TICKET_JSON_LIMIT = process.env.TICKET_JSON_LIMIT || '15mb';
 const PROMETHEUS_URL = process.env.PROMETHEUS_URL || 'http://prometheus.monitoring.svc.cluster.local:9090';
 const REDIS_URL = process.env.REDIS_URL || 'redis://redis.identity.svc.cluster.local:6379';
 const SESSION_SECRET = process.env.SESSION_SECRET || 'beckcloud-session-secret';
@@ -184,6 +198,72 @@ async function lldapGQL(query, variables = {}) {
   const data = await resp.json();
   if (data.errors) throw new Error(`LLDAP errors: ${JSON.stringify(data.errors)}`);
   return data.data;
+}
+
+// ---------------------------------------------------------------------------
+// Directus Helper (ticket data store)
+// ---------------------------------------------------------------------------
+async function directusFetch(directusPath, { method = 'GET', body, raw = false, timeoutMs = 15000 } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const opts = {
+      method,
+      headers: { Authorization: `Bearer ${DIRECTUS_TOKEN}` },
+      signal: controller.signal,
+    };
+    if (body !== undefined) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    const resp = await fetch(`${DIRECTUS_URL}${directusPath}`, opts);
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '');
+      const err = new Error(`Directus ${method} ${directusPath} -> ${resp.status}: ${text.slice(0, 300)}`);
+      err.status = resp.status;
+      throw err;
+    }
+    if (raw) return Buffer.from(await resp.arrayBuffer());
+    if (resp.status === 204) return null;
+    return await resp.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Ticket notifications (email → smtp-relay). Fire-and-forget from request path.
+// ---------------------------------------------------------------------------
+let mailer = null;
+function getMailer() {
+  if (!mailer) {
+    mailer = nodemailer.createTransport({ host: SMTP_HOST, port: SMTP_PORT, secure: false, tls: { rejectUnauthorized: false } });
+  }
+  return mailer;
+}
+
+function notifyAdminNewTicket(ticket, user) {
+  const subject = `[BeckCloud Ticket ${ticket.number || ticket.id}] ${ticket.category} — ${ticket.severity}`;
+  const text = [
+    `New trouble ticket submitted.`,
+    ``,
+    `Ticket:    ${ticket.number || ticket.id}`,
+    `Category:  ${ticket.category}`,
+    `Severity:  ${ticket.severity}`,
+    `Status:    ${ticket.status}`,
+    `User:      ${user ? `${user.username} <${user.email || 'no-email'}>` : 'unknown'}`,
+    `Opened:    ${ticket.created_at}`,
+    ``,
+    `Description:`,
+    (ticket.description || '').slice(0, 4000),
+    ``,
+    `Admin: https://becklab.cloud/admin/`,
+  ].join('\n');
+  getMailer().sendMail({ from: SMTP_FROM, to: TICKET_NOTIFY_EMAIL, subject, text }).then(() => {
+    console.log(`ticket-notify: emailed ${TICKET_NOTIFY_EMAIL} about ${ticket.number || ticket.id}`);
+  }).catch((err) => {
+    console.error(`ticket-notify: email failed: ${err.message}`);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -612,52 +692,392 @@ app.get('/api/profile/groups', requireAuth, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Ticket Engine — Directus-backed (Trouble Ticket System, card 27045f44)
+// ---------------------------------------------------------------------------
+const TK = 'beckcloud_tickets';
+const TK_COMMENTS = 'beckcloud_ticket_comments';
+const TK_ATTACHMENTS = 'beckcloud_ticket_attachments';
+const TICKET_ROLE_NAME = 'beckcloud-gateway';
+
+const TICKET_STATUSES = ['open', 'in_progress', 'resolved', 'closed'];
+// Admin-allowed transitions (card: open → in progress → resolved → closed, plus reopens)
+const TICKET_TRANSITIONS = {
+  open: ['in_progress'],
+  in_progress: ['resolved'],
+  resolved: ['closed', 'in_progress'],
+  closed: ['in_progress'],
+};
+const TICKET_SEVERITIES = ['low', 'medium', 'high'];
+const TICKET_CATEGORIES = {
+  service_outage: 'Service Outage',
+  account_access: 'Account / Access',
+  billing: 'Billing',
+  hardware: 'Hardware',
+  network: 'Network',
+  software: 'Software Issue',
+  feature_request: 'Feature Request',
+  other: 'Other',
+};
+
+function ticketPublicShape(row) {
+  return {
+    id: row.id,
+    number: row.number,
+    category: row.category,
+    category_label: TICKET_CATEGORIES[row.category] || row.category,
+    description: row.description,
+    severity: row.severity,
+    status: row.status,
+    assignee: row.assignee || null,
+    user_id: row.user_id,
+    user_email: row.user_email,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+function appendAuditLine(line) {
+  try {
+    const logPath = '/var/log/beckcloud/audit.log';
+    if (fs.existsSync(path.dirname(logPath))) {
+      fs.appendFileSync(logPath, `${new Date().toISOString()} ${line}\n`);
+    }
+  } catch { /* audit is best-effort */ }
+}
+
+// -- Schema bootstrap (idempotent; runs at startup and lazily on first use) --
+const ticketSchema = {
+  ready: false,
+  lastAttempt: 0,
+  async ensure() {
+    if (this.ready) return true;
+    if (Date.now() - this.lastAttempt < 30000) return false; // back off after failures
+    this.lastAttempt = Date.now();
+    if (!DIRECTUS_TOKEN) {
+      console.warn('ticket-schema: DIRECTUS_TOKEN not configured, ticket API disabled');
+      return false;
+    }
+    try {
+      // Probe with a cheap read on an existing platform collection.
+      await directusFetch('/server/info', { timeoutMs: 8000 });
+
+      // 1. Collections (create-if-missing)
+      const defs = [
+        {
+          collection: TK,
+          meta: { icon: 'support_agent', note: 'Trouble tickets (becklab.cloud support portal)', hidden: false },
+          fields: [
+            { field: 'id', type: 'uuid', meta: { interface: 'text', hidden: true, special: 'uuid' }, schema: { is_primary_key: true, default_value: '$GENERATE_UUID' } },
+            { field: 'number', type: 'integer', meta: { interface: 'text', note: 'Human ticket number', sort: 1 }, schema: { unique: true } },
+            { field: 'user_id', type: 'string', meta: { interface: 'text', note: 'Submitting username', sort: 2 }, schema: {} },
+            { field: 'user_email', type: 'string', meta: { interface: 'text', hidden: true }, schema: {} },
+            { field: 'category', type: 'string', meta: { interface: 'select_dropdown', options: TICKET_CATEGORIES, sort: 3 }, schema: {} },
+            { field: 'description', type: 'text', meta: { interface: 'textarea', sort: 4 }, schema: {} },
+            { field: 'severity', type: 'string', meta: { interface: 'select_dropdown', options: { low: 'Low', medium: 'Medium', high: 'High' }, default: 'medium', sort: 5 }, schema: { default_value: 'medium' } },
+            { field: 'status', type: 'string', meta: { interface: 'select_status', options: TICKET_STATUSES, default: 'open', sort: 6 }, schema: { default_value: 'open' } },
+            { field: 'assignee', type: 'string', meta: { interface: 'text', note: 'Assigned admin username', sort: 7 }, schema: {} },
+            { field: 'created_at', type: 'timestamp', meta: { interface: 'datetime', sort: 8 }, schema: {} },
+            { field: 'updated_at', type: 'timestamp', meta: { interface: 'datetime', sort: 9 }, schema: {} },
+          ],
+        },
+        {
+          collection: TK_COMMENTS,
+          meta: { icon: 'forum', note: 'Ticket comments', hidden: true },
+          fields: [
+            { field: 'id', type: 'uuid', meta: { interface: 'text', hidden: true, special: 'uuid' }, schema: { is_primary_key: true, default_value: '$GENERATE_UUID' } },
+            { field: 'ticket', type: 'uuid', meta: { interface: 'select-dropdown-m2o', sort: 1 }, schema: {} },
+            { field: 'author', type: 'string', meta: { interface: 'text', sort: 2 }, schema: {} },
+            { field: 'author_role', type: 'string', meta: { interface: 'text', sort: 3 }, schema: {} },
+            { field: 'body', type: 'text', meta: { interface: 'textarea', sort: 4 }, schema: {} },
+            { field: 'created_at', type: 'timestamp', meta: { interface: 'datetime', sort: 5 }, schema: {} },
+          ],
+        },
+        {
+          collection: TK_ATTACHMENTS,
+          meta: { icon: 'attach_file', note: 'Ticket file attachments (files in directus_files)', hidden: true },
+          fields: [
+            { field: 'id', type: 'uuid', meta: { interface: 'text', hidden: true, special: 'uuid' }, schema: { is_primary_key: true, default_value: '$GENERATE_UUID' } },
+            { field: 'ticket', type: 'uuid', meta: { interface: 'select-dropdown-m2o', sort: 1 }, schema: {} },
+            { field: 'file', type: 'uuid', meta: { interface: 'file', sort: 2 }, schema: {} },
+            { field: 'filename', type: 'string', meta: { interface: 'text', sort: 3 }, schema: {} },
+            { field: 'size_bytes', type: 'integer', meta: { interface: 'text', sort: 4 }, schema: {} },
+            { field: 'uploaded_by', type: 'string', meta: { interface: 'text', sort: 5 }, schema: {} },
+            { field: 'created_at', type: 'timestamp', meta: { interface: 'datetime', sort: 6 }, schema: {} },
+          ],
+        },
+      ];
+
+      const existing = await directusFetch('/collections', { timeoutMs: 8000 });
+      const existingNames = new Set((existing.data || []).map(c => c.collection));
+      for (const def of defs) {
+        if (!existingNames.has(def.collection)) {
+          // Directus 10.1+ creates the table + fields atomically when `fields` is included.
+          await directusFetch('/collections', { method: 'POST', body: { collection: def.collection, meta: def.meta, schema: {}, fields: def.fields } });
+          console.log(`ticket-schema: created collection ${def.collection}`);
+        }
+      }
+      // Relations for the M2O columns
+      const existingRels = await directusFetch('/relations', { timeoutMs: 8000 });
+      const relKeys = new Set((existingRels.data || []).map(r => `${r.collection}.${r.field}`));
+      for (const rel of [
+        { collection: TK_COMMENTS, field: 'ticket', related: TK },
+        { collection: TK_ATTACHMENTS, field: 'ticket', related: TK },
+        { collection: TK_ATTACHMENTS, field: 'file', related: 'directus_files' },
+      ]) {
+        if (!relKeys.has(`${rel.collection}.${rel.field}`)) {
+          await directusFetch('/relations', {
+            method: 'POST',
+            body: { collection: rel.collection, field: rel.field, related_collection: rel.related, meta: { one_field: null }, schema: { on_delete: 'SET NULL' } },
+          });
+          console.log(`ticket-schema: relation ${rel.collection}.${rel.field} -> ${rel.related}`);
+        }
+      }
+
+      // 2. Scoped role for this gateway app
+      const roles = await directusFetch('/roles', { timeoutMs: 8000 });
+      let role = (roles.data || []).find(r => r.name === TICKET_ROLE_NAME);
+      if (!role) {
+        const created = await directusFetch('/roles', { method: 'POST', body: { name: TICKET_ROLE_NAME, icon: 'api', admin_app: false } });
+        role = created.data;
+        console.log(`ticket-schema: created role ${TICKET_ROLE_NAME}`);
+      }
+      const perms = await directusFetch(`/permissions?filter[role][_eq]=${role.id}&limit=-1`, { timeoutMs: 8000 });
+      const permKeys = new Set((perms.data || []).map(p => `${p.collection}|${p.action}`));
+      const wanted = [
+        ...['create', 'read', 'update'].map(a => [TK, a]),
+        ...['create', 'read', 'update'].map(a => [TK_COMMENTS, a]),
+        ...['create', 'read', 'update'].map(a => [TK_ATTACHMENTS, a]),
+        ...['create', 'read', 'update', 'delete'].map(a => ['directus_files', a]),
+      ];
+      for (const [collection, action] of wanted) {
+        if (!permKeys.has(`${collection}|${action}`)) {
+          await directusFetch('/permissions', { method: 'POST', body: { role: role.id, collection, action, permissions: {} } });
+        }
+      }
+
+      // 3. Migrate legacy tickets.json once (best-effort)
+      await this.migrateLegacy();
+
+      this.ready = true;
+      console.log('ticket-schema: Directus ticket store ready');
+      return true;
+    } catch (err) {
+      console.error(`ticket-schema: bootstrap failed: ${err.message}`);
+      return false;
+    }
+  },
+
+  async migrateLegacy() {
+    try {
+      const legacyPath = '/var/lib/beckcloud/tickets.json';
+      if (!fs.existsSync(legacyPath)) return;
+      const legacy = JSON.parse(fs.readFileSync(legacyPath, 'utf8'));
+      if (!Array.isArray(legacy) || legacy.length === 0) return;
+      const existing = await directusFetch(`/${TK}?fields=id&limit=-1`);
+      if ((existing.data || []).length > 0) return; // only migrate into an empty store
+      let moved = 0;
+      for (const t of legacy) {
+        const sev = t.priority === 'urgent' ? 'high' : (t.priority === 'low' ? 'low' : 'medium');
+        const st = t.status === 'new' ? 'open' : (TICKET_STATUSES.includes(t.status) ? t.status : 'closed');
+        await directusFetch(`/${TK}`, {
+          method: 'POST',
+          body: [{
+            user_id: t.userId || 'migrated',
+            user_email: '',
+            category: 'other',
+            description: [t.title, t.description].filter(Boolean).join(' — '),
+            severity: sev,
+            status: st,
+            created_at: t.createdAt || new Date().toISOString(),
+            updated_at: t.updatedAt || t.createdAt || new Date().toISOString(),
+          }],
+        });
+        moved++;
+      }
+      if (moved) {
+        fs.renameSync(legacyPath, `${legacyPath}.migrated`);
+        console.log(`ticket-schema: migrated ${moved} legacy tickets.json rows into Directus`);
+      }
+    } catch (err) {
+      console.error(`ticket-schema: legacy migration skipped: ${err.message}`);
+    }
+  },
+};
+
+async function ticketNumber() {
+  // Human-readable number starting at 1001; unique constraint + retry covers races.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const top = await directusFetch(`/${TK}?fields=number&sort=-number&limit=1`);
+    const max = (top.data && top.data[0] && top.data[0].number) || 1000;
+    return max + 1;
+  }
+  throw new Error('could not allocate ticket number');
+}
+
+async function createTicket(user, { category, description, severity, attachments = [] }) {
+  const now = new Date().toISOString();
+  const row = {
+    user_id: user.username,
+    user_email: user.email || '',
+    category: TICKET_CATEGORIES[category] ? category : 'other',
+    description: String(description).slice(0, 20000),
+    severity: TICKET_SEVERITIES.includes(severity) ? severity : 'medium',
+    status: 'open',
+    created_at: now,
+    updated_at: now,
+  };
+  // Allocate number and insert; retry if the unique constraint races.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    row.number = await ticketNumber();
+    try {
+      const created = await directusFetch(`/${TK}`, { method: 'POST', body: [row] });
+      const ticket = created.data[0];
+      // Attachments: [{name, type, data(base64)}]
+      for (const att of attachments) {
+        const buf = Buffer.from(att.data, 'base64');
+        const fd = new FormData();
+        fd.append('title', att.name || 'attachment');
+        fd.append('filename', att.name || 'attachment');
+        fd.append('content', new Blob([buf], { type: att.type || 'application/octet-stream' }), att.name || 'attachment');
+        const resp = await fetch(`${DIRECTUS_URL}/files`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${DIRECTUS_TOKEN}` },
+          body: fd,
+          signal: AbortSignal.timeout(30000),
+        });
+        if (!resp.ok) throw new Error(`Directus file upload failed: ${resp.status} ${(await resp.text()).slice(0, 200)}`);
+        const fileRec = (await resp.json()).data;
+        await directusFetch(`/${TK_ATTACHMENTS}`, {
+          method: 'POST',
+          body: [{ ticket: ticket.id, file: fileRec.id, filename: att.name || 'attachment', size_bytes: buf.length, uploaded_by: user.username, created_at: new Date().toISOString() }],
+        });
+      }
+      return ticket;
+    } catch (err) {
+      if (err.status === 400 && /unique|violat/i.test(err.message) && attempt < 2) continue;
+      throw err;
+    }
+  }
+}
+
+async function getTicketForUser(ticketId, user, { isAdmin = false } = {}) {
+  const resp = await directusFetch(`/${TK}/${encodeURIComponent(ticketId)}`);
+  const ticket = resp.data;
+  if (!ticket) throw Object.assign(new Error('Not found'), { status: 404 });
+  if (!isAdmin && ticket.user_id !== user.username) throw Object.assign(new Error('Forbidden'), { status: 403 });
+  return ticket;
+}
+
+// ---------------------------------------------------------------------------
 // API Routes — User Tickets (for profile page)
 // ---------------------------------------------------------------------------
+const ticketBodyParser = express.json({ limit: TICKET_JSON_LIMIT });
+
 app.get('/api/profile/tickets', requireAuth, async (req, res) => {
   try {
-    const ticketsPath = '/var/lib/beckcloud/tickets.json';
-    if (fs.existsSync(ticketsPath)) {
-      const tickets = JSON.parse(fs.readFileSync(ticketsPath, 'utf8'));
-      const userTickets = tickets.filter(t => t.userId === req.session.user.id || t.userId === req.session.user.username);
-      res.json({ status: 'success', result: userTickets });
-    } else {
-      res.json({ status: 'success', result: [] });
-    }
+    if (!(await ticketSchema.ensure())) return res.status(503).json({ error: 'Ticket store unavailable' });
+    const q = new URLSearchParams({
+      'filter[user_id][_eq]': req.session.user.username,
+      'fields': 'id,number,category,severity,status,assignee,created_at,updated_at',
+      'sort': '-created_at',
+      'limit': '-1',
+    });
+    const resp = await directusFetch(`/${TK}?${q}`);
+    res.json({ status: 'success', result: (resp.data || []).map(r => ({ ...ticketPublicShape(r), description: undefined })) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/profile/ticket', requireAuth, async (req, res) => {
+app.get('/api/profile/tickets/:id', requireAuth, async (req, res) => {
   try {
-    const { title, description, service, priority } = req.body;
-    const ticket = {
-      id: Date.now().toString(),
-      title,
-      description,
-      service,
-      priority: priority || 'normal',
-      userId: req.session.user.username,
-      status: 'new',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    // Append to tickets file
-    const ticketsPath = '/var/lib/beckcloud/tickets.json';
-    let tickets = [];
-    if (fs.existsSync(ticketsPath)) {
-      tickets = JSON.parse(fs.readFileSync(ticketsPath, 'utf8'));
-    }
-    tickets.push(ticket);
-    fs.writeFileSync(ticketsPath, JSON.stringify(tickets, null, 2));
-
-    res.status(201).json({ status: 'success', result: ticket });
+    if (!(await ticketSchema.ensure())) return res.status(503).json({ error: 'Ticket store unavailable' });
+    const ticket = await getTicketForUser(req.params.id, req.session.user);
+    const [comments, attachments] = await Promise.all([
+      directusFetch(`/${TK_COMMENTS}?filter[ticket][_eq]=${encodeURIComponent(ticket.id)}&sort=created_at&limit=-1`),
+      directusFetch(`/${TK_ATTACHMENTS}?filter[ticket][_eq]=${encodeURIComponent(ticket.id)}&fields=id,filename,size_bytes,created_at&sort=created_at&limit=-1`),
+    ]);
+    res.json({
+      status: 'success',
+      result: {
+        ...ticketPublicShape(ticket),
+        comments: comments.data || [],
+        attachments: (attachments.data || []).map(a => ({ ...a, url: `/api/profile/tickets/${ticket.id}/attachments/${a.id}` })),
+      },
+    });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
+
+app.post('/api/profile/ticket', requireAuth, ticketBodyParser, async (req, res) => {
+  try {
+    if (!(await ticketSchema.ensure())) return res.status(503).json({ error: 'Ticket store unavailable' });
+    const { category, description, severity, attachments } = req.body || {};
+    if (!description || !String(description).trim()) {
+      return res.status(400).json({ error: 'description is required' });
+    }
+    if (!category || !TICKET_CATEGORIES[category]) {
+      return res.status(400).json({ error: `category must be one of: ${Object.keys(TICKET_CATEGORIES).join(', ')}` });
+    }
+    if (!TICKET_SEVERITIES.includes(severity)) {
+      return res.status(400).json({ error: `severity must be one of: ${TICKET_SEVERITIES.join(', ')}` });
+    }
+    let atts = Array.isArray(attachments) ? attachments.slice(0, TICKET_MAX_ATTACHMENTS) : [];
+    let total = 0;
+    for (const a of atts) {
+      const size = Math.floor(((a.data || '').length * 3) / 4);
+      total += size;
+      if (total > TICKET_MAX_ATTACHMENT_BYTES) {
+        return res.status(413).json({ error: 'Total attachment size exceeds the 10 MiB limit' });
+      }
+    }
+    const ticket = await createTicket(req.session.user, { category, description, severity, attachments: atts });
+    appendAuditLine(`ticket.create user=${req.session.user.username} id=${ticket.id} number=${ticket.number} attachments=${atts.length}`);
+    notifyAdminNewTicket(ticket, req.session.user); // async; never blocks the response
+    res.status(201).json({ status: 'success', result: ticketPublicShape(ticket) });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.post('/api/profile/tickets/:id/comments', requireAuth, async (req, res) => {
+  try {
+    if (!(await ticketSchema.ensure())) return res.status(503).json({ error: 'Ticket store unavailable' });
+    const ticket = await getTicketForUser(req.params.id, req.session.user);
+    const body = String((req.body || {}).body || '').trim();
+    if (!body) return res.status(400).json({ error: 'body is required' });
+    const now = new Date().toISOString();
+    const created = await directusFetch(`/${TK_COMMENTS}`, {
+      method: 'POST',
+      body: [{ ticket: ticket.id, author: req.session.user.username, author_role: 'user', body: body.slice(0, 10000), created_at: now }],
+    });
+    await directusFetch(`/${TK}/${ticket.id}`, { method: 'PATCH', body: { updated_at: now } });
+    res.status(201).json({ status: 'success', result: created.data[0] });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+async function serveTicketAttachment(req, res, { isAdmin }) {
+  try {
+    const ticket = await getTicketForUser(req.params.id, req.session.user, { isAdmin });
+    const attResp = await directusFetch(`/${TK_ATTACHMENTS}/${encodeURIComponent(req.params.attId)}?fields=id,file,filename,size_bytes`);
+    const att = attResp.data;
+    if (!att || att.ticket !== ticket.id) return res.status(404).json({ error: 'Attachment not found' });
+    const buf = await directusFetch(`/assets/${encodeURIComponent(att.file)}`, { raw: true, timeoutMs: 60000 });
+    const safe = String(att.filename || 'attachment').replace(/["\\\r\n]/g, '_');
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Length', buf.length);
+    res.setHeader('Content-Disposition', `attachment; filename="${safe}"`);
+    res.send(buf);
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+}
+
+app.get('/api/profile/tickets/:id/attachments/:attId', requireAuth, (req, res) => serveTicketAttachment(req, res, { isAdmin: false }));
+
 
 // ---------------------------------------------------------------------------
 // API Routes — User Sessions (for profile page)
@@ -729,51 +1149,107 @@ app.post('/api/profile/avatar', requireAuth, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// API Routes — Tickets (admin)
+// API Routes — Tickets (admin tools: list, assign, comment, status, escalate)
 // ---------------------------------------------------------------------------
 app.get('/api/tickets', requireAdmin, async (req, res) => {
   try {
-    const ticketsPath = '/var/lib/beckcloud/tickets.json';
-    if (fs.existsSync(ticketsPath)) {
-      const tickets = JSON.parse(fs.readFileSync(ticketsPath, 'utf8'));
-      res.json({ status: 'success', result: tickets });
-    } else {
-      res.json({ status: 'success', result: [] });
+    if (!(await ticketSchema.ensure())) return res.status(503).json({ error: 'Ticket store unavailable' });
+    const params = new URLSearchParams({
+      'fields': 'id,number,user_id,user_email,category,severity,status,assignee,created_at,updated_at',
+      'sort': '-updated_at',
+      'limit': '-1',
+    });
+    if (req.query.status && TICKET_STATUSES.includes(req.query.status)) {
+      params.set('filter[status][_eq]', req.query.status);
     }
+    const resp = await directusFetch(`/${TK}?${params}`);
+    res.json({ status: 'success', result: (resp.data || []).map(ticketPublicShape) });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 
-app.post('/api/tickets', requireAuth, async (req, res) => {
+app.get('/api/tickets/:id', requireAdmin, async (req, res) => {
   try {
-    const { title, description, service, priority } = req.body;
-    const ticket = {
-      id: Date.now().toString(),
-      title,
-      description,
-      service,
-      priority: priority || 'normal',
-      userId: req.session.user.id,
-      status: 'new',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    // Append to tickets file
-    const ticketsPath = '/var/lib/beckcloud/tickets.json';
-    let tickets = [];
-    if (fs.existsSync(ticketsPath)) {
-      tickets = JSON.parse(fs.readFileSync(ticketsPath, 'utf8'));
-    }
-    tickets.push(ticket);
-    fs.writeFileSync(ticketsPath, JSON.stringify(tickets, null, 2));
-
-    res.status(201).json({ status: 'success', result: ticket });
+    if (!(await ticketSchema.ensure())) return res.status(503).json({ error: 'Ticket store unavailable' });
+    const ticket = await getTicketForUser(req.params.id, req.session.user, { isAdmin: true });
+    const [comments, attachments] = await Promise.all([
+      directusFetch(`/${TK_COMMENTS}?filter[ticket][_eq]=${encodeURIComponent(ticket.id)}&sort=created_at&limit=-1`),
+      directusFetch(`/${TK_ATTACHMENTS}?filter[ticket][_eq]=${encodeURIComponent(ticket.id)}&fields=id,filename,size_bytes,created_at&sort=created_at&limit=-1`),
+    ]);
+    res.json({
+      status: 'success',
+      result: {
+        ...ticketPublicShape(ticket),
+        comments: comments.data || [],
+        attachments: (attachments.data || []).map(a => ({ ...a, url: `/api/tickets/${ticket.id}/attachments/${a.id}` })),
+      },
+    });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
+
+// PATCH = admin tooling: change status (workflow), escalate severity, assign.
+app.patch('/api/tickets/:id', requireAdmin, async (req, res) => {
+  try {
+    if (!(await ticketSchema.ensure())) return res.status(503).json({ error: 'Ticket store unavailable' });
+    const ticket = await getTicketForUser(req.params.id, req.session.user, { isAdmin: true });
+    const { status, severity, assignee } = req.body || {};
+    const patch = {};
+    if (status !== undefined) {
+      if (!TICKET_STATUSES.includes(status)) return res.status(400).json({ error: `status must be one of: ${TICKET_STATUSES.join(', ')}` });
+      const allowed = TICKET_TRANSITIONS[ticket.status] || [];
+      if (status !== ticket.status && !allowed.includes(status)) {
+        return res.status(422).json({ error: `Invalid transition ${ticket.status} → ${status}. Allowed: ${allowed.join(', ') || 'none'}` });
+      }
+      patch.status = status;
+    }
+    if (severity !== undefined) {
+      if (!TICKET_SEVERITIES.includes(severity)) return res.status(400).json({ error: `severity must be one of: ${TICKET_SEVERITIES.join(', ')}` });
+      patch.severity = severity;
+    }
+    if (assignee !== undefined) {
+      patch.assignee = String(assignee).slice(0, 100);
+    }
+    if (Object.keys(patch).length === 0) return res.status(400).json({ error: 'nothing to update' });
+    patch.updated_at = new Date().toISOString();
+    const resp = await directusFetch(`/${TK}/${ticket.id}`, { method: 'PATCH', body: patch });
+    appendAuditLine(`ticket.update admin=${req.session.user.username} id=${ticket.id} ${Object.entries(patch).filter(([k]) => k !== 'updated_at').map(([k, v]) => `${k}=${v}`).join(' ')}`);
+    res.json({ status: 'success', result: ticketPublicShape(resp.data) });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.post('/api/tickets/:id/comments', requireAdmin, async (req, res) => {
+  try {
+    if (!(await ticketSchema.ensure())) return res.status(503).json({ error: 'Ticket store unavailable' });
+    const ticket = await getTicketForUser(req.params.id, req.session.user, { isAdmin: true });
+    const body = String((req.body || {}).body || '').trim();
+    if (!body) return res.status(400).json({ error: 'body is required' });
+    const now = new Date().toISOString();
+    const created = await directusFetch(`/${TK_COMMENTS}`, {
+      method: 'POST',
+      body: [{ ticket: ticket.id, author: req.session.user.username, author_role: 'admin', body: body.slice(0, 10000), created_at: now }],
+    });
+    await directusFetch(`/${TK}/${ticket.id}`, { method: 'PATCH', body: { updated_at: now } });
+    res.status(201).json({ status: 'success', result: created.data[0] });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.get('/api/tickets/:id/attachments/:attId', requireAdmin, (req, res) => serveTicketAttachment(req, res, { isAdmin: true }));
+
+// Ticket metadata for UI dropdowns (users + admins)
+app.get('/api/tickets/meta/categories', requireAuth, (req, res) => {
+  res.json({ status: 'success', result: TICKET_CATEGORIES });
+});
+app.get('/api/tickets/meta/severities', requireAuth, (req, res) => {
+  res.json({ status: 'success', result: TICKET_SEVERITIES });
+});
+
 
 // ---------------------------------------------------------------------------
 // API Routes — Cluster Stats
@@ -833,7 +1309,10 @@ app.listen(PORT, () => {
   console.log(`  LLDAP:         ${LLDAP_URL}`);
   console.log(`  Directus:      ${DIRECTUS_URL}`);
   console.log(`  Prometheus:    ${PROMETHEUS_URL}`);
-  console.log(`  Redis:         ${REDIS_URL}`);
+  console.log(`  Redis:         ${REDIS_URL ? REDIS_URL.replace(/:[^:@/]*@/, ':***@') : '(memory store)'}`);
+  console.log(`  SMTP:          ${SMTP_HOST}:${SMTP_PORT} -> ${TICKET_NOTIFY_EMAIL}`);
+  // Warm the ticket schema; retry in the background without blocking startup.
+  ticketSchema.ensure().catch(() => {});
 });
 
 module.exports = app;

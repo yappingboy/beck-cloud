@@ -8,6 +8,7 @@
   <title>BeckCloud — Admin Panel</title>
 
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/static/admin/css/admin.css">
 
   <!-- Preload fonts for performance -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,7 +16,6 @@
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="/css/style.css">
-  <link rel="stylesheet" href="/css/admin.css">
 </head>
 <body>
 
@@ -323,9 +323,8 @@
         <!-- Ticket filters -->
         <div class="admin-tabs" id="ticket-tabs">
           <button class="admin-tab admin-tab-active" data-ticket-filter="all" onclick="filterTickets('all')">All</button>
-          <button class="admin-tab" data-ticket-filter="new" onclick="filterTickets('new')">New</button>
           <button class="admin-tab" data-ticket-filter="open" onclick="filterTickets('open')">Open</button>
-          <button class="admin-tab" data-ticket-filter="pending" onclick="filterTickets('pending')">Pending</button>
+          <button class="admin-tab" data-ticket-filter="in_progress" onclick="filterTickets('in_progress')">In Progress</button>
           <button class="admin-tab" data-ticket-filter="resolved" onclick="filterTickets('resolved')">Resolved</button>
           <button class="admin-tab" data-ticket-filter="closed" onclick="filterTickets('closed')">Closed</button>
         </div>
@@ -542,43 +541,24 @@
       <div class="modal-body">
         <form id="ticket-form" novalidate>
           <div class="form-group">
-            <label class="form-label" for="ticket-form-title">Subject <span style="color:var(--brand-accent)">*</span></label>
-            <input type="text" class="form-input" id="ticket-form-title" placeholder="Cannot access Jellyfin" required>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="ticket-form-user">Affected User</label>
-            <input type="text" class="form-input" id="ticket-form-user" placeholder="user@becklab.cloud">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="ticket-form-service">Service</label>
-            <select class="form-select" id="ticket-form-service">
-              <option value="">— General —</option>
-              <option value="sso">SSO Platform</option>
-              <option value="bitwarden">Password Vault</option>
-              <option value="grafana">Grafana</option>
-              <option value="wazuh">Wazuh</option>
-              <option value="wiki">Wiki</option>
-              <option value="directus">CMS (Directus)</option>
-              <option value="affine">Affine</option>
-              <option value="homeassistant">Home Assistant</option>
-              <option value="jellyfin">Jellyfin</option>
-              <option value="swiparr">Swiparr</option>
-              <option value="silex">Silex</option>
-              <option value="nova">OpenClaw (Nova)</option>
-              <option value="manyfold">Manyfold</option>
-              <option value="fdm">FDM Monster</option>
-              <option value="gridspace">Gridspace</option>
-              <option value="opennebula">OpenNebula</option>
+            <label class="form-label" for="ticket-form-category">Category <span style="color:var(--brand-accent)">*</span></label>
+            <select class="form-select" id="ticket-form-category">
+              <option value="service_outage">Service Outage</option>
+              <option value="account_access">Account / Access</option>
+              <option value="billing">Billing</option>
+              <option value="hardware">Hardware</option>
+              <option value="network">Network</option>
+              <option value="software">Software Issue</option>
+              <option value="feature_request">Feature Request</option>
               <option value="other">Other</option>
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">Priority</label>
-            <select class="form-select" id="ticket-form-priority">
+            <label class="form-label" for="ticket-form-severity">Severity</label>
+            <select class="form-select" id="ticket-form-severity">
               <option value="low">Low</option>
-              <option value="normal" selected>Normal</option>
+              <option value="medium" selected>Medium</option>
               <option value="high">High</option>
-              <option value="urgent">Urgent</option>
             </select>
           </div>
           <div class="form-group">
@@ -590,6 +570,24 @@
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="closeModal('ticket-modal')">Cancel</button>
         <button class="btn btn-primary" onclick="saveTicket()">Create Ticket</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ticket Detail Modal (admin tools) -->
+  <div class="modal-overlay" id="ticket-detail-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="ticket-detail-title">Ticket</h3>
+        <button class="modal-close" onclick="closeModal('ticket-detail-modal')" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body" id="ticket-detail-body"></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('ticket-detail-modal')">Close</button>
       </div>
     </div>
   </div>
@@ -638,6 +636,6 @@
   <!-- Toast container -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="js/admin.js"></script>
+  <script src="/static/admin/js/admin.js"></script>
 </body>
 </html>

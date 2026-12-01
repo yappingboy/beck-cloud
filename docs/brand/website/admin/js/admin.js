@@ -85,16 +85,7 @@ let users = [
   { id: 10, name: 'Jamie Torres', email: 'jamie@becklab.cloud', role: 'user', status: 'active', lastLogin: '2026-07-31 07:00', groups: [] },
 ];
 
-let tickets = [
-  { id: 1001, title: 'Jellyfin 403 on mobile', user: 'morgan@becklab.cloud', service: 'jellyfin', status: 'new', priority: 'normal', created: '2026-07-31 10:15', desc: 'Getting 403 when accessing Jellyfin from phone. Works on desktop.', comments: 0 },
-  { id: 1002, title: 'FDM Monster slicing timeout', user: 'jordan@becklab.cloud', service: 'fdm', status: 'open', priority: 'high', created: '2026-07-31 08:30', desc: 'Large prints (>4hrs) timeout at 75% completion.', comments: 3 },
-  { id: 1003, title: 'Cannot reset Bitwarden password', user: 'alex@becklab.cloud', service: 'bitwarden', status: 'open', priority: 'normal', created: '2026-07-30 16:45', desc: 'Password reset email never arrives.', comments: 1 },
-  { id: 1004, title: 'Wiki page not saving', user: 'casey@becklab.cloud', service: 'wiki', status: 'pending', priority: 'low', created: '2026-07-30 11:20', desc: 'Sometimes saves blank content after editing.', comments: 2 },
-  { id: 1005, title: 'Nova API slow response', user: 'taylor@becklab.cloud', service: 'nova', status: 'resolved', priority: 'high', created: '2026-07-29 14:00', desc: 'API responses averaging 12s instead of expected <2s.', comments: 5 },
-  { id: 1006, title: 'Spoolman missing filament data', user: 'jordan@becklab.cloud', service: 'spoolman', status: 'closed', priority: 'normal', created: '2026-07-28 09:00', desc: 'Weight tracking not updating correctly.', comments: 4 },
-  { id: 1007, title: 'OpenNebula VM won\'t start', user: 'casey@becklab.cloud', service: 'opennebula', status: 'new', priority: 'urgent', created: '2026-07-31 12:00', desc: 'vm-webapp stuck in PENDING state for 2+ hours.', comments: 1 },
-  { id: 1008, title: 'Grafana dashboard loading slowly', user: 'stephen@becklab.cloud', service: 'grafana', status: 'open', priority: 'normal', created: '2026-07-31 09:45', desc: 'Dashboards take >30s to load with full time range.', comments: 2 },
-];
+let tickets = []; // live: fetched from GET /api/tickets (Directus-backed)
 
 let auditLog = [
   { time: '13:10', user: 'Sam Whitfield', action: 'Logged in', target: '', type: 'system' },
@@ -628,102 +619,176 @@ function saveGroup() {
   renderGroups();
 }
 
-// ===== RENDER: TICKETS =====
-function renderTickets() {
-  const container = document.getElementById('ticket-list');
+// ===== TROUBLE TICKET SYSTEM (live, Directus via gateway API) =====
+const TK_TRANSITIONS = { open: ['in_progress'], in_progress: ['resolved'], resolved: ['closed', 'in_progress'], closed: ['in_progress'] };
+const TK_CATEGORIES = { service_outage: 'Service Outage', account_access: 'Account / Access', billing: 'Billing', hardware: 'Hardware', network: 'Network', software: 'Software Issue', feature_request: 'Feature Request', other: 'Other' };
+const TK_STATUSES = ['open', 'in_progress', 'resolved', 'closed'];
+let tkAuth = null;
 
-  let filtered = tickets;
-  if (currentTicketFilter !== 'all') {
-    filtered = tickets.filter(t => t.status === currentTicketFilter);
+function statusLabel(s) { return ({ open: 'Open', in_progress: 'In Progress', resolved: 'Resolved', closed: 'Closed' })[s] || s; }
+
+async function tkApi(ep, opts = {}) {
+  const res = await fetch(ep, {
+    method: opts.method || 'GET',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+  if (res.status === 401) { const e = new Error('Sign in required'); e.login = true; throw e; }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(data.error || ('HTTP ' + res.status)); e.status = res.status; throw e; }
+  return data.result;
+}
+
+function renderTicketLogin(container, msg) {
+  container.innerHTML = `<div class="empty-state" style="max-width:420px;margin:0 auto;text-align:center;">
+    <h3>Admin sign-in required</h3>
+    <p>${msg || 'Sign in with your Keycloak account (needs beckcloud.admin) to load live tickets.'}</p>
+    <div style="display:flex;flex-direction:column;gap:0.5rem;margin-top:1rem;">
+      <input class="form-input" id="tk-login-user" placeholder="username" autocomplete="username" />
+      <input class="form-input" id="tk-login-pass" type="password" placeholder="password" autocomplete="current-password" />
+      <button class="btn btn-primary" onclick="tkLogin()">Sign in</button>
+    </div>
+  </div>`;
+}
+
+async function tkLogin() {
+  try {
+    await tkApi('/api/auth/login', { method: 'POST', body: { username: document.getElementById('tk-login-user').value.trim(), password: document.getElementById('tk-login-pass').value } });
+    tkAuth = true;
+    showToast('Signed in', 'success');
+    renderTickets();
+  } catch (e) {
+    renderTicketLogin(document.getElementById('ticket-list'), e.message);
   }
+}
 
-  // Sort: new > open > pending > resolved > closed
-  const statusOrder = { new: 0, open: 1, pending: 2, resolved: 3, closed: 4 };
-  filtered.sort((a, b) => (statusOrder[a.status] || 99) - (statusOrder[b.status] || 99));
-
-  if (filtered.length === 0) {
-    container.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><h3>No tickets match this filter</h3><p>Try a different status filter or create a new ticket.</p></div>`;
+async function renderTickets() {
+  const container = document.getElementById('ticket-list');
+  if (!container) return;
+  try {
+    const qs = currentTicketFilter !== 'all' ? ('?status=' + encodeURIComponent(currentTicketFilter)) : '';
+    tickets = await tkApi('/api/tickets' + qs);
+    tkAuth = true;
+  } catch (e) {
+    if (e.login) { tkAuth = false; renderTicketLogin(container); return; }
+    if (e.status === 403) { container.innerHTML = '<div class="empty-state"><h3>Admin access required</h3><p>Your account lacks the beckcloud.admin role.</p></div>'; return; }
+    container.innerHTML = `<div class="empty-state"><h3>Ticket store unavailable</h3><p>${escapeHtml(e.message)}</p></div>`;
     return;
   }
+  if (tickets.length === 0) {
+    container.innerHTML = '<div class="empty-state"><h3>No tickets' + (currentTicketFilter !== 'all' ? ' with status ' + statusLabel(currentTicketFilter) : '') + '</h3><p>The ticket queue is clear.</p></div>';
+    return;
+  }
+  container.innerHTML = tickets.map(t => {
+    const allowed = TK_TRANSITIONS[t.status] || [];
+    const statSel = `<select class="form-select" style="width:auto;min-width:130px;" onchange="tkSetStatus('${t.id}', this.value)">
+        <option value="">${statusLabel(t.status)} ▾</option>${allowed.map(s => `<option value="${s}">→ ${statusLabel(s)}</option>`).join('')}
+      </select>`;
+    const sevSel = `<select class="form-select" style="width:auto;min-width:100px;" onchange="tkSetSeverity('${t.id}', this.value)" title="escalate/de-escalate severity">
+        ${['low', 'medium', 'high'].map(s => `<option value="${s}" ${t.severity === s ? 'selected' : ''}>${s}</option>`).join('')}
+      </select>`;
+    return `<div class="audit-entry" style="flex-wrap:wrap;gap:0.5rem;">
+      <span class="audit-entry-time" style="font-family:var(--font-heading);color:var(--brand-primary);">#${t.number || String(t.id).slice(0, 6)}</span>
+      <span class="audit-entry-user" title="${escapeHtml(t.user_email || '')}">${escapeHtml(t.user_id)}</span>
+      <span class="audit-entry-action" style="flex:1;min-width:160px;cursor:pointer;" onclick="viewTicket('${t.id}')" title="Open ticket">
+        ${escapeHtml(TK_CATEGORIES[t.category] || t.category)} · <span class="badge badge-${t.status}">${statusLabel(t.status)}</span><br>
+        <span style="opacity:.7;font-size:.75rem;">${escapeHtml((t.description || '').slice(0, 90))}${(t.description || '').length > 90 ? '…' : ''}</span>
+      </span>
+      <span style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">
+        ${sevSel}${statSel}
+        <input class="form-input" style="width:130px;" placeholder="assign to…" value="${escapeHtml(t.assignee || '')}" onchange="tkSetAssignee('${t.id}', this.value)" title="assign ticket" />
+        <button class="btn btn-secondary" onclick="viewTicket('${t.id}')">💬 Open</button>
+      </span>
+      <span style="font-size:.6875rem;opacity:.6;width:100%;text-align:right;">opened ${escapeHtml(tkTime(t.created_at))} · updated ${escapeHtml(tkTime(t.updated_at))}</span>
+    </div>`;
+  }).join('');
+}
 
-  const priorityBadge = (p) => {
-    const colors = { low: 'var(--text-tertiary)', normal: 'var(--brand-secondary)', high: '#FBBF24', urgent: 'var(--brand-accent)' };
-    return `<span style="color:${colors[p]}; font-size:0.6875rem; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">${p}</span>`;
-  };
+function tkTime(iso) { try { return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return iso || '—'; } }
 
-  container.innerHTML = filtered.map(ticket => `
-    <div class="audit-entry" style="cursor:pointer;" onclick="viewTicket(${ticket.id})">
-      <div style="display:flex; align-items:center; gap:0.75rem; flex:1;">
-        <div style="flex-shrink:0;">
-          <span class="badge badge-${ticket.status}">${ticket.status}</span>
-        </div>
-        <div style="flex:1; min-width:0;">
-          <div style="font-weight:600; color:var(--text-primary); font-size:0.875rem;">#${ticket.id}: ${escapeHtml(ticket.title)}</div>
-          <div style="font-size:0.75rem; color:var(--text-tertiary); margin-top:0.125rem;">
-            ${escapeHtml(ticket.user)} · ${ticket.service} · ${priorityBadge(ticket.priority)} · ${ticket.created}
-          </div>
-        </div>
-        <div style="flex-shrink:0; color:var(--text-tertiary); font-size:0.75rem;">
-          ${ticket.comments} comment${ticket.comments !== 1 ? 's' : ''}
-        </div>
-      </div>
-    </div>
-  `).join('');
+async function tkSetStatus(id, val) {
+  if (!val) return;
+  try { await tkApi('/api/tickets/' + encodeURIComponent(id), { method: 'PATCH', body: { status: val } }); showToast('Status → ' + statusLabel(val), 'success'); renderTickets(); }
+  catch (e) { showToast(e.message, 'error'); }
+}
+async function tkSetSeverity(id, val) {
+  try { await tkApi('/api/tickets/' + encodeURIComponent(id), { method: 'PATCH', body: { severity: val } }); showToast('Severity → ' + val, 'success'); renderTickets(); }
+  catch (e) { showToast(e.message, 'error'); }
+}
+async function tkSetAssignee(id, val) {
+  try { await tkApi('/api/tickets/' + encodeURIComponent(id), { method: 'PATCH', body: { assignee: val } }); showToast('Assigned to ' + (val || 'nobody'), 'success'); }
+  catch (e) { showToast(e.message, 'error'); }
 }
 
 function filterTickets(filter) {
   currentTicketFilter = filter;
-  // Update tab styles
   document.querySelectorAll('#ticket-tabs .admin-tab').forEach(tab => {
     tab.classList.toggle('admin-tab-active', tab.dataset.ticketFilter === filter);
   });
   renderTickets();
 }
 
-function viewTicket(id) {
-  const ticket = tickets.find(t => t.id === id);
-  if (!ticket) return;
-  showToast(`Ticket #${ticket.id}: ${ticket.title}`, 'info');
+async function viewTicket(id) {
+  const body = document.getElementById('ticket-detail-body');
+  body.innerHTML = '<div class="empty-state">Loading…</div>';
+  openModal('ticket-detail-modal');
+  let t;
+  try { t = await tkApi('/api/tickets/' + encodeURIComponent(id)); }
+  catch (e) { body.innerHTML = `<div class="empty-state">${escapeHtml(e.message)}</div>`; return; }
+  const atts = (t.attachments || []).map(a => `<a href="${escAttr(a.url)}" style="display:block;color:var(--brand-secondary);font-size:.8125rem;">📎 ${escapeHtml(a.filename)} (${((a.size_bytes || 0) / 1024).toFixed(0)} KiB)</a>`).join('') || '<span style="opacity:.6;font-size:.8125rem;">No attachments</span>';
+  const comments = (t.comments || []).map(c => `
+    <div style="border-left:3px solid ${c.author_role === 'admin' ? 'var(--brand-primary)' : 'var(--border-default)'};background:var(--bg-secondary);border-radius:0 8px 8px 0;padding:.5rem .75rem;margin-bottom:.5rem;">
+      <div style="font-size:.75rem;opacity:.7;"><b style="opacity:1;">${escapeHtml(c.author)}</b>${c.author_role === 'admin' ? ' · admin' : ''} · ${escapeHtml(tkTime(c.created_at))}</div>
+      <div style="font-size:.8125rem;white-space:pre-wrap;">${escapeHtml(c.body)}</div>
+    </div>`).join('') || '<div style="opacity:.6;font-size:.8125rem;margin-bottom:.5rem;">No comments yet.</div>';
+  body.innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:.35rem 1rem;font-size:.8125rem;margin-bottom:.75rem;">
+      <div><b>Ticket:</b> #${t.number || String(t.id).slice(0, 8)}</div><div><b>Status:</b> ${statusLabel(t.status)}</div>
+      <div><b>Submitter:</b> ${escapeHtml(t.user_id)}</div><div><b>Severity:</b> ${escapeHtml(t.severity)}</div>
+      <div><b>Category:</b> ${escapeHtml(TK_CATEGORIES[t.category] || t.category)}</div><div><b>Assignee:</b> ${escapeHtml(t.assignee || 'unassigned')}</div>
+      <div><b>Opened:</b> ${escapeHtml(tkTime(t.created_at))}</div><div><b>Updated:</b> ${escapeHtml(tkTime(t.updated_at))}</div>
+    </div>
+    <div style="background:var(--bg-secondary);border-radius:8px;padding:.625rem .875rem;font-size:.8125rem;white-space:pre-wrap;margin-bottom:.75rem;">${escapeHtml(t.description || '')}</div>
+    <div style="margin-bottom:.75rem;">${atts}</div>
+    ${comments}
+    <div style="display:flex;gap:.5rem;margin-top:.5rem;">
+      <textarea class="form-textarea" id="tk-comment-input" style="min-height:60px;flex:1;" placeholder="Add an admin comment…"></textarea>
+      <button class="btn btn-primary" onclick="tkAddComment('${t.id}')">Send</button>
+    </div>`;
+  window.__tkDetailId = t.id;
 }
+window.viewTicket = viewTicket;
 
-// ===== TICKET MODAL =====
+async function tkAddComment(id) {
+  const box = document.getElementById('tk-comment-input');
+  const body = (box.value || '').trim();
+  if (!body) { showToast('Write something first', 'warning'); return; }
+  try { await tkApi('/api/tickets/' + encodeURIComponent(id) + '/comments', { method: 'POST', body: { body } }); box.value = ''; viewTicket(id); renderTickets(); }
+  catch (e) { showToast(e.message, 'error'); }
+}
+function escAttr(s) { return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+
+// ===== TICKET MODAL (admin-created ticket) =====
 function openTicketModal() {
   document.getElementById('ticket-form').reset();
   openModal('ticket-modal');
 }
 
-function saveTicket() {
-  const title = document.getElementById('ticket-form-title').value.trim();
-  const user = document.getElementById('ticket-form-user').value.trim();
-  const service = document.getElementById('ticket-form-service').value;
-  const priority = document.getElementById('ticket-form-priority').value;
+async function saveTicket() {
+  const category = document.getElementById('ticket-form-category').value;
+  const severity = document.getElementById('ticket-form-severity').value;
   const desc = document.getElementById('ticket-form-desc').value.trim();
-
-  if (!title || !desc) {
-    showToast('Subject and description are required.', 'error');
-    return;
+  if (!desc) { showToast('Description is required.', 'error'); return; }
+  try {
+    const t = await tkApi('/api/profile/ticket', { method: 'POST', body: { category, severity, description: desc, attachments: [] } });
+    showToast(`Ticket #${t.number || ''} created (admin).`, 'success');
+    auditLog.unshift({ time: new Date().toTimeString().slice(0, 5), user: 'Admin', action: 'Created ticket', target: `#${t.number || ''}: ${TK_CATEGORIES[category] || category}`, type: 'user' });
+    closeModal('ticket-modal');
+    renderTickets();
+  } catch (e) {
+    showToast(e.login ? 'Sign in on the tickets list first.' : e.message, 'error');
   }
-
-  const now = new Date();
-  const timeStr = now.toISOString().slice(0, 16).replace('T', ' ');
-
-  tickets.unshift({
-    id: nextTicketId++,
-    title,
-    user: user || 'system',
-    service: service || 'other',
-    status: 'new',
-    priority,
-    created: timeStr,
-    desc,
-    comments: 0,
-  });
-
-  showToast(`Ticket #${nextTicketId - 1} created.`, 'success');
-  auditLog.unshift({ time: now.toTimeString().slice(0, 5), user: 'Stephen Beck', action: 'Created ticket', target: `#${nextTicketId - 1}: ${title}`, type: 'user' });
-
-  closeModal('ticket-modal');
-  renderTickets();
 }
 
 // ===== RENDER: AUDIT LOG =====

@@ -769,6 +769,73 @@
     .tag-service { background: rgba(96,165,250,0.12); color: var(--status-info); }
     .tag-support { background: rgba(251,191,36,0.12); color: var(--status-warning); }
 
+
+    /* ============================================================
+       SECTION: Trouble Ticket System (live UI)
+       ============================================================ */
+    .ticket-table { width: 100%; border-collapse: collapse; }
+    .ticket-table th {
+      font-family: var(--font-heading); font-size: 0.6875rem; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-tertiary);
+      text-align: left; padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--border-default);
+    }
+    .ticket-table td { padding: 0.875rem 1.25rem; border-bottom: 1px solid var(--border-subtle); font-size: 0.875rem; color: var(--text-secondary); }
+    .ticket-table tr:last-child td { border-bottom: none; }
+    .ticket-table tbody tr { cursor: pointer; transition: background 0.15s ease; }
+    .ticket-table tbody tr:hover { background: rgba(255,255,255,0.02); }
+    .ticket-num { font-family: var(--font-heading); font-weight: 600; color: var(--brand-secondary); }
+    .status-pill { font-family: var(--font-heading); font-size: 0.625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.2rem 0.5rem; border-radius: 999px; }
+    .status-open { background: rgba(251,191,36,0.14); color: var(--status-warning); }
+    .status-in_progress { background: rgba(96,165,250,0.14); color: var(--status-info); }
+    .status-resolved { background: rgba(74,222,128,0.14); color: var(--status-success); }
+    .status-closed { background: rgba(148,163,184,0.14); color: var(--text-tertiary); }
+    .severity-pill { font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; }
+    .severity-low { color: var(--text-tertiary); }
+    .severity-medium { color: var(--status-warning); }
+    .severity-high { color: var(--status-error); }
+
+    .tt-overlay { position: fixed; inset: 0; background: rgba(2,6,23,0.72); display: none; align-items: flex-start; justify-content: center; z-index: 1200; overflow-y: auto; padding: 3rem 1rem; }
+    .tt-overlay.open { display: flex; }
+    .tt-modal { background: var(--bg-secondary); border: 1px solid var(--border-default); border-radius: 14px; width: 100%; max-width: 620px; box-shadow: 0 24px 64px rgba(0,0,0,0.5); }
+    .tt-modal-header { display: flex; align-items: center; justify-content: space-between; padding: 1.125rem 1.5rem; border-bottom: 1px solid var(--border-subtle); }
+    .tt-modal-header h3 { margin: 0; font-size: 1.0625rem; color: var(--text-primary); }
+    .tt-modal-close { background: none; border: none; color: var(--text-tertiary); font-size: 1.25rem; cursor: pointer; line-height: 1; padding: 0.25rem; }
+    .tt-modal-close:hover { color: var(--text-primary); }
+    .tt-modal-body { padding: 1.25rem 1.5rem; }
+    .tt-modal-footer { display: flex; justify-content: flex-end; gap: 0.625rem; padding: 1rem 1.5rem; border-top: 1px solid var(--border-subtle); }
+    .tt-field { margin-bottom: 1.125rem; }
+    .tt-field label { display: block; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-tertiary); margin-bottom: 0.4rem; }
+    .tt-field input[type="text"], .tt-field textarea, .tt-field select {
+      width: 100%; background: var(--bg-tertiary); border: 1px solid var(--border-default); border-radius: 8px;
+      color: var(--text-primary); font-family: var(--font-body); font-size: 0.9375rem; padding: 0.625rem 0.75rem; outline: none;
+    }
+    .tt-field textarea { min-height: 130px; resize: vertical; }
+    .tt-field input:focus, .tt-field textarea:focus, .tt-field select:focus { border-color: var(--brand-primary); }
+    .tt-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .tt-hint { font-size: 0.75rem; color: var(--text-tertiary); margin-top: 0.35rem; }
+    .tt-error { color: var(--status-error); font-size: 0.8125rem; margin-top: 0.75rem; min-height: 1.1em; }
+    .tt-att-list { margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.35rem; }
+    .tt-att-item { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; background: var(--bg-tertiary); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 0.4rem 0.6rem; font-size: 0.8125rem; color: var(--text-secondary); }
+    .tt-att-item button { background: none; border: none; color: var(--status-error); cursor: pointer; font-size: 0.8125rem; }
+
+    .tt-detail-meta { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0.5rem 1.25rem; margin-bottom: 1rem; font-size: 0.8125rem; color: var(--text-secondary); }
+    .tt-detail-meta b { color: var(--text-primary); font-weight: 600; }
+    .tt-desc-block { background: var(--bg-tertiary); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 0.875rem 1rem; font-size: 0.875rem; color: var(--text-secondary); white-space: pre-wrap; margin-bottom: 1.25rem; }
+    .tt-comments { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1rem; }
+    .tt-comment { border-left: 3px solid var(--border-default); background: var(--bg-tertiary); border-radius: 0 8px 8px 0; padding: 0.625rem 0.875rem; }
+    .tt-comment.admin { border-left-color: var(--brand-primary); }
+    .tt-comment-head { display: flex; gap: 0.5rem; align-items: baseline; font-size: 0.75rem; color: var(--text-tertiary); margin-bottom: 0.3rem; }
+    .tt-comment-head b { color: var(--text-primary); font-size: 0.8125rem; }
+    .tt-comment-body { font-size: 0.875rem; color: var(--text-secondary); white-space: pre-wrap; }
+    .tt-add-comment { display: flex; gap: 0.5rem; }
+    .tt-add-comment textarea { flex: 1; min-height: 64px; background: var(--bg-tertiary); border: 1px solid var(--border-default); border-radius: 8px; color: var(--text-primary); padding: 0.5rem 0.625rem; font-family: var(--font-body); font-size: 0.875rem; resize: vertical; }
+    .tt-attachments { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1.25rem; }
+    .tt-attachments a { color: var(--brand-secondary); text-decoration: none; font-size: 0.8125rem; }
+    .tt-attachments a:hover { text-decoration: underline; }
+    .btn-outline { background: transparent; border: 1px solid var(--border-default); color: var(--text-secondary); border-radius: 8px; padding: 0.5rem 0.875rem; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+    .btn-outline:hover { color: var(--text-primary); border-color: var(--text-tertiary); }
+    .btn-primary:disabled { opacity: 0.55; cursor: wait; }
+
     /* ============================================================
        SECTION: Account Linking
        ============================================================ */
@@ -1774,85 +1841,24 @@
       <div class="tab-panel" id="tab-tickets">
         <div class="page-header">
           <h1>Trouble Tickets</h1>
-          <p>History of support requests and issue reports.</p>
+          <p>Submit support requests and track their progress. Status flow: <strong>Open → In Progress → Resolved → Closed</strong>. You can comment on a ticket at any stage.</p>
         </div>
 
         <div class="card">
           <div class="card-header">
             <div>
-              <h2>Ticket History</h2>
-              <span class="card-subtitle">5 total tickets</span>
+              <h2>Your Tickets</h2>
+              <span class="card-subtitle" id="ticket-count">Loading…</span>
+            </div>
+            <div style="display:flex;gap:0.5rem;">
+              <button class="btn-outline" id="ticket-refresh-btn" type="button" title="Refresh list">↻ Refresh</button>
+              <button class="btn-primary" id="new-ticket-btn" type="button">+ Submit Ticket</button>
             </div>
           </div>
           <div class="card-body" style="padding:0;">
-            <ul class="ticket-list">
-
-              <li class="ticket-item">
-                <div class="ticket-status-dot open"></div>
-                <div class="ticket-info">
-                  <div class="ticket-title">Jellyfin transcoding failing on 4K content</div>
-                  <div class="ticket-desc">Hardware acceleration not kicking in, falling back to CPU. GPU passthrough appears configured.</div>
-                  <div class="ticket-meta">
-                    <span>Opened Jul 20, 2026</span>
-                    <span>by Admin</span>
-                  </div>
-                </div>
-                <span class="ticket-tag tag-service">Service</span>
-              </li>
-
-              <li class="ticket-item">
-                <div class="ticket-status-dot resolved"></div>
-                <div class="ticket-info">
-                  <div class="ticket-title">Grafana alert notifications delayed</div>
-                  <div class="ticket-desc">Alertmanager webhook delays of 5-10 minutes. Investigated and resolved — was a routing issue.</div>
-                  <div class="ticket-meta">
-                    <span>Resolved Jul 15, 2026</span>
-                    <span>by Admin</span>
-                  </div>
-                </div>
-                <span class="ticket-tag tag-support">Support</span>
-              </li>
-
-              <li class="ticket-item">
-                <div class="ticket-status-dot resolved"></div>
-                <div class="ticket-info">
-                  <div class="ticket-title">Add Bitwarden organization support</div>
-                  <div class="ticket-desc">Requested organization-level password sharing for team vault.</div>
-                  <div class="ticket-meta">
-                    <span>Resolved Jul 10, 2026</span>
-                    <span>by Admin</span>
-                  </div>
-                </div>
-                <span class="ticket-tag tag-feature">Feature</span>
-              </li>
-
-              <li class="ticket-item">
-                <div class="ticket-status-dot closed"></div>
-                <div class="ticket-info">
-                  <div class="ticket-title">Velero backup failure on PVC snapshots</div>
-                  <div class="ticket-desc">Velero couldn't snapshot ZFS-backed persistent volumes. Switched to restic strategy.</div>
-                  <div class="ticket-meta">
-                    <span>Closed Jun 28, 2026</span>
-                    <span>by Admin</span>
-                  </div>
-                </div>
-                <span class="ticket-tag tag-bug">Bug</span>
-              </li>
-
-              <li class="ticket-item">
-                <div class="ticket-status-dot closed"></div>
-                <div class="ticket-info">
-                  <div class="ticket-title">Keycloak SSO redirect loop on legacy service</div>
-                  <div class="ticket-desc">oauth2-proxy not forwarding correct headers for old Subsonic instance.</div>
-                  <div class="ticket-meta">
-                    <span>Closed Jun 15, 2026</span>
-                    <span>by Admin</span>
-                  </div>
-                </div>
-                <span class="ticket-tag tag-service">Service</span>
-              </li>
-
-            </ul>
+            <div id="ticket-list" class="ticket-list">
+              <div class="empty-state"><p>Loading tickets…</p></div>
+            </div>
           </div>
         </div>
       </div>
@@ -3019,6 +3025,243 @@
     }
 
     loadProfileData();
+  </script>
+
+  <!-- ========== TROUBLE TICKET SYSTEM (live, Directus-backed) ========== -->
+  <div class="tt-overlay" id="tt-new-overlay">
+    <div class="tt-modal" role="dialog" aria-modal="true" aria-labelledby="tt-new-title">
+      <div class="tt-modal-header">
+        <h3 id="tt-new-title">Submit a Trouble Ticket</h3>
+        <button class="tt-modal-close" type="button" data-tt-close="tt-new-overlay" aria-label="Close">×</button>
+      </div>
+      <div class="tt-modal-body">
+        <div class="tt-row">
+          <div class="tt-field">
+            <label for="tt-category">Category</label>
+            <select id="tt-category">
+              <option value="service_outage">Service Outage</option>
+              <option value="account_access">Account / Access</option>
+              <option value="billing">Billing</option>
+              <option value="hardware">Hardware</option>
+              <option value="network">Network</option>
+              <option value="software">Software Issue</option>
+              <option value="feature_request">Feature Request</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="tt-field">
+            <label for="tt-severity">Severity</label>
+            <select id="tt-severity">
+              <option value="low">Low — inconvenience, no rush</option>
+              <option value="medium" selected>Medium — degraded but working</option>
+              <option value="high">High — blocked or down</option>
+            </select>
+          </div>
+        </div>
+        <div class="tt-field">
+          <label for="tt-desc">Description</label>
+          <textarea id="tt-desc" placeholder="What is broken, which service, when it started, what you already tried…"></textarea>
+        </div>
+        <div class="tt-field">
+          <label for="tt-files">Attachments <span style="font-weight:400;text-transform:none;letter-spacing:0;">(optional, max 10 MiB total)</span></label>
+          <input type="file" id="tt-files" multiple />
+          <div class="tt-hint">Logs or screenshots help. 10 MiB total limit per ticket.</div>
+          <div class="tt-att-list" id="tt-att-list"></div>
+        </div>
+        <div class="tt-error" id="tt-new-error" role="alert"></div>
+      </div>
+      <div class="tt-modal-footer">
+        <button class="btn-outline" type="button" data-tt-close="tt-new-overlay">Cancel</button>
+        <button class="btn-primary" type="button" id="tt-submit-btn">Submit Ticket</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="tt-overlay" id="tt-detail-overlay">
+    <div class="tt-modal" role="dialog" aria-modal="true" aria-labelledby="tt-detail-title">
+      <div class="tt-modal-header">
+        <h3 id="tt-detail-title">Ticket</h3>
+        <button class="tt-modal-close" type="button" data-tt-close="tt-detail-overlay" aria-label="Close">×</button>
+      </div>
+      <div class="tt-modal-body" id="tt-detail-body"></div>
+      <div class="tt-modal-footer">
+        <button class="btn-outline" type="button" data-tt-close="tt-detail-overlay">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+    // ---- Trouble Ticket System — live data layer (Directus via gateway API)
+    var TK_CATEGORIES = { service_outage: 'Service Outage', account_access: 'Account / Access', billing: 'Billing', hardware: 'Hardware', network: 'Network', software: 'Software Issue', feature_request: 'Feature Request', other: 'Other' };
+    var TK_MAX_TOTAL = 10 * 1024 * 1024;
+    var ttState = { authed: false, files: [], detail: null, detailId: null };
+
+    function $(id) { return document.getElementById(id); }
+    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+    function fmt(iso) { if (!iso) return '—'; var d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+    function pill(v) { return '<span class="status-pill status-' + esc(v) + '">' + esc(String(v).replace('_', ' ')) + '</span>'; }
+    function sev(v) { return '<span class="severity-pill severity-' + esc(v) + '">' + esc(v) + '</span>'; }
+
+    async function api(ep, opts) {
+      opts = opts || {};
+      var res = await fetch(ep, { method: opts.method || 'GET', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: opts.body ? JSON.stringify(opts.body) : undefined });
+      if (res.status === 401) { ttState.authed = false; var e = new Error('login'); e.login = true; throw e; }
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      return data.result;
+    }
+
+    function overlay(id, open) { var el = $(id); if (el) el.classList.toggle('open', open); }
+    document.addEventListener('click', function (e) {
+      var c = e.target.closest && e.target.closest('[data-tt-close]');
+      if (c) overlay(c.getAttribute('data-tt-close'), false);
+      if (e.target.classList && e.target.classList.contains('tt-overlay')) e.target.classList.remove('open');
+    });
+
+    // ---- List ----
+    async function loadTickets() {
+      var list = $('ticket-list'); if (!list) return;
+      try {
+        var tickets = await api('/api/profile/tickets');
+        ttState.authed = true;
+        var cnt = $('ticket-count'); if (cnt) cnt.textContent = tickets.length + ' ticket' + (tickets.length === 1 ? '' : 's');
+        if (!tickets.length) {
+          list.innerHTML = '<div class="empty-state"><p>No tickets yet</p><small>Click “Submit Ticket” to report an issue — Stephen gets emailed instantly.</small></div>';
+          return;
+        }
+        var rows = tickets.map(function (t) {
+          return '<tr data-tt-id="' + esc(t.id) + '">'
+            + '<td><span class="ticket-num">#' + esc(t.number || t.id.slice(0, 6)) + '</span></td>'
+            + '<td>' + esc(TK_CATEGORIES[t.category] || t.category) + '</td>'
+            + '<td>' + pill(t.status) + '</td>'
+            + '<td>' + sev(t.severity) + '</td>'
+            + '<td>' + esc(fmt(t.created_at)) + '</td>'
+            + '<td>' + esc(fmt(t.updated_at)) + '</td>'
+            + '</tr>';
+        }).join('');
+        list.innerHTML = '<table class="ticket-table"><thead><tr><th>ID</th><th>Category</th><th>Status</th><th>Severity</th><th>Date Opened</th><th>Last Update</th></tr></thead><tbody>' + rows + '</tbody></table>';
+        list.querySelectorAll('tr[data-tt-id]').forEach(function (tr) {
+          tr.addEventListener('click', function () { openDetail(tr.getAttribute('data-tt-id')); });
+        });
+      } catch (e) {
+        if (e.login) {
+          list.innerHTML = '<div class="empty-state"><p>Sign in to view and submit tickets</p><small>The portal login lives on the <a href="/portal" style="color:var(--brand-secondary)">Services Portal</a>.</small></div>';
+          var nb = $('new-ticket-btn'); if (nb) nb.textContent = '+ Submit Ticket';
+          return;
+        }
+        list.innerHTML = '<div class="empty-state"><p>Ticket store unavailable</p><small>' + esc(e.message) + '</small></div>';
+      }
+    }
+
+    // ---- Create ----
+    var picked = [];
+    function renderPicked() {
+      var box = $('tt-att-list'); if (!box) return;
+      box.innerHTML = picked.map(function (f, i) {
+        return '<div class="tt-att-item"><span>' + esc(f.name) + ' · ' + (f.size / 1024).toFixed(0) + ' KiB</span><button type="button" data-tt-rm="' + i + '">remove</button></div>';
+      }).join('');
+      box.querySelectorAll('[data-tt-rm]').forEach(function (b) {
+        b.addEventListener('click', function () { picked.splice(parseInt(b.getAttribute('data-tt-rm'), 10), 1); renderPicked(); });
+      });
+    }
+    function readFileB64(file) {
+      return new Promise(function (res, rej) {
+        var r = new FileReader();
+        r.onload = function () { res(String(r.result).split(',')[1] || ''); };
+        r.onerror = rej; r.readAsDataURL(file);
+      });
+    }
+
+    async function submitTicket(btn) {
+      var err = $('tt-new-error'); err.textContent = '';
+      var description = $('tt-desc').value.trim();
+      if (!description) { err.textContent = 'Please describe the issue.'; return; }
+      var total = picked.reduce(function (s, f) { return s + f.size; }, 0);
+      if (total > TK_MAX_TOTAL) { err.textContent = 'Attachments exceed the 10 MiB limit (' + (total / 1048576).toFixed(1) + ' MiB picked).'; return; }
+      btn.disabled = true; btn.textContent = 'Submitting…';
+      try {
+        var atts = await Promise.all(picked.map(async function (f) { return { name: f.name, type: f.type, data: await readFileB64(f) }; }));
+        var t = await api('/api/profile/ticket', { method: 'POST', body: { category: $('tt-category').value, severity: $('tt-severity').value, description: description, attachments: atts } });
+        overlay('tt-new-overlay', false);
+        $('tt-desc').value = ''; picked = []; renderPicked();
+        loadTickets();
+        openDetail(t.id);
+      } catch (e) {
+        err.textContent = e.login ? 'Please sign in first (portal).' : (e.message || 'Submission failed');
+      } finally { btn.disabled = false; btn.textContent = 'Submit Ticket'; }
+    }
+
+    // ---- Detail + comments ----
+    async function openDetail(id) {
+      try {
+        var t = await api('/api/profile/tickets/' + encodeURIComponent(id));
+        ttState.detailId = id;
+        $('tt-detail-title').textContent = 'Ticket #' + (t.number || String(t.id).slice(0, 8));
+        var body = $('tt-detail-body');
+        var atts = (t.attachments || []).map(function (a) { return '<div class="tt-att-item"><a href="' + esc(a.url) + '">📎 ' + esc(a.filename) + '</a><span>' + ((a.size_bytes || 0) / 1024).toFixed(0) + ' KiB</span></div>'; }).join('') || '<div class="tt-hint">No attachments</div>';
+        var comments = (t.comments || []).map(function (c) {
+          return '<div class="tt-comment' + (c.author_role === 'admin' ? ' admin' : '') + '"><div class="tt-comment-head"><b>' + esc(c.author) + '</b>' + (c.author_role === 'admin' ? '<span style="color:var(--brand-primary)">admin</span>' : '') + '<span>· ' + esc(fmt(c.created_at)) + '</span></div><div class="tt-comment-body">' + esc(c.body) + '</div></div>';
+        }).join('') || '<div class="tt-hint">No comments yet.</div>';
+        body.innerHTML = '<div class="tt-detail-meta">'
+          + '<div><b>Status:</b> ' + pill(t.status) + '</div>'
+          + '<div><b>Severity:</b> ' + sev(t.severity) + '</div>'
+          + '<div><b>Category:</b> ' + esc(TK_CATEGORIES[t.category] || t.category) + '</div>'
+          + '<div><b>Assignee:</b> ' + (t.assignee ? esc(t.assignee) : 'unassigned') + '</div>'
+          + '<div><b>Opened:</b> ' + esc(fmt(t.created_at)) + '</div>'
+          + '<div><b>Updated:</b> ' + esc(fmt(t.updated_at)) + '</div>'
+          + '</div>'
+          + '<div class="tt-desc-block">' + esc(t.description) + '</div>'
+          + '<h4 style="margin:0 0 .5rem;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-tertiary)">Attachments</h4>'
+          + '<div class="tt-attachments">' + atts + '</div>'
+          + '<h4 style="margin:0 0 .5rem;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-tertiary)">Conversation</h4>'
+          + '<div class="tt-comments" id="tt-comments">' + comments + '</div>'
+          + '<div class="tt-add-comment"><textarea id="tt-comment-box" placeholder="Add a comment… (any stage)"></textarea><button class="btn-primary" type="button" id="tt-comment-btn">Send</button></div>'
+          + '<div class="tt-error" id="tt-detail-error"></div>';
+        overlay('tt-detail-overlay', true);
+        $('tt-comment-btn').addEventListener('click', async function () {
+          var box = $('tt-comment-box'); var text = box.value.trim();
+          if (!text) return;
+          try {
+            await api('/api/profile/tickets/' + encodeURIComponent(ttState.detailId) + '/comments', { method: 'POST', body: { body: text } });
+            box.value = ''; openDetail(ttState.detailId); loadTickets();
+          } catch (e2) { $('tt-detail-error').textContent = e2.message; }
+        });
+      } catch (e) { console.warn('ticket detail failed', e); }
+    }
+
+    // ---- Wire up ----
+    function init() {
+      if (!$('ticket-list')) return;
+      var nb = $('new-ticket-btn');
+      if (nb) nb.addEventListener('click', function () {
+        if (!ttState.authed) { window.location.href = '/portal'; return; }
+        overlay('tt-new-overlay', true);
+      });
+      var rb = $('ticket-refresh-btn'); if (rb) rb.addEventListener('click', loadTickets);
+      var sb = $('tt-submit-btn'); if (sb) sb.addEventListener('click', function () { submitTicket(sb); });
+      var fi = $('tt-files');
+      if (fi) fi.addEventListener('change', function () {
+        var add = Array.prototype.slice.call(fi.files || []);
+        var total = picked.concat(add).reduce(function (s, f) { return s + f.size; }, 0);
+        if (total > TK_MAX_TOTAL) { $('tt-new-error').textContent = 'Attachments exceed 10 MiB total.'; fi.value = ''; return; }
+        $('tt-new-error').textContent = '';
+        picked = picked.concat(add); renderPicked(); fi.value = '';
+      });
+      // probe session quietly so the Submit button knows
+      api('/api/auth/me').then(function () { ttState.authed = true; }).catch(function () { ttState.authed = false; });
+      loadTickets();
+      if (/[?&](new|ticket)=1?/.test(window.location.search)) {
+        var tab = document.querySelector('.tab-btn[data-tab="tab-tickets"]');
+        if (tab) tab.click();
+        setTimeout(function () { overlay('tt-new-overlay', true); }, 250);
+      } else if (window.location.hash === '#tickets') {
+        var tab2 = document.querySelector('.tab-btn[data-tab="tab-tickets"]'); if (tab2) tab2.click();
+      }
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  })();
   </script>
 </body>
 </html>

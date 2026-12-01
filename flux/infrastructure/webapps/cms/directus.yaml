@@ -80,6 +80,11 @@ spec:
         volumeMounts:
         - name: data
           mountPath: /directus/database
+        # Ticket attachments (directus_files, local disk) persist on the same PVC.
+        # local-path supports subPath on an already-bound claim.
+        - name: data
+          mountPath: /directus/uploads
+          subPath: uploads
         securityContext:
           capabilities:
             drop:

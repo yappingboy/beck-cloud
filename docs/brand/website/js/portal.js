@@ -87,6 +87,7 @@
   var loginEmail = null;
   var loginPassword = null;
   var loginError = null;
+  var loginBtnEl = null;
   var portalPage = null;
   var sidebar = null;
   var sidebarToggle = null;
@@ -100,6 +101,7 @@
     loginEmail = document.getElementById("login-email");
     loginPassword = document.getElementById("login-password");
     loginError = document.getElementById("login-error");
+    loginBtnEl = document.querySelector("#login-form .login-btn");
     portalPage = document.getElementById("portal-page");
     sidebar = document.getElementById("portal-sidebar");
     sidebarToggle = document.getElementById("sidebar-toggle");
@@ -155,25 +157,42 @@
       return;
     }
 
-    // Find matching user by email or use demo
-    var user = USERS.find(function (u) { return u.email === email; });
+    // Real authentication against the gateway (Keycloak session cookie).
+    if (loginBtnEl) loginBtnEl.disabled = true;
+    loginError.textContent = "Signing in…";
 
-    if (!user) {
-      // Demo mode: accept any input, pick a random user for demo
-      user = USERS[Math.floor(Math.random() * USERS.length)];
-      loginError.textContent = "Demo mode: logged in as " + user.name;
-      setTimeout(function () {
+    fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ username: email, password: password }),
+    })
+      .then(function (res) {
+        if (!res.ok) { throw new Error(res.status === 401 ? "Invalid credentials." : "Sign-in failed (HTTP " + res.status + ")."); }
+        return fetch("/api/auth/me", { credentials: "same-origin" }).then(function (r) { return r.json(); });
+      })
+      .then(function (data) {
+        var me = (data && data.result) || {};
+        var mock = USERS.find(function (u) { return u.email === email; }) || {};
+        var isAdmin = (me.roles || []).indexOf("beckcloud.admin") !== -1;
+        currentUser = {
+          id: mock.id || "kc",
+          name: me.firstName ? (me.firstName + " " + (me.lastName || "")).trim() : (me.username || email),
+          email: me.email || email,
+          groups: isAdmin ? ["admins", "media", "download", "cms", "3dprinting"] : (mock.groups || []),
+          role: isAdmin ? "admin" : (mock.role || "user"),
+        };
+        currentUserId = currentUser.id;
+        localStorage.setItem("beckcloud-portal-user", JSON.stringify({ id: currentUserId, real: true }));
         loginError.textContent = "";
-      }, 2000);
-    } else {
-      loginError.textContent = "";
-    }
-
-    currentUser = user;
-    currentUserId = user.id;
-    localStorage.setItem("beckcloud-portal-user", JSON.stringify({ id: user.id }));
-
-    showPortal();
+        showPortal();
+      })
+      .catch(function (err) {
+        loginError.textContent = err.message || "Sign-in failed.";
+      })
+      .finally(function () {
+        if (loginBtnEl) loginBtnEl.disabled = false;
+      });
   }
 
   function showPortal() {
@@ -183,6 +202,7 @@
   }
 
   function logout() {
+    fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(function () {});
     currentUser = null;
     currentUserId = null;
     localStorage.removeItem("beckcloud-portal-user");
