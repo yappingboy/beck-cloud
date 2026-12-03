@@ -28,3 +28,4 @@ spec:
     - knit.tools.becklab.cloud
     - knit-studio.tools.becklab.cloud
     - echo.tools.becklab.cloud
+    - auth.tools.becklab.cloud

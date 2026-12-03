@@ -1,6 +1,18 @@
-# Auth service for micro tier authentication
-# Validates API keys against Redis (identity namespace, read-only access)
-# Endpoints: POST /auth → validates API key, returns tier + quota
+# Auth service for micro tier authentication (v2)
+# Validates API keys / JWTs against Redis (identity namespace).
+# Endpoints:
+#   ANY  /auth                    Traefik ForwardAuth per-request validation
+#   POST /api/v1/keys             create API key (admin token)
+#   GET  /api/v1/keys?userId=     list keys (admin token)
+#   POST /api/v1/keys/{id}/revoke revoke key (admin token)
+#   POST /api/v1/validate         API key -> JWT (JWT stored in Redis, revocable)
+#   ANY  /api/v1/token            validate Bearer JWT (JSON twin of /auth)
+#   GET  /healthz                 liveness (Redis-independent by design)
+#   GET  /readyz                  readiness (503 while Redis unreachable)
+#
+# Redis outage behavior: FAIL CLOSED. /auth -> 503 storage_unavailable +
+# Retry-After; readiness fails so paid routes 502 at the edge; pods are not
+# restart-looped; auto-recovers with Redis. See service README.
 #
 # ConfigMap holds the auth service configuration
 ---
@@ -13,20 +25,24 @@ data:
   REDIS_HOST: "redis.identity.svc.cluster.local"
   REDIS_PORT: "6379"
   REDIS_DB: "0"
-  # Redis auth key prefix for micro API keys
+  REDIS_PASSWORD_FILE: "/etc/auth/redis-password"
+  # Redis key prefixes (records, JWTs, quota counters, user index)
   API_KEY_PREFIX: "micro:apikeys:"
-  # Default rate limits (per minute, applied at middleware layer)
-  FREE_TIER_RATE: "60"
-  PAID_TIER_RATE: "600"
-  # JWT signing key (placeholder — replaced by SOPS-encrypted secret)
-  JWT_KEY_FILE: "/etc/auth/jwt-key"
+  JWT_PREFIX: "micro:jwts:"
+  QUOTA_PREFIX: "micro:quota:"
+  USER_PREFIX: "micro:users:"
+  # Secret file paths (mounted from auth-micro-secrets)
+  JWT_SECRET_FILE: "/etc/auth/jwt-key"
+  ADMIN_TOKEN_FILE: "/etc/auth/admin-token"
+  # JWT lifetime; revocation is immediate regardless (JWTs tracked in Redis)
+  JWT_TTL_HOURS: "720"
+  # Positive identity cache TTL (bounds Redis load; revocation staleness cap)
+  AUTH_CACHE_TTL_SECONDS: "3"
   # Service port
   PORT: "8080"
-  # Health check path
-  HEALTH_PATH: "/healthz"
 ---
-# Secret for Redis password (read-only access to identity Redis)
-# In production, encrypt with SOPS + age
+# Secret for auth-micro: redis-password, jwt-key (JWT HS256 signing),
+# admin-token (key management API). Encrypted with SOPS + age.
 apiVersion: v1
 kind: Secret
 metadata:
@@ -34,22 +50,23 @@ metadata:
     namespace: micro
 type: Opaque
 stringData:
-    redis-password: ENC[AES256_GCM,data:/+9EopdMFoj0sQ7M4Fw5BMiZSyq+PpGW8GEzH3kM7rmR6Ed/nS0QUfx9sGk=,iv:KE2evrDnMQDqIRxCBprWxfScYP55+iFdJ89Ov+zgqRY=,tag:9ClaMzYKRFiIL+df18Oq0A==,type:str]
-    jwt-key: ENC[AES256_GCM,data:uoiQyvGwjJ7fDQC39Dko8rIZ8SeKVG5avJ26QBvRPZTYCXa3Y2KRtaZeiy1eFxkIaYlfGMlVZ7JbtCOqXVq1+A==,iv:52kBcmSsEzZYyRpeHxpvRyUm07xG8Z4XTA2FHJDh08A=,tag:zt6A5bXsdMVIiSWXtrSn2A==,type:str]
+    redis-password: ENC[AES256_GCM,data:Ij1sZIyer3Fa+4e6gGbBBdWXeTq8S59Gs8LR0X2ivj/ow/DihrvqMALMFlM=,iv:QHgTReGpvbrB8e8YVi9f3jNXSQ3yGETDv3BxEi05ucM=,tag:ji6v5OvpDRPivn+U10F56g==,type:str]
+    jwt-key: ENC[AES256_GCM,data:Bp7jxQVc04OKokFP/IHctKoXJhU4JbLX/keZrhaqX7X0yTl2ih8mVXf5/pdkB9YY3GVmxtpH9KxTAX6hV5HJNA==,iv:kBjZOCNTmYTCjPQWLTWdd9VBzXu3WITJW56nyCvIb6Q=,tag:tpLujlgHpAqmC4MMzY/YBA==,type:str]
+    admin-token: ENC[AES256_GCM,data:UlH5h0NeQ0LMpR3Z8lrYJwu2Ltj5RhZbm8FxxqtDrjdf23x/6LoFdn+IpBMzjYrI,iv:Qiy+zbt4KxuXUL1zR4F3+VANCLnmb1nFdPAk1O8QAc0=,tag:h9vCeFGASeM9Guh7htbeuA==,type:str]
 sops:
     age:
         - enc: |
             -----BEGIN AGE ENCRYPTED FILE-----
-            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBoeWZGWWttYytDNHFxN3Zw
-            WUQvSU1CbTFMd1VTLzFCQ0o5aUE3T0J3ZVFNCkIrTENBN05FMndHUk1ub2xBOGhD
-            dW5ZVmVaMUVLQnFRTC9jVEpuMjdtU1EKLS0tIGE1aGJpbzRvSm1pUmhUalI0L29P
-            Y2NHdWkvVHVCbHlOM0lyZEtpenBmL2sKRIu+IUXqd6Kta8tRuRfd0QTsvOyn/U+N
-            5nOG3w05ZuBDjL9B5PhNOXF3QstBe9GrsKqeDxOHTiHCTOjswfXKDA==
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBZdGNqOW1TTjRDWjBVTjF4
+            VWpETlpCOE0xaHl5cXFmZ2dTQmZVY2hVZEZRCjM2NnpWYUlNYmJVNDZCYURtT3hj
+            ZCt0eHFCZkQ5aXNLbStZcUFpU0s0emsKLS0tIHlJWkdlS2UvUjhMM0I1aW12a08v
+            cnhkR09sVDFFeWNmR0d2dXZqWjhIL1kKjIT97DC+ktqK3ZYuVlanpKEPdhU/F9zI
+            sYrccP6TcL2e4CAYzzSk6GJdwqDN6D90gpi/r08aUeMXojspi3ixZQ==
             -----END AGE ENCRYPTED FILE-----
           recipient: age1yhl457qt9vxad0zvwuyweqz4vdhfm372y9cypkvrsqnx028cyqvqrq4u8w
     encrypted_regex: ^(data|stringData)$
-    lastmodified: "2026-11-29T16:42:53Z"
-    mac: ENC[AES256_GCM,data:AUmJePdW0GKAA+xdxEClqjM0oNZcupQM3sO3o4BudKtF7TR4/Lf7qLzrfZsEeNVkPfdULuAL7FuBt5YW1sV/Dao7N2iA65gop0Ezc/nrWhB7kaadItzcaU4PRxBL+fyXUqgjcFjsPdJ8lzbLQZIlUrMauZK3/VghDLdu85QTmDs=,iv:Yzh3tUsQnVsdne/dPn3T6hWyDGaKwTSer7WVR5VKnek=,tag:KXNvSGIWomRlipCP9zUNYA==,type:str]
+    lastmodified: "2026-12-03T22:57:56Z"
+    mac: ENC[AES256_GCM,data:rZVUkwC+tM6saHxUmxljWfwUvUO+24D20pzstJzK5RxbW3UNjEniyRWQmprw7ed6EQzvME7gxHFn6si/7h9o+Eu3oz+ciQ/jRDMGwTKhXMYbhSLVthy2H3azk+ZMJUhsb2Yze/J/cHUhvEOugNv1Kk9ILilrXeIUc6HCgAU9IOU=,iv:c+nQKUjRu/OsxdB60qfy8fG2/YBIyJVLaz4wnJYGgGU=,tag:0RJGuEaDEpJ0ZeGy1SFFjQ==,type:str]
     version: 3.13.2
 ---
 # Service account for auth-micro (read-only access to identity Redis)
@@ -127,13 +144,6 @@ spec:
               drop:
                 - ALL
           command: ["./auth-service"]
-          args:
-            - "--port=8080"
-            - "--redis-host=$(REDIS_HOST)"
-            - "--redis-port=$(REDIS_PORT)"
-            - "--redis-password-file=/etc/auth/redis-password"
-            - "--jwt-key-file=/etc/auth/jwt-key"
-            - "--api-key-prefix=micro:apikeys:"
           env:
             - name: REDIS_HOST
               valueFrom:
@@ -145,16 +155,46 @@ spec:
                 configMapKeyRef:
                   name: auth-micro-config
                   key: REDIS_PORT
-            - name: REDIS_PASSWORD
+            - name: REDIS_DB
               valueFrom:
-                secretKeyRef:
-                  name: auth-micro-secrets
-                  key: redis-password
-            - name: JWT_KEY
+                configMapKeyRef:
+                  name: auth-micro-config
+                  key: REDIS_DB
+            - name: REDIS_PASSWORD_FILE
               valueFrom:
-                secretKeyRef:
-                  name: auth-micro-secrets
-                  key: jwt-key
+                configMapKeyRef:
+                  name: auth-micro-config
+                  key: REDIS_PASSWORD_FILE
+            - name: JWT_SECRET_FILE
+              valueFrom:
+                configMapKeyRef:
+                  name: auth-micro-config
+                  key: JWT_SECRET_FILE
+            - name: ADMIN_TOKEN_FILE
+              valueFrom:
+                configMapKeyRef:
+                  name: auth-micro-config
+                  key: ADMIN_TOKEN_FILE
+            - name: API_KEY_PREFIX
+              valueFrom:
+                configMapKeyRef:
+                  name: auth-micro-config
+                  key: API_KEY_PREFIX
+            - name: JWT_TTL_HOURS
+              valueFrom:
+                configMapKeyRef:
+                  name: auth-micro-config
+                  key: JWT_TTL_HOURS
+            - name: AUTH_CACHE_TTL_SECONDS
+              valueFrom:
+                configMapKeyRef:
+                  name: auth-micro-config
+                  key: AUTH_CACHE_TTL_SECONDS
+            - name: PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: auth-micro-config
+                  key: PORT
           ports:
             - containerPort: 8080
               name: http
@@ -178,7 +218,7 @@ spec:
             periodSeconds: 10
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /readyz
               port: 8080
             initialDelaySeconds: 3
             periodSeconds: 5

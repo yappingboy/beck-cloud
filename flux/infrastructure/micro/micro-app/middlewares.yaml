@@ -39,9 +39,10 @@ spec:
     authResponseHeaders:
       - X-User-Id
       - X-User-Tier
+      - X-Key-Id
       - X-Quota-Remaining
       - X-Auth-Error
-    authResponseHeadersRegex: "^(X-User-Id|X-User-Tier|X-Quota-Remaining|X-Auth-Error)$"
+    authResponseHeadersRegex: "^(X-User-Id|X-User-Tier|X-Key-Id|X-Quota-Remaining|X-Auth-Error)$"
 
 # -----------------------------------------------------------
 # 3. CORS MIDDLEWARES (browser-facing services)

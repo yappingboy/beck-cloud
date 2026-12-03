@@ -214,24 +214,37 @@ spec:
 
 ### Auth Service Design
 
-A single lightweight Go service (`auth-micro`) that handles:
-- JWT validation for API key auth
-- Tier lookup (free vs paid)
-- Quota check (requests remaining)
-- Returns `200 OK` with headers if allowed, `401` if not
+Implemented as `auth-micro` (v2, `apps-source/tools/auth-service/` — see its
+README for the full contract). A single lightweight Go service that handles:
+- API key + JWT validation on every request (Traefik `auth-micro-paid` ForwardAuth → `ANY /auth`)
+- Tier lookup (free vs paid) and monthly quota check
+- JWTs stored in Redis (`micro:jwts:{keyId}`) so revocation/rotation is
+  enforced per request; raw API keys are never stored (SHA-256 hash only)
+- Key management API behind an admin token (`/api/v1/keys…`), IP-allowlisted
+  at `auth.tools.becklab.cloud`
 
 ```
-POST /auth
-Headers: Authorization: Bearer <api_key>
+ANY /auth
+Headers: X-API-Key: ***> or Authorization: Bearer <jwt>
 
 Response (200):
-Headers: X-User-Id: <uuid>, X-User-Tier: free|paid, X-Quota-Remaining: <int>
+Headers: X-User-Id, X-User-Tier, X-Key-Id, X-Quota-Remaining (-1 = unlimited)
 
 Response (401):
-Headers: X-Auth-Error: invalid_key|expired|quota_exceeded
+Headers: X-Auth-Error: missing_credentials|invalid_key|expired|revoked|invalid_token|quota_exceeded
+
+Response (503):  # Redis outage — fail closed, defined behavior
+Headers: X-Auth-Error: storage_unavailable, Retry-After: 5
 ```
 
-This service uses Redis for user data (already deployed). No new database needed.
+This service uses Redis for user data (already deployed). No new database
+needed. Redis outage behavior is fail-closed by design: liveness stays up,
+readiness fails so paid routes 502 at the edge, and everything self-heals
+when Redis returns (see the service README).
+
+Verification: `apps-source/tools/load-testing/apikey-auth-test.sh` (live)
+and `go test ./...` in the service directory (unit/integration, including
+the Redis-outage contract).
 
 ---
 
