@@ -16,6 +16,13 @@ secrets/
 .DS_Store
 Thumbs.db
 
+# Node install artifacts (CI builds install fresh)
+node_modules/
+apps-source/apps/landing-page/package-lock.json
+
+# graphify tool caches
+graphify-out/
+
 # Python
 __pycache__/
 *.pyc

@@ -28,8 +28,6 @@ on:
     branches: [main]
     paths:
       - 'apps-source/**'
-      - 'apps/tools/**'
-      - 'flux/infrastructure/webapps/emdr/static/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
 
@@ -64,9 +62,9 @@ jobs:
             image: becklab-landing
             context: apps-source/apps/landing-page
           - name: admin-panel
-            path: apps-source/admin-panel
+            path: apps-source/apps/admin-panel
             image: admin-panel
-            context: apps-source/admin-panel
+            context: apps-source/apps/admin-panel
 
           # ---- tools (Go binaries) ----
           - name: hash
@@ -146,14 +144,14 @@ jobs:
 
           # ---- static web apps ----
           - name: emdr
-            path: flux/infrastructure/webapps/emdr/static
+            path: apps-source/apps/emdr
             image: emdr
-            context: flux/infrastructure/webapps/emdr/static
+            context: apps-source/apps/emdr
 
           - name: build-dashboard
-            path: apps/tools/build-dashboard
+            path: apps-source/tools/build-dashboard
             image: build-dashboard
-            context: apps/tools/build-dashboard
+            context: apps-source/tools/build-dashboard
 
     steps:
       - name: Checkout

@@ -59,8 +59,8 @@ kubectl rollout restart deployment/cadam -n cadam
 
 ## Full patched source
 
-The complete patched source tree lives in the repo at `cadam-src/`
-(repo root, not under flux/) for review and local dev. It's a shallow
+The complete patched source tree lives in the repo at `apps-source/cadam-src/`
+(under `apps-source/`, not under flux/) for review and local dev. It's a shallow
 clone of upstream with the four files above replaced, plus the
 `Dockerfile` and `deploy/nginx.conf` used by the Kaniko build.
 
