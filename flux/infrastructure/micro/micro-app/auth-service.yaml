@@ -137,7 +137,7 @@ spec:
       serviceAccountName: auth-micro
       containers:
         - name: auth
-          image: ghcr.io/yappingboy/auth-micro@sha256:84ca006797f6f1fcf7833db9f5e17cea592fa8571f0fd4efd493c6f75e0bdc8e
+          image: ghcr.io/yappingboy/auth-micro@sha256:7be44bbf73693b2ee9621c2e1a02b192bc4ba891df2ac7ecc471e06211f2d66c
           imagePullPolicy: Always
           securityContext:
             capabilities:
