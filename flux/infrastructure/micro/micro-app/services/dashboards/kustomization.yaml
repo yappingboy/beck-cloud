@@ -1,0 +1,28 @@
+# One Grafana dashboard per micro-service: request rate, latency, error rate.
+# The generated ConfigMap carries grafana_dashboard=1 so the kube-prometheus-stack
+# Grafana sidecar (watching ALL namespaces) provisions every *.json file below.
+# Add a service: drop services/dashboards/micro-<name>.json + list it under files:.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+- pairs:
+    grafana_dashboard: "1"
+    app: micro
+configMapGenerator:
+- name: micro-service-dashboards
+  options:
+    disableNameSuffixHash: true
+  files:
+  - micro-hash.json
+  - micro-short.json
+  - micro-base64.json
+  - micro-markdown.json
+  - micro-resize.json
+  - micro-cron.json
+  - micro-dns.json
+  - micro-webhook.json
+  - micro-fmt.json
+  - micro-qr.json
+  - micro-editor.json
+  - micro-beckflow.json
+  - micro-auth.json

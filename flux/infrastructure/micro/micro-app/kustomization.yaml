@@ -8,4 +8,5 @@ resources:
 - services/svc-defs.yaml
 - services/rate-limits.yaml
 - services/metrics.yaml
+- services/dashboards
 - tools-hub.yaml
