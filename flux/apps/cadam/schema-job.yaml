@@ -7,7 +7,7 @@
 #
 # Usage (one-shot, NOT part of Flux sync):
 #   kubectl create secret generic cadam-sql -n cadam --dry-run=client -o yaml | \
-#     kubectl apply -f -   # (see below: built from cadam-src/supabase/)
+#     kubectl apply -f -   # (see below: built from apps-source/cadam-src/supabase/)
 #   kubectl apply -f schema-job.yaml
 #   kubectl wait --for=condition=complete job/cadam-schema -n cadam --timeout=10m
 #

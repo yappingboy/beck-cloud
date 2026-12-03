@@ -14,25 +14,25 @@ beck-cloud/
 ├── ansible/                     # Bare-metal provisioning
 │   ├── inventory/               # Host inventories
 │   ├── playbooks/               # Numbered playbooks (00-prereqs → 99-uninstall)
-│   │   └── templates/           # Jinja2 templates (sunbeam-manifest.)
+│   │   └── templates/           # Jinja2 templates (sunbeam-manifest)
 │   └── templates/               # Root-level templates (sops.yaml.j2)
-├── apps-source/                 # All custom application source code
-│   ├── apps/                    # User-facing web apps (landing-page, gridspace, user-invite)
-│   ├── keycloak-theme/          # Keycloak login/login theme
+├── apps-source/                 # ALL custom application source code (single home for source)
+│   ├── apps/                    # User-facing web apps: admin-panel, emdr, gridspace, landing-page, user-invite
+│   ├── cadam-src/               # Reference tree of patched CADAM upstream (build uses flux/apps/cadam/patches)
+│   ├── keycloak-theme/          # Keycloak login theme
 │   ├── role-enforcer/           # RBAC role enforcement microservice
 │   ├── scripts/                 # Utility scripts (keycloak-role-provision, sync-homepage-services)
-│   └── tools/                   # Microservices (Go/Python): auth-service, base64, beckflow, cron-jobs, dns-monitor, hash, image-editor, load-testing, qr-generator, url-shortener, webhook-relay, yaml-json-tool
+│   └── tools/                   # Microservices (Go/Python): _template, auth-service, base64, beckflow, build-dashboard, cron-jobs, dns-monitor, echo, hash, image-editor, knit-studio, knitting-slicer, load-testing, qr-generator, tools-hub, url-shortener, webhook-relay, yaml-json-tool
 ├── docs/                        # All documentation
 │   ├── ansible/                 # Ansible-specific docs
 │   ├── flux/                    # Flux specific docs
 │   ├── brand/                   # Brand identity and website source
-│   ├── reference/               # Auto-generated cluster docs (by Nova)
+│   ├── reference/               # Auto-generated cluster docs (by Nova) + repo-inventory.md
 │   ├── runbooks/                # Operational procedures
 │   ├── maintenance/             # Maintenance SOPs
 │   └── archive/                 # Completed plans, removed code, audit reports
-└── flux/                        # Flux CD GitOps manifests
-    ├── flux-system/             # Flux bootstrap
-    ├── apps-source/             # Application source code
+└── flux/                        # Flux CD GitOps manifests ONLY — no source code here
+    ├── flux-system/             # Flux bootstrap (gotk-components, gotk-sync)
     ├── infrastructure/          # Infrastructure manifests (syncs every 1m)
     │   ├── flux-system/         # Flux Kustomization definitions
     │   ├── sources/             # HelmRepository definitions
@@ -40,6 +40,20 @@ beck-cloud/
     │   │   └── {service}/       # One directory for each service, all the unique resource for each service is contained in its directory.
     └── apps/                    # User-facing apps (syncs every 5m)
 ```
+
+#### Source Placement Rules (since 2026-12-03 consolidation)
+1. **Every service's source lives under `apps-source/`** — `apps/` for user-facing
+   web apps, `tools/` for microservices (copy `tools/_template` for a new one).
+   There are no exceptions at the repo root (the old `apps/` and `cadam-src/`
+   root dirs are gone) and none inside `flux/` (the old
+   `flux/infrastructure/webapps/emdr/static/` is now `apps-source/apps/emdr/`).
+2. **`flux/` contains deployable manifests only.** No source, Dockerfiles, static
+   site assets, scratch/temp YAML, or tool caches (e.g. `graphify-out/`).
+   Build pipelines (`.github/workflows/build.yml`) read source from
+   `apps-source/`; Flux only reads `flux/`.
+3. Moving a service means `git mv` under `apps-source/` + updating its
+   `build.yml` matrix entry in the same PR; no Flux kustomization path changes,
+   so GitOps never breaks mid-move.
 
 ### Flux
 

@@ -10,7 +10,7 @@ rolled all 21 workloads to the new digests; audit went 21-STALE → all-OK.
 ## The flow (automated for all matrix services)
 
 ```
-push to main (paths: apps-source/**, apps/tools/**, emdr static, build.yml)
+push to main (paths: apps-source/**, build.yml)
   └─► .github/workflows/build.yml
         ├─ build job (matrix): docker/build-push-action → ghcr.io/yappingboy/<image>
         │    tags: latest + <sha>   (whole matrix must be green)
