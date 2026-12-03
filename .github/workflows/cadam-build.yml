@@ -8,9 +8,11 @@
 # apps-source matrix in build.yml.
 #
 # Trigger: manual dispatch only (CADAM upstream rarely changes and the
-# patch set is version-sensitive). A digest-pinned deployment means a
-# rebuild does NOT auto-roll; bump the digest in flux/apps/cadam/app.yaml
-# after a successful build.
+# patch set is version-sensitive). A rebuild does NOT auto-roll, and the
+# update-manifests job in build.yml deliberately skips `cadam`. After a
+# successful build, take the digest from this run's summary and bump
+# flux/apps/cadam/app.yaml manually — exact commands in
+# docs/runbooks/image-digest-bump.md (CADAM section).
 name: CADAM Build
 
 on:
@@ -129,3 +131,23 @@ jobs:
             VITE_SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Report pushed digest for deployment bump
+        env:
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          ACCEPT='application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json'
+          tok=$(curl -sf -u "${OWNER}:${GHCR_TOKEN}" "https://ghcr.io/token?scope=repository:${OWNER}/cadam:pull" | jq -r .token)
+          dig=$(curl -sf -H "Authorization: Bearer $tok" -H "Accept: $ACCEPT" -o /dev/null -D - "https://ghcr.io/v2/${OWNER}/cadam/manifests/latest" \
+            | awk 'tolower($1)=="docker-content-digest:"{gsub(/\r/,"",$2);print $2}')
+          echo "Pushed digest: $dig"
+          {
+            echo "## CADAM built: \`${dig}\`"
+            echo "Deploy by bumping the pin (rebuild does NOT auto-roll, patch set is version-sensitive):"
+            echo '```bash'
+            echo "cd beck-cloud && sed -i -E 's|ghcr\\.io/yappingboy/cadam@sha256:[0-9a-f]+|ghcr.io/yappingboy/cadam@${dig}|g' flux/apps/cadam/app.yaml"
+            echo "git commit -sam 'cadam: bump image digest to ${dig:0:12}' && git push"
+            echo '```'
+            echo "Then verify: Flux rolls the cadam Deployment (apps Kustomization, ~5 min) and https://cadam.becklab.cloud serves the new build."
+          } >> "$GITHUB_STEP_SUMMARY"

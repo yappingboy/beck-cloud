@@ -37,8 +37,10 @@ spec:
       containers:
         - name: cadam
           # Pinned by digest (2026-08-21, SSO mode: VITE_SSO_PROVIDER=custom:keycloak).
-          # After each rebuild via build-job.yaml, bump this to the new image
-          # digest and let Flux roll.
+          # CADAM is exempt from the build.yml digest auto-bump. After each
+          # rebuild via the CADAM Build workflow (cadam-build.yml), take the
+          # digest from the run summary and bump this line manually:
+          # docs/runbooks/image-digest-bump.md#cadam-manual-bump.
           image: ghcr.io/yappingboy/cadam@sha256:7c27c54b080f3a271c59aa4bdddd66414a0343b6ed0eae14622b6c4dc7c9f9b7
           imagePullPolicy: IfNotPresent
           ports:

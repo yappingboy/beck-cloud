@@ -1,6 +1,19 @@
-# Build and push all container images to GHCR.
+# Build and push all container images to GHCR, then bump the digest-pinned
+# image refs in flux/ so Flux rolls the new builds automatically.
 # Triggered on push to main branch when service sources or this workflow change.
 # Replaces the in-cluster Kaniko job approach.
+#
+# Digest flow (verified 2026-12-03, workboard c18e2e0d):
+#   push to main -> build.yml builds matrix -> GHCR :latest moves
+#   -> update-manifests job rewrites flux/** ghcr.io/yappingboy/*@sha256:* refs
+#   -> Flux kustomize-controller (1m sync) rolls the Deployments.
+# Exceptions:
+#   - cadam: never auto-bumped here (dispatch builds are patch-sensitive);
+#     bump manually per docs/runbooks/image-digest-bump.md.
+#   - role-enforcer: has no manifest in this repo (Velero-restored,
+#     nova-manual) — nothing to bump; see runbook.
+# Bump commits only touch flux/**, which is NOT a trigger path below, so the
+# bump push cannot re-trigger this workflow.
 #
 # New services: copy apps-source/tools/_template and add ONE line to the
 # matrix below: `- name: <name>`. Conventions (see _template/README.md):
@@ -186,3 +199,69 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Rewrite digest-pinned ghcr.io/yappingboy/* image refs in flux/ to the
+  # digest GHCR now serves under :latest. Runs only when the whole matrix is
+  # green (default `needs` behavior): a red build must not roll anything.
+  update-manifests:
+    name: Bump flux digests
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.repository == 'yappingboy/beck-cloud' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: manifest-bump
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Point flux manifests at current :latest digests
+        env:
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          ACCEPT='application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json'
+          # cadam is bumped manually (dispatch build, patch-sensitive): see
+          # docs/runbooks/image-digest-bump.md before removing it from SKIP.
+          SKIP="cadam"
+          BUMPED=""; SKIPPED=""
+          for img in $(grep -rhoE 'ghcr\.io/yappingboy/[a-z0-9._-]+@sha256:[0-9a-f]+' flux | sed -E 's|ghcr\.io/yappingboy/([a-z0-9._-]+)@.*|\1|' | sort -u); do
+            if printf '%s\n' "$SKIP" | grep -qw "$img"; then
+              SKIPPED="$SKIPPED $img"
+              continue
+            fi
+            tok=$(curl -sf -u "${OWNER}:${GHCR_TOKEN}" "https://ghcr.io/token?scope=repository:${OWNER}/${img}:pull" | jq -r .token) || { SKIPPED="$SKIPPED $img(token)"; continue; }
+            dig=$(curl -sf -H "Authorization: Bearer $tok" -H "Accept: $ACCEPT" -o /dev/null -D - "https://ghcr.io/v2/${OWNER}/${img}/manifests/latest" \
+              | awk 'tolower($1)=="docker-content-digest:"{gsub(/\r/,"",$2);print $2}') || { SKIPPED="$SKIPPED $img(404)"; continue; }
+            [ -n "$dig" ] || { SKIPPED="$SKIPPED $img(nodigest)"; continue; }
+            # If every reference already pins this digest, nothing to do.
+            if ! grep -rhoE "ghcr\.io/yappingboy/${img}@sha256:[0-9a-f]+" flux | sort -u | grep -qvxF "ghcr.io/yappingboy/${img}@${dig}"; then
+              continue
+            fi
+            grep -rlE "ghcr\.io/yappingboy/${img}@sha256:[0-9a-f]+" flux | xargs sed -i -E "s|ghcr\.io/yappingboy/${img}@sha256:[0-9a-f]+|ghcr.io/yappingboy/${img}@${dig}|g"
+            BUMPED="$BUMPED $img@${dig#sha256:}"
+          done
+          {
+            echo "## Digest bump"
+            echo "- bumped:${BUMPED:- none}"
+            echo "- skipped (manual or registry miss):${SKIPPED:- none}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if git diff --quiet; then
+            echo "No digest changes."; exit 0
+          fi
+          git config user.name beck-cloud-ci
+          git config user.email beck-cloud-ci@users.noreply.github.com
+          git commit -sam "ci: bump image digests from build ${GITHUB_SHA}"
+          git remote set-url origin "https://x-access-token:${GHCR_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for try in 1 2 3; do
+            if git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              echo "Bump pushed."; exit 0
+            fi
+            sleep $((try * 3))
+          done
+          echo "::error::could not push digest bump after 3 tries" >&2
+          exit 1

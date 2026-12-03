@@ -174,6 +174,12 @@ All secrets in the repository are encrypted with SOPS using age keys:
 
 ## Custom Application Build Process
 
+> **Superseded (2026-08 → 2026-12):** in-cluster Kaniko builds were replaced by
+> GitHub Actions (`.github/workflows/build.yml`), which now also auto-bumps the
+> digest-pinned refs in `flux/` after every green matrix run. Current flow and
+> the CADAM/role-enforcer exceptions: `docs/runbooks/image-digest-bump.md`.
+> Historical Kaniko notes kept below for archaeology.
+
 ### user-invite App (Kaniko)
 
 The `user-invite` service is a custom Python application built with Kaniko inside the cluster:
