@@ -37,7 +37,7 @@ spec:
       - name: ghcr-credentials
       containers:
       - name: gridspace
-        image: ghcr.io/yappingboy/becklab-gridspace@sha256:0f2dd852b098916c94a4fc2f3a792c62ece90c3defb63dfa88d86c5a90af24a5
+        image: ghcr.io/yappingboy/becklab-gridspace@sha256:e834f9fdb7457ba0e0a488ac319597ddc6acc7b27d5e74a982c9d0a0a0b6c402
         resources:
           limits:
             cpu: '2'
