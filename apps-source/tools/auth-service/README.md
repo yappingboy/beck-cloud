@@ -34,6 +34,12 @@ Response contract (matches `docs/reference/security-audit-micro.md`):
 * `401` + `X-Auth-Error: missing_credentials|invalid_key|expired|revoked|invalid_token|quota_exceeded`
 * `503` + `X-Auth-Error: storage_unavailable` + `Retry-After: 5`
 
+Header visibility follows Traefik ForwardAuth semantics (verified live
+2026-12-03): on **2xx** the identity headers are attached to the request
+forwarded to the **backend service** (standard ForwardAuth consumer model —
+backends read `X-User-Id`/`X-User-Tier`/`X-Quota-Remaining`); on **4xx/503**
+the rejection (including `X-Auth-Error`) is returned to the **client**.
+
 ## Redis layout
 
 ```

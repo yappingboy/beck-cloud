@@ -229,9 +229,12 @@ Headers: X-API-Key: ***> or Authorization: Bearer <jwt>
 
 Response (200):
 Headers: X-User-Id, X-User-Tier, X-Key-Id, X-Quota-Remaining (-1 = unlimited)
+         # per Traefik ForwardAuth semantics these identity headers are
+         # attached to the request forwarded to the backend service
 
 Response (401):
 Headers: X-Auth-Error: missing_credentials|invalid_key|expired|revoked|invalid_token|quota_exceeded
+         # rejections (and their headers) are returned to the client
 
 Response (503):  # Redis outage — fail closed, defined behavior
 Headers: X-Auth-Error: storage_unavailable, Retry-After: 5
