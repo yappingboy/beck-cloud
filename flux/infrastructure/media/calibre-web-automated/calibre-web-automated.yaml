@@ -71,6 +71,15 @@ spec:
           capabilities:
             drop:
             - ALL
+            # s6-overlay stage2 (s6-applyuidgid) does setuid/setgid/setgroups to
+            # drop PUID/PGID=1000 before exec'ing the app; setgroups() needs
+            # SETGID or the container fatal-loops and :8083 never binds.
+            # Same keeps as spoolman/manyfold (s6/PUID family).
+            add:
+            - DAC_OVERRIDE
+            - FOWNER
+            - SETGID
+            - SETUID
       volumes:
       - name: media-books
         persistentVolumeClaim:
