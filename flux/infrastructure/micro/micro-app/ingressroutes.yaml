@@ -451,7 +451,7 @@ spec:
       middlewares:
         - name: security-headers
           namespace: traefik
-        - name: rate-limit-hash
+        - name: rate-limit-auth
           namespace: micro
         - name: micro-ip-whitelist
           namespace: micro
