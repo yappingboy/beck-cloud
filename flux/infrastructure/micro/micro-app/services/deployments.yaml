@@ -243,8 +243,6 @@ spec:
         app: resize
         service: micro
     spec:
-      securityContext:
-        fsGroup: 1000
       containers:
       - name: image-resize
         image: ghcr.io/yappingboy/image-editor-api@sha256:e835d992cf39e2be31dccd56a848d40acf7c5379c8efd8be65961c13c98a0949
@@ -284,6 +282,7 @@ spec:
             drop:
             - ALL
       securityContext:
+        fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       volumes:
@@ -590,8 +589,6 @@ spec:
         app: editor
         service: micro
     spec:
-      securityContext:
-        fsGroup: 1000
       containers:
       - name: image-editor
         image: ghcr.io/yappingboy/image-editor-api@sha256:e835d992cf39e2be31dccd56a848d40acf7c5379c8efd8be65961c13c98a0949
@@ -631,6 +628,7 @@ spec:
             drop:
             - ALL
       securityContext:
+        fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       volumes:
