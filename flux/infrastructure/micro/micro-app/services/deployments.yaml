@@ -281,6 +281,37 @@ spec:
           capabilities:
             drop:
             - ALL
+      - name: data-cleanup
+        image: alpine:3.20
+        imagePullPolicy: IfNotPresent
+        command:
+        - sh
+        - -c
+        - |
+          # 24h ephemeral expiration for free-tier results (security-audit-micro #8):
+          # hourly sweep deleting files older than 24h from the per-service temp /data.
+          while true; do
+            find /data -type f -mmin +1440 -delete 2>/dev/null
+            find /data -mindepth 1 -type d -empty -delete 2>/dev/null
+            sleep 3600
+          done
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        resources:
+          requests:
+            cpu: 5m
+            memory: 16Mi
+          limits:
+            cpu: 50m
+            memory: 32Mi
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
       securityContext:
         fsGroup: 1000
         seccompProfile:
@@ -624,6 +655,37 @@ spec:
             cpu: '1'
             memory: 512Mi
         securityContext:
+          capabilities:
+            drop:
+            - ALL
+      - name: data-cleanup
+        image: alpine:3.20
+        imagePullPolicy: IfNotPresent
+        command:
+        - sh
+        - -c
+        - |
+          # 24h ephemeral expiration for free-tier results (security-audit-micro #8):
+          # hourly sweep deleting files older than 24h from the per-service temp /data.
+          while true; do
+            find /data -type f -mmin +1440 -delete 2>/dev/null
+            find /data -mindepth 1 -type d -empty -delete 2>/dev/null
+            sleep 3600
+          done
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        resources:
+          requests:
+            cpu: 5m
+            memory: 16Mi
+          limits:
+            cpu: 50m
+            memory: 32Mi
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
           capabilities:
             drop:
             - ALL
