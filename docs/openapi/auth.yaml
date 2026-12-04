@@ -1,0 +1,504 @@
+openapi: 3.1.0
+info:
+  title: BeckLab Auth (auth-micro v2)
+  version: 2.0.0
+  description: |
+    API-key and JWT authority for the BeckLab micro platform
+    (`apps-source/tools/auth-service`, image `auth-micro`), Redis-backed.
+
+    - `POST /auth` is the Traefik ForwardAuth target used for per-request
+      validation of paid services (cron, dns). Accepts either an API key
+      (`X-API-Key` or `Authorization: Bearer bkl_…`) or a JWT issued by
+      `POST /api/v1/validate`. Denials carry `X-Auth-Error`:
+      `missing_credentials | invalid_key | expired | revoked | invalid_token |
+      quota_exceeded` (401) or `storage_unavailable` (503, fail-closed, with
+      `Retry-After: 5`). Positive validations are cached briefly
+      (`AUTH_CACHE_TTL_SECONDS`, default 3 s), bounding revocation staleness.
+    - Key management is admin-guarded: `Authorization: Bearer <ADMIN_TOKEN>`.
+    - Raw keys are never stored — only their SHA-256 hash plus a display hint.
+
+    Tier limits (rate limit req/min enforced at the edge, monthly quota
+    enforced here): free 10 / 1,000 · starter 60 / 10,000 · builder
+    120 / 50,000 · pro 300 / 200,000. Edge rate limit `rate-limit-auth`
+    (average 60 req/min).
+
+    Reachability: the public host additionally applies `micro-ip-whitelist`
+    (home LAN, internal pod networks, Cloudflare ranges) — callers outside
+    those ranges receive a plain-text `Forbidden` (403) from Traefik before
+    reaching the service. In practice `/auth` is invoked by Traefik
+    in-cluster, and key management is used from admin/LAN contexts.
+  contact:
+    name: BeckLab
+    url: https://tools.becklab.cloud
+  license:
+    name: Proprietary (BeckLab internal)
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://auth.tools.becklab.cloud
+    description: Production public host (IP-whitelisted — see description)
+  - url: http://auth-micro.micro.svc.cluster.local:8080
+    description: Cluster-internal address used by Traefik ForwardAuth and in-cluster callers
+security:
+  - {}
+tags:
+  - name: forward-auth
+    description: Per-request validation (Traefik ForwardAuth)
+  - name: keys
+    description: Admin key management
+  - name: tokens
+    description: JWT issuance and checks
+  - name: ops
+    description: Health and observability endpoints
+paths:
+  /auth:
+    post:
+      operationId: forwardAuth
+      tags: [forward-auth]
+      summary: Validate the caller credential (ForwardAuth subrequest)
+      description: |
+        Called by Traefik on every request to paid services. On success
+        (200, empty body) Traefik copies `X-User-Id`, `X-User-Tier`,
+        `X-Key-Id`, `X-Quota-Remaining` to the upstream request. A JWT is
+        detected by two dots in the credential; otherwise it is treated as an
+        API key. The monthly quota counter is incremented on every accepted
+        check.
+      parameters:
+        - name: X-API-Key
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Raw API key (`bkl_…`).
+        - name: Authorization
+          in: header
+          required: false
+          schema:
+            type: string
+          description: '`Bearer <api-key or JWT>` (fallback when X-API-Key is absent).'
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Credential valid.
+          headers:
+            X-User-Id:
+              schema: { type: string }
+            X-User-Tier:
+              schema: { type: string, example: builder }
+            X-Key-Id:
+              schema: { type: string }
+            X-Quota-Remaining:
+              schema: { type: string, example: "49999" }
+        '401':
+          description: Denied — see `X-Auth-Error` (missing_credentials, invalid_key, expired, revoked, invalid_token, quota_exceeded).
+          headers:
+            X-Auth-Error:
+              schema:
+                type: string
+                enum: [missing_credentials, invalid_key, expired, revoked, invalid_token, quota_exceeded]
+        '503':
+          description: Redis unavailable — fail-closed.
+          headers:
+            Retry-After:
+              schema: { type: string, example: "5" }
+            X-Auth-Error:
+              schema: { type: string, example: storage_unavailable }
+  /api/v1/keys:
+    get:
+      operationId: listKeys
+      tags: [keys]
+      summary: List API keys for a user (admin)
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Key records (raw keys never included).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: success }
+                  result:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApiKeyRecord'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    post:
+      operationId: createKey
+      tags: [keys]
+      summary: Create an API key (admin)
+      description: |
+        The raw key (`bkl_…`, 44 chars) is returned exactly once in
+        `result.apiKey` and is never stored or re-served. Rate limit and
+        monthly quota default from the tier; `monthlyQuota` overrides.
+      security:
+        - AdminBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId:
+                  type: string
+                tier:
+                  type: string
+                  enum: [free, starter, builder, pro]
+                  default: free
+                note:
+                  type: string
+                expiry:
+                  type: string
+                  format: date-time
+                  description: RFC3339; empty = no expiry.
+                monthlyQuota:
+                  type: integer
+                  description: Override the tier's monthly quota (must be > 0).
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '201':
+          description: Key created (raw key shown once).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: success }
+                  result:
+                    $ref: '#/components/schemas/ApiKeyRecord'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          description: Invalid JSON, missing userId, unknown tier, bad expiry, or method not allowed (405 for other methods).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+  /api/v1/keys/{keyId}/revoke:
+    post:
+      operationId: revokeKey
+      tags: [keys]
+      summary: Revoke an API key (admin)
+      description: |
+        Deactivates the key record and deletes the stored JWT, so both the
+        raw key and its bearer token stop validating within one cache TTL.
+      security:
+        - AdminBearer: []
+      parameters:
+        - $ref: '#/components/parameters/KeyId'
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Key revoked.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: success }
+                  result:
+                    type: object
+                    properties:
+                      keyId: { type: string }
+                      active: { type: string, example: "false" }
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+  /api/v1/validate:
+    post:
+      operationId: validateKey
+      tags: [tokens]
+      summary: Exchange an API key for a JWT
+      description: |
+        Validates the raw API key and returns an HS256 JWT (default TTL
+        `JWT_TTL_HOURS=720`h). The JWT is stored in Redis at
+        `micro:jwts:{keyId}` for the token's lifetime, which is what makes
+        instant revocation/rotation possible.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [apiKey]
+              properties:
+                apiKey:
+                  type: string
+                  description: Raw API key (`bkl_…`).
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: JWT issued.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: success }
+                  result:
+                    type: object
+                    properties:
+                      token: { type: string }
+                      expiresAt: { type: string, format: date-time }
+                      tier: { type: string }
+                      keyId: { type: string }
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          description: apiKey required / invalid JSON.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Key invalid, expired, or revoked — see body `error`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+  /api/v1/token:
+    get:
+      operationId: checkTokenGet
+      tags: [tokens]
+      summary: Validate a JWT (direct JSON twin of /auth)
+      description: Intended for in-cluster service-to-service checks; also counts against the monthly quota.
+      security:
+        - BearerJWT: []
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Token valid; identity and remaining quota returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: valid }
+                  result:
+                    type: object
+                    properties:
+                      keyId: { type: string }
+                      userId: { type: string }
+                      tier: { type: string }
+                      rateLim: { type: integer }
+                      quotaRemaining: { type: integer }
+        '401':
+          description: Missing/invalid/expired/revoked token — see body `error`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    post:
+      operationId: checkTokenPost
+      tags: [tokens]
+      summary: Validate a JWT (POST variant)
+      security:
+        - BearerJWT: []
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Token valid.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: valid }
+                  result:
+                    type: object
+                    properties:
+                      keyId: { type: string }
+                      userId: { type: string }
+                      tier: { type: string }
+                      rateLim: { type: integer }
+                      quotaRemaining: { type: integer }
+        '401':
+          description: Invalid token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+  /healthz:
+    get:
+      operationId: healthz
+      tags: [ops]
+      summary: Liveness (process-only; survives Redis outages)
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Process alive.
+          content:
+            text/plain:
+              schema: { type: string, example: ok }
+  /readyz:
+    get:
+      operationId: readyz
+      tags: [ops]
+      summary: Readiness (Redis ping)
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Redis reachable.
+          content:
+            text/plain:
+              schema: { type: string, example: ok }
+        '503':
+          description: Redis unavailable.
+          content:
+            text/plain:
+              schema: { type: string, example: redis unavailable }
+  /metrics:
+    get:
+      operationId: metrics
+      tags: [ops]
+      summary: Prometheus metrics (cluster-internal)
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Prometheus text-format metrics (micro_auth_service_* families, incl. auth_checks_total{result} and redis_up).
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  securitySchemes:
+    AdminBearer:
+      type: http
+      scheme: bearer
+      description: Shared admin token (`ADMIN_TOKEN`), compared constant-time.
+    BearerJWT:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT from POST /api/v1/validate.
+  parameters:
+    KeyId:
+      name: keyId
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    ApiKeyRecord:
+      type: object
+      properties:
+        keyId:
+          type: string
+          description: UUID of the key record.
+        keyHint:
+          type: string
+          description: First 12 chars of the raw key + ellipsis.
+        apiKey:
+          type: string
+          description: Raw key — only present in the POST /api/v1/keys response.
+        userId:
+          type: string
+        tier:
+          type: string
+          enum: [free, starter, builder, pro]
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        active:
+          type: boolean
+        rateLimit:
+          type: integer
+          description: Requests/minute enforced at the edge per tier.
+        monthlyQuota:
+          type: integer
+    Meta:
+      type: object
+      required: [requestId]
+      properties:
+        requestId:
+          type: string
+          description: UUID v4.
+    Error:
+      type: object
+      required: [status, error]
+      properties:
+        status:
+          type: string
+          example: error
+        error:
+          type: string
+          description: Machine-readable reason (e.g. invalid_key, revoked, unauthorized).
+        meta:
+          $ref: '#/components/schemas/Meta'
+  responses:
+    TooManyRequests:
+      description: Edge rate limit exceeded (Traefik rate-limit-auth (average 60 req/min)); body is plain text `Too Many Requests`.
+      content:
+        text/plain:
+          schema:
+            type: string
+    BadRequest:
+      description: Missing/invalid request parameters.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Bad or missing admin token (or admin endpoints disabled — 503 `admin_disabled`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Key not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    StorageUnavailable:
+      description: Redis error (fail-closed).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

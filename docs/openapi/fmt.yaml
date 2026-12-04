@@ -1,0 +1,165 @@
+openapi: 3.1.0
+info:
+  title: BeckLab Formatters (YAML/JSON Tool)
+  version: 1.1.0
+  description: |
+    YAML/JSON format, conversion, validation, extraction and diff micro-service
+    (`apps-source/tools/yaml-json-tool`), deployed as `fmt.tools.becklab.cloud`.
+
+    Edge policy (Traefik): rate limit `rate-limit-fmt` (average 200 req/min),
+    security headers, max body `micro-maxbody-default`. No API key required.
+  contact:
+    name: BeckLab
+    url: https://tools.becklab.cloud
+  license:
+    name: Proprietary (BeckLab internal)
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://fmt.tools.becklab.cloud
+    description: Production
+security:
+  - {}
+tags:
+  - name: fmt
+    description: Format / convert / validate / diff operations
+  - name: ops
+    description: Health and observability endpoints
+paths:
+  /api/v1/fmt:
+    post:
+      operationId: formatDoc
+      tags: [fmt]
+      summary: Format, convert, validate, extract, or diff JSON/YAML
+      description: |
+        Operation names are case-insensitive. `extract` reads YAML first, then
+        JSON, and walks `path` as dot-separated object keys. `diff` accepts
+        YAML or JSON on both `input` and `second` and returns `identical` or an
+        indented diff text. Validation failures (`validate_json`,
+        `validate_yaml`) still return HTTP 200 with `valid: "false"`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation, input]
+              properties:
+                operation:
+                  type: string
+                  enum:
+                    - format_json
+                    - format_yaml
+                    - yaml_to_json
+                    - json_to_yaml
+                    - validate_json
+                    - validate_yaml
+                    - extract
+                    - diff
+                  example: yaml_to_json
+                input:
+                  type: string
+                  description: Primary document. Required, non-empty.
+                path:
+                  type: string
+                  description: Dot-separated key path for `extract` (e.g. `spec.replicas`).
+                second:
+                  type: string
+                  description: Second document for `diff`.
+                schema:
+                  description: Any JSON value; accepted but not used by the current implementation.
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Operation result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, result, meta]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  result:
+                    type: object
+                    properties:
+                      result:
+                        type: string
+                        description: Formatted/converted/extracted text or diff (format, convert, extract, diff).
+                      valid:
+                        type: string
+                        enum: ["true", "false"]
+                        description: Only present for validate_json / validate_yaml.
+                      error:
+                        type: string
+                        description: Parser error detail when `valid` is `"false"`.
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /healthz:
+    get:
+      operationId: healthz
+      tags: [ops]
+      summary: Liveness probe
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Service healthy.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
+  /metrics:
+    get:
+      operationId: metrics
+      tags: [ops]
+      summary: Prometheus metrics (cluster-internal)
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Prometheus text-format metrics (micro_yaml_json_* families).
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  schemas:
+    Meta:
+      type: object
+      required: [requestId]
+      properties:
+        requestId:
+          type: string
+    Error:
+      type: object
+      required: [status, result, meta]
+      properties:
+        status:
+          type: string
+          example: error
+        result:
+          type: object
+          properties:
+            error:
+              type: string
+              example: 'unknown operation: nope'
+        meta:
+          $ref: '#/components/schemas/Meta'
+  responses:
+    TooManyRequests:
+      description: Edge rate limit exceeded (Traefik rate-limit-fmt (average 200 req/min)); body is plain text `Too Many Requests`.
+      content:
+        text/plain:
+          schema:
+            type: string
+    BadRequest:
+      description: Invalid JSON body, missing input, unparseable extract/diff inputs, or unknown operation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

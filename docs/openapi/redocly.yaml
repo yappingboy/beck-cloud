@@ -1,0 +1,9 @@
+# Redocly CLI config for the micro OpenAPI specs. Lint from this directory:
+#   npx -y @redocly/cli@1.34 lint <spec>.yaml
+extends:
+  - recommended
+
+rules:
+  # The URL shortener's public redirect endpoint answers 302/404 by design,
+  # so it legitimately has no 2xx response.
+  operation-2xx-response: warn

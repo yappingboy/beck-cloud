@@ -1,0 +1,175 @@
+openapi: 3.1.0
+info:
+  title: BeckLab Image Editor API
+  version: 1.1.0
+  description: |
+    Image editor backend (`apps-source/tools/image-editor/api`, image
+    `image-editor-api`). Serves the editor UI's save endpoint at
+    `editor.tools.becklab.cloud` (API under `/api/`, UI on other paths).
+
+    Deployment note: `resize.tools.becklab.cloud` and
+    `markdown.tools.becklab.cloud` currently run this same image and therefore
+    expose exactly these endpoints (their `/api/v1/editor/save` is reachable;
+    the dedicated libvips-resize and pandoc-markdown backends are not yet
+    deployed).
+
+    Saved images land on the shared `/data` PVC; a sidecar sweeps files older
+    than 24 h (`data-cleanup`).
+
+    Edge policy (Traefik): rate limit `rate-limit-editor` (average 10 req/min),
+    CORS for browser access, max body `micro-maxbody-image`. No API key required.
+  contact:
+    name: BeckLab
+    url: https://tools.becklab.cloud
+  license:
+    name: Proprietary (BeckLab internal)
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://editor.tools.becklab.cloud
+    description: Production (editor UI + API)
+  - url: https://resize.tools.becklab.cloud
+    description: Shares this image today (placeholder deployment)
+  - url: https://markdown.tools.becklab.cloud
+    description: Shares this image today (placeholder deployment)
+security:
+  - {}
+tags:
+  - name: editor
+    description: Editor operations
+  - name: ops
+    description: Health and observability endpoints
+paths:
+  /api/v1/editor/save:
+    post:
+      operationId: saveImage
+      tags: [editor]
+      summary: Save a processed image
+      description: |
+        `data` must be standard base64 (validated server-side); the payload is
+        stored as received. `name` defaults to `image_<unix>.png`. Files are
+        written under `/data/images` in the pod/PVC and expire after ~24 h.
+        Non-POST returns 405.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: string
+                  description: Base64-encoded image data.
+                format:
+                  type: string
+                  description: Accepted but not currently used server-side.
+                name:
+                  type: string
+                  description: Optional file name (defaults to image_<unix>.png).
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Image saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, result, meta]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  result:
+                    type: object
+                    properties:
+                      path:
+                        type: string
+                        example: /data/images/diagram.png
+                      name:
+                        type: string
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /healthz:
+    get:
+      operationId: healthz
+      tags: [ops]
+      summary: Liveness probe
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Service healthy.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
+  /metrics:
+    get:
+      operationId: metrics
+      tags: [ops]
+      summary: Prometheus metrics (cluster-internal)
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Prometheus text-format metrics (micro_image_editor_* families).
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  schemas:
+    Meta:
+      type: object
+      required: [requestId]
+      properties:
+        requestId:
+          type: string
+          description: Nanosecond timestamp used as request id.
+    Error:
+      type: object
+      required: [status, result, meta]
+      properties:
+        status:
+          type: string
+          example: error
+        result:
+          type: object
+          properties:
+            error:
+              type: string
+        meta:
+          $ref: '#/components/schemas/Meta'
+  responses:
+    TooManyRequests:
+      description: Edge rate limit exceeded (Traefik rate-limit-editor (average 10 req/min)); body is plain text `Too Many Requests`.
+      content:
+        text/plain:
+          schema:
+            type: string
+    BadRequest:
+      description: Invalid JSON or invalid base64 data.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    MethodNotAllowed:
+      description: Method other than POST used.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Save failed (disk/PVC error).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

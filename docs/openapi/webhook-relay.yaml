@@ -1,0 +1,319 @@
+openapi: 3.1.0
+info:
+  title: BeckLab Webhook Relay
+  version: 1.1.0
+  description: |
+    Webhook ingestion/relay micro-service (`apps-source/tools/webhook-relay`),
+    SQLite-backed, deployed as `webhook.tools.becklab.cloud`. Create relay
+    endpoints, then POST any payload to the per-endpoint ingest URL; deliveries
+    are queued with headers and (optionally) HMAC-SHA256 signature verification.
+
+    Edge policy (Traefik): rate limit `rate-limit-webhook` (average 100 req/min),
+    security headers, max body `micro-maxbody-default`. No API key required.
+  contact:
+    name: BeckLab
+    url: https://tools.becklab.cloud
+  license:
+    name: Proprietary (BeckLab internal)
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://webhook.tools.becklab.cloud
+    description: Production
+security:
+  - {}
+tags:
+  - name: endpoints
+    description: Relay endpoint management
+  - name: ingest
+    description: Webhook ingestion
+  - name: ops
+    description: Health and observability endpoints
+paths:
+  /api/v1/endpoints:
+    get:
+      operationId: listEndpoints
+      tags: [endpoints]
+      summary: List relay endpoints
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Endpoint list (`null` when empty).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, result, meta]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  result:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Endpoint'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createEndpoint
+      tags: [endpoints]
+      summary: Create a relay endpoint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  format: uri
+                  description: Delivery target URL.
+                secret:
+                  type: string
+                  description: Optional HMAC-SHA256 secret for ingest verification.
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: 'Endpoint created (returns 200, not 201).'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, result, meta]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  result:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      url:
+                        type: string
+                        description: Ingest URL for this endpoint.
+                        example: https://webhook.tools.becklab.cloud/api/v1/webhook/<id>
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/endpoints/{id}:
+    get:
+      operationId: getEndpoint
+      tags: [endpoints]
+      summary: Get a relay endpoint
+      parameters:
+        - $ref: '#/components/parameters/EndpointId'
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Endpoint details.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, result, meta]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  result:
+                    $ref: '#/components/schemas/Endpoint'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteEndpoint
+      tags: [endpoints]
+      summary: Delete a relay endpoint
+      parameters:
+        - $ref: '#/components/parameters/EndpointId'
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Endpoint deleted (idempotent — succeeds even for unknown ids).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, result, meta]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  result:
+                    type: object
+                    properties:
+                      message:
+                        type: string
+                        example: deleted
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+  /api/v1/webhook/{id}:
+    post:
+      operationId: ingestWebhook
+      tags: [ingest]
+      summary: Ingest a webhook payload
+      description: |
+        Accepts any content type. If the endpoint has a secret and the request
+        carries `X-Hub-Signature-256: sha256=<hex>`, the body is HMAC-verified
+        and a mismatch returns 401 (plain text). Valid payloads are stored as
+        `pending` deliveries.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: X-Hub-Signature-256
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Optional HMAC signature (`sha256=<hex digest>`).
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Payload queued for delivery.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, result, meta]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  result:
+                    type: object
+                    properties:
+                      message:
+                        type: string
+                        example: queued
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '401':
+          description: HMAC signature mismatch (plain text body).
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: signature mismatch
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /healthz:
+    get:
+      operationId: healthz
+      tags: [ops]
+      summary: Liveness probe
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Service healthy.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
+  /metrics:
+    get:
+      operationId: metrics
+      tags: [ops]
+      summary: Prometheus metrics (cluster-internal)
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Prometheus text-format metrics (micro_webhook_relay_* families).
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  parameters:
+    EndpointId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    Endpoint:
+      type: object
+      properties:
+        id:
+          type: string
+        url:
+          type: string
+          format: uri
+        secret:
+          type: string
+          description: HMAC secret (may be omitted/empty).
+        createdAt:
+          type: string
+          format: date-time
+    Meta:
+      type: object
+      required: [requestId]
+      properties:
+        requestId:
+          type: string
+    Error:
+      type: object
+      required: [status, result, meta]
+      properties:
+        status:
+          type: string
+          example: error
+        result:
+          type: object
+          properties:
+            error:
+              type: string
+        meta:
+          $ref: '#/components/schemas/Meta'
+  responses:
+    TooManyRequests:
+      description: Edge rate limit exceeded (Traefik rate-limit-webhook (average 100 req/min)); body is plain text `Too Many Requests`.
+      content:
+        text/plain:
+          schema:
+            type: string
+    BadRequest:
+      description: Invalid JSON or missing url.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    MethodNotAllowed:
+      description: Unsupported method on /api/v1/endpoints.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Endpoint not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Database error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

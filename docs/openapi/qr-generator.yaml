@@ -1,0 +1,183 @@
+openapi: 3.1.0
+info:
+  title: BeckLab QR Generator
+  version: 1.1.0
+  description: |
+    QR code generation micro-service (`apps-source/tools/qr-generator`),
+    deployed as `qr.tools.becklab.cloud`. Returns raw PNG or an SVG wrapper
+    with an embedded PNG. Supports wifi/vcard/email/sms/geo templates.
+
+    Edge policy (Traefik): rate limit `rate-limit-qr` (average 50 req/min),
+    security headers, max body `micro-maxbody-default`. No API key required.
+  contact:
+    name: BeckLab
+    url: https://tools.becklab.cloud
+  license:
+    name: Proprietary (BeckLab internal)
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://qr.tools.becklab.cloud
+    description: Production
+security:
+  - {}
+tags:
+  - name: qr
+    description: QR generation
+  - name: ops
+    description: Health and observability endpoints
+paths:
+  /api/v1/qr:
+    post:
+      operationId: generateQr
+      tags: [qr]
+      summary: Generate a QR code
+      description: |
+        `data` is required and is the encoded payload unless a template
+        overrides it. Template payloads are built from the template fields:
+        `wifi` (SSID/password/encryption), `vcard` (name/email/phone),
+        `email` (data=address, subject/body), `sms` (body), `geo` (lat/lng).
+        Error-correction values are matched case-insensitively against
+        `LOW|MEDIUM|QUARTILE|HIGH` (anything else uses MEDIUM).
+        `size` is used when 1–4000, otherwise defaults to 300.
+        `format: svg` returns an SVG document embedding the raster PNG.
+        Non-POST returns 405.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: string
+                  description: Payload to encode. Required, non-empty.
+                  example: https://becklab.cloud
+                format:
+                  type: string
+                  enum: [png, svg]
+                  default: png
+                size:
+                  type: integer
+                  minimum: 1
+                  maximum: 4000
+                  default: 300
+                  description: Pixel size (used when 1–4000).
+                errorCorrection:
+                  type: string
+                  enum: [LOW, MEDIUM, QUARTILE, HIGH]
+                  default: MEDIUM
+                  description: Case-insensitive; unknown values fall back to MEDIUM.
+                template:
+                  type: string
+                  enum: [none, wifi, vcard, email, sms, geo]
+                  description: Optional payload template.
+                wifiSSID: { type: string }
+                wifiPassword: { type: string }
+                wifiEncryption:
+                  type: string
+                  description: WIFI encryption type (upper-cased into the payload).
+                vcardName: { type: string }
+                vcardEmail: { type: string }
+                vcardPhone: { type: string }
+                emailSubject: { type: string }
+                emailBody: { type: string }
+                smsBody: { type: string }
+                geoLat: { type: string }
+                geoLng: { type: string }
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Generated QR code.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/svg+xml:
+              schema:
+                type: string
+                description: SVG wrapper embedding a base64 PNG.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /healthz:
+    get:
+      operationId: healthz
+      tags: [ops]
+      summary: Liveness probe
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Service healthy.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
+  /metrics:
+    get:
+      operationId: metrics
+      tags: [ops]
+      summary: Prometheus metrics (cluster-internal)
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Prometheus text-format metrics (micro_qr_generator_* families).
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  schemas:
+    Meta:
+      type: object
+      required: [requestId]
+      properties:
+        requestId:
+          type: string
+    Error:
+      type: object
+      required: [status, result, meta]
+      properties:
+        status:
+          type: string
+          example: error
+        result:
+          type: object
+          properties:
+            error:
+              type: string
+        meta:
+          $ref: '#/components/schemas/Meta'
+  responses:
+    TooManyRequests:
+      description: Edge rate limit exceeded (Traefik rate-limit-qr (average 50 req/min)); body is plain text `Too Many Requests`.
+      content:
+        text/plain:
+          schema:
+            type: string
+    BadRequest:
+      description: Invalid JSON, missing data, or content too large for a QR symbol.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    MethodNotAllowed:
+      description: Method other than POST used.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: PNG/SVG generation failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

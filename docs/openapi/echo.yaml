@@ -1,0 +1,180 @@
+openapi: 3.1.0
+info:
+  title: BeckLab Echo
+  version: 1.1.0
+  description: |
+    Minimal stdlib echo/debug service for the micro namespace
+    (`apps-source/tools/echo`), deployed as `echo.tools.becklab.cloud`.
+
+    Routing: `GET /healthz` and `GET /api/health` are health probes,
+    `GET /` returns service info, and every other request (any method, any
+    path — e.g. `/echo`) returns a JSON echo of the request. Up to 8 KiB of
+    the body is echoed as text, or as `base64:…` for binary payloads;
+    `bodyTruncated: true` marks oversized bodies.
+
+    Edge policy (Traefik): rate limit `rate-limit-echo` (average 300 req/min).
+    No API key required.
+  contact:
+    name: BeckLab
+    url: https://tools.becklab.cloud
+  license:
+    name: Proprietary (BeckLab internal)
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://echo.tools.becklab.cloud
+    description: Production
+security:
+  - {}
+tags:
+  - name: echo
+    description: Request echo
+  - name: ops
+    description: Health endpoints
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      tags: [ops]
+      summary: Liveness probe
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Service healthy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /api/health:
+    get:
+      operationId: apiHealth
+      tags: [ops]
+      summary: Liveness probe (alias)
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Service healthy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /:
+    get:
+      operationId: serviceInfo
+      tags: [echo]
+      summary: Service info
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Service name, start time, and endpoint list.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  service:
+                    type: string
+                    example: echo
+                  started:
+                    type: string
+                    format: date-time
+                  endpoints:
+                    type: array
+                    items:
+                      type: string
+  /echo:
+    get:
+      operationId: echoGet
+      tags: [echo]
+      summary: Echo the request (GET)
+      description: Any other method/path combination (POST, PUT, DELETE, …) is echoed identically.
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: JSON echo of the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EchoResponse'
+    post:
+      operationId: echoPost
+      tags: [echo]
+      summary: Echo the request (POST)
+      requestBody:
+        required: false
+        description: Arbitrary body; first 8 KiB echoed back (text or base64).
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: JSON echo of the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EchoResponse'
+components:
+  schemas:
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        service:
+          type: string
+          example: echo
+    EchoResponse:
+      type: object
+      properties:
+        service:
+          type: string
+          example: echo
+        method:
+          type: string
+          example: POST
+        path:
+          type: string
+          example: /echo
+        query:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        host:
+          type: string
+        proto:
+          type: string
+          example: HTTP/1.1
+        remoteAddr:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        timestamp:
+          type: string
+          format: date-time
+        body:
+          type: string
+          description: Request body as text, or `base64:…` when binary. Absent when empty.
+        bodyTruncated:
+          type: boolean
+          description: Present/true when the body exceeded 8 KiB.
+  responses:
+    TooManyRequests:
+      description: Edge rate limit exceeded (Traefik rate-limit-echo (average 300 req/min)); body is plain text `Too Many Requests`.
+      content:
+        text/plain:
+          schema:
+            type: string

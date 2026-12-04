@@ -1,0 +1,321 @@
+openapi: 3.1.0
+info:
+  title: BeckLab DNS Monitor
+  version: 1.1.0
+  description: |
+    DNS lookup, HTTP health-check, and TLS certificate micro-service
+    (`apps-source/tools/dns-monitor`), deployed as `dns.tools.becklab.cloud`.
+
+    Access control: this is a paid-tier service. Traefik `auth-micro-paid`
+    (ForwardAuth to auth-micro `/auth`) requires a valid `X-API-Key` or
+    `Authorization: Bearer <jwt>` on every request. Rate limit `rate-limit-dns`
+    (average 50 req/min).
+  contact:
+    name: BeckLab
+    url: https://tools.becklab.cloud
+  license:
+    name: Proprietary (BeckLab internal)
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://dns.tools.becklab.cloud
+    description: Production
+security:
+  - {}
+tags:
+  - name: dns
+    description: DNS / health / TLS checks
+  - name: ops
+    description: Health and observability endpoints
+paths:
+  /api/v1/dns:
+    post:
+      operationId: dnsLookup
+      tags: [dns]
+      summary: Perform a DNS lookup
+      description: |
+        Lookup failures return an empty `result` array (HTTP 200). Unknown
+        record types return 400. `NS` and `SOA` currently return empty
+        results in this build. Non-POST returns 405.
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [domain]
+              properties:
+                domain:
+                  type: string
+                  example: example.com
+                recordType:
+                  type: string
+                  enum: [A, AAAA, MX, TXT, CNAME, NS, SOA]
+                  description: Case-insensitive. Omitted/empty selects none (empty result).
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: DNS records.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, result, meta]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  result:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        type:
+                          type: string
+                          example: A
+                        name:
+                          type: string
+                        ttl:
+                          type: integer
+                        content:
+                          type: string
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/EdgeAuthRequired'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /api/v1/healthcheck:
+    post:
+      operationId: healthCheck
+      tags: [dns]
+      summary: Check an HTTP(S) endpoint
+      description: |
+        Fetches `url` with a 10 s timeout. `status` is `up`, `down` (fetch
+        error; `error` carries the reason), or `mismatch` when
+        `expectedStatus` is set and differs.
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  format: uri
+                expectedStatus:
+                  type: integer
+                  description: Optional expected HTTP status code.
+                checkIntervalSec:
+                  type: integer
+                  description: Accepted but not used by the current implementation.
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Health check outcome (status field distinguishes up/down/mismatch).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, result, meta]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  result:
+                    type: object
+                    properties:
+                      url:
+                        type: string
+                      status:
+                        type: string
+                        enum: [up, down, mismatch]
+                      statusCode:
+                        type: integer
+                      error:
+                        type: string
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/EdgeAuthRequired'
+  /api/v1/tls:
+    post:
+      operationId: tlsCheck
+      tags: [dns]
+      summary: Inspect a TLS certificate
+      description: |
+        Dials `domain`:443 (InsecureSkipVerify). A failed handshake returns
+        HTTP 200 with `result.error`; an expired certificate returns
+        `{domain, tls: true, expired: true, expiry}`.
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [domain]
+              properties:
+                domain:
+                  type: string
+                  example: becklab.cloud
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Certificate details or connection error.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, result, meta]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  result:
+                    oneOf:
+                      - type: object
+                        properties:
+                          issuer:
+                            type: string
+                          subject:
+                            type: string
+                          validFrom:
+                            type: string
+                            format: date-time
+                          validUntil:
+                            type: string
+                            format: date-time
+                          daysRemaining:
+                            type: integer
+                          sans:
+                            type: array
+                            items:
+                              type: string
+                      - type: object
+                        properties:
+                          domain:
+                            type: string
+                          tls:
+                            type: boolean
+                          expired:
+                            type: boolean
+                          expiry:
+                            type: string
+                            format: date-time
+                      - type: object
+                        properties:
+                          domain:
+                            type: string
+                          error:
+                            type: string
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/EdgeAuthRequired'
+  /healthz:
+    get:
+      operationId: healthz
+      tags: [ops]
+      summary: Liveness probe
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Service healthy.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
+  /metrics:
+    get:
+      operationId: metrics
+      tags: [ops]
+      summary: Prometheus metrics (cluster-internal)
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Prometheus text-format metrics (micro_dns_monitor_* families).
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: BeckLab micro API key (`bkl_…`), validated by auth-micro at the edge.
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT issued by auth-micro `POST /api/v1/validate`.
+  schemas:
+    Meta:
+      type: object
+      required: [requestId]
+      properties:
+        requestId:
+          type: string
+    Error:
+      type: object
+      required: [status, result, meta]
+      properties:
+        status:
+          type: string
+          example: error
+        result:
+          type: object
+          properties:
+            error:
+              type: string
+        meta:
+          $ref: '#/components/schemas/Meta'
+  responses:
+    TooManyRequests:
+      description: Edge rate limit exceeded (Traefik rate-limit-dns (average 50 req/min)); body is plain text `Too Many Requests`.
+      content:
+        text/plain:
+          schema:
+            type: string
+    EdgeAuthRequired:
+      description: Missing/invalid/expired API key or JWT, or quota exceeded (edge ForwardAuth; see `X-Auth-Error`).
+      headers:
+        X-Auth-Error:
+          schema:
+            type: string
+            example: missing_credentials
+    BadRequest:
+      description: Invalid JSON or missing required field.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    MethodNotAllowed:
+      description: Method other than POST used.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

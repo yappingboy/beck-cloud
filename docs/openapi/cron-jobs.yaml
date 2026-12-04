@@ -1,0 +1,364 @@
+openapi: 3.1.0
+info:
+  title: BeckLab Cron Jobs
+  version: 1.1.0
+  description: |
+    URL-trigger cron scheduler micro-service (`apps-source/tools/cron-jobs`),
+    SQLite-backed, deployed as `cron.tools.becklab.cloud`. Jobs whose cron
+    expression matches a `*/N` or `*` pattern are polled by an in-process
+    ticker that issues an HTTP GET to the job URL on each interval.
+
+    Access control: this is a paid-tier service. Traefik `auth-micro-paid`
+    (ForwardAuth to auth-micro `/auth`) requires a valid `X-API-Key` or
+    `Authorization: Bearer <jwt>` on every request; unauthenticated requests
+    are rejected at the edge with 401 (`X-Auth-Error` header) before reaching
+    the service. Rate limit `rate-limit-cron` (average 10 req/min).
+  contact:
+    name: BeckLab
+    url: https://tools.becklab.cloud
+  license:
+    name: Proprietary (BeckLab internal)
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://cron.tools.becklab.cloud
+    description: Production
+security:
+  - {}
+tags:
+  - name: jobs
+    description: Cron job management
+  - name: ops
+    description: Health and observability endpoints
+paths:
+  /api/v1/jobs:
+    get:
+      operationId: listJobs
+      tags: [jobs]
+      summary: List all cron jobs
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Job list (empty result is `null` when no jobs exist).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, result, meta]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  result:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CronJob'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '401':
+          $ref: '#/components/responses/EdgeAuthRequired'
+    post:
+      operationId: createJob
+      tags: [jobs]
+      summary: Create a cron job
+      description: |
+        `name`, `cronExpr` and `url` are required. Jobs are created enabled
+        (the request's `enabled` field is not read). Response is 200, not 201.
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, cronExpr, url]
+              properties:
+                name:
+                  type: string
+                cronExpr:
+                  type: string
+                  example: "*/5 * * * *"
+                  description: Standard cron expression.
+                url:
+                  type: string
+                  format: uri
+                  description: URL fetched (HTTP GET) on each interval.
+                enabled:
+                  type: boolean
+                  description: Accepted but ignored on create (always enabled).
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Job created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, result, meta]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  result:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/EdgeAuthRequired'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/jobs/{id}:
+    get:
+      operationId: getJob
+      tags: [jobs]
+      summary: Get a cron job
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Job details.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, result, meta]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  result:
+                    $ref: '#/components/schemas/CronJob'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '401':
+          $ref: '#/components/responses/EdgeAuthRequired'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: triggerJob
+      tags: [jobs]
+      summary: Manually trigger a cron job
+      description: Marks `lastRun` for the job and fires it.
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Job triggered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResult'
+        '401':
+          $ref: '#/components/responses/EdgeAuthRequired'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: patchJob
+      tags: [jobs]
+      summary: Update a cron job (only `enabled` is supported)
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Job updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResult'
+        '400':
+          description: No updatable fields (only `enabled` is honored).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/EdgeAuthRequired'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /healthz:
+    get:
+      operationId: healthz
+      tags: [ops]
+      summary: Liveness probe
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Service healthy.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
+  /metrics:
+    get:
+      operationId: metrics
+      tags: [ops]
+      summary: Prometheus metrics (cluster-internal)
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Prometheus text-format gauges `cron_jobs_total`, `cron_jobs_enabled`.
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: BeckLab micro API key (`bkl_…`), validated by auth-micro at the edge.
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT issued by auth-micro `POST /api/v1/validate`.
+  parameters:
+    JobId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    CronJob:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        cronExpr:
+          type: string
+        url:
+          type: string
+          format: uri
+        enabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        lastRun:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: RFC3339; null when never run.
+        nextRun:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: RFC3339; null when not scheduled.
+    Meta:
+      type: object
+      required: [requestId]
+      properties:
+        requestId:
+          type: string
+    MessageResult:
+      type: object
+      required: [status, result, meta]
+      properties:
+        status:
+          type: string
+          example: success
+        result:
+          type: object
+          properties:
+            message:
+              type: string
+              example: triggered
+        meta:
+          $ref: '#/components/schemas/Meta'
+    Error:
+      type: object
+      required: [status, result, meta]
+      properties:
+        status:
+          type: string
+          example: error
+        result:
+          type: object
+          properties:
+            error:
+              type: string
+        meta:
+          $ref: '#/components/schemas/Meta'
+  responses:
+    TooManyRequests:
+      description: Edge rate limit exceeded (Traefik rate-limit-cron (average 10 req/min)); body is plain text `Too Many Requests`.
+      content:
+        text/plain:
+          schema:
+            type: string
+    EdgeAuthRequired:
+      description: Missing/invalid/expired API key or JWT, or quota exceeded (rejected by edge ForwardAuth; see `X-Auth-Error` header).
+      headers:
+        X-Auth-Error:
+          schema:
+            type: string
+            example: missing_credentials
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+    BadRequest:
+      description: Invalid JSON or missing name/cronExpr/url.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Job not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Database error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

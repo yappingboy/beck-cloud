@@ -1,15 +1,41 @@
 openapi: 3.1.0
 info:
   title: BeckLab URL Shortener
-  version: 1.0.0
-  description: Create, redirect, and track shortened URLs with optional expiration.
+  version: 1.1.0
+  description: |
+    URL shortening micro-service (`apps-source/tools/url-shortener`), SQLite-backed.
+    Creating links, click statistics, and the public redirect endpoint.
+
+    Edge policy (Traefik): rate limit `rate-limit-short` (average 100 req/min),
+    security headers, max body `micro-maxbody-default`. No API key required.
+  contact:
+    name: BeckLab
+    url: https://tools.becklab.cloud
+  license:
+    name: Proprietary (BeckLab internal)
+    identifier: LicenseRef-Proprietary
 servers:
   - url: https://short.tools.becklab.cloud
     description: Production
+security:
+  - {}
+tags:
+  - name: links
+    description: Short link creation and statistics
+  - name: redirect
+    description: Public redirect endpoint
+  - name: ops
+    description: Health and observability endpoints
 paths:
   /api/v1/links:
     post:
-      summary: Create a new short URL
+      operationId: createLink
+      tags: [links]
+      summary: Create a short link
+      description: |
+        Returns 400 when `originalUrl` is missing, JSON is invalid, or
+        `customCode` is not 3–20 characters (spaces are stripped). 500 on DB error.
+        Non-POST methods return 405.
       requestBody:
         required: true
         content:
@@ -20,71 +46,182 @@ paths:
               properties:
                 originalUrl:
                   type: string
-                  example: https://example.com/very/long/url
+                  format: uri
+                  example: https://becklab.cloud/blog/post
                 customCode:
                   type: string
-                  description: Custom short code (3-20 chars)
+                  minLength: 3
+                  maxLength: 20
+                  description: Optional vanity code (3–20 chars after space-stripping).
                 expiresIn:
                   type: integer
-                  description: Expiration in seconds (0 = no expiry)
-                  example: 86400
+                  description: Link lifetime in seconds. 0/omitted = no expiry.
+                  minimum: 0
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '200':
-          description: Short URL created
+          description: 'Short link created (returns 200, not 201).'
           content:
             application/json:
               schema:
                 type: object
+                required: [status, result, meta]
                 properties:
-                  status: { type: string, example: success }
+                  status:
+                    type: string
+                    example: success
                   result:
                     type: object
                     properties:
-                      shortCode: { type: string }
-                      url: { type: string }
+                      shortCode:
+                        type: string
+                        example: aB3xY9
+                      url:
+                        type: string
+                        format: uri
+                        example: https://short.tools.becklab.cloud/aB3xY9
                   meta:
-                    type: object
-                    properties:
-                      requestId: { type: string }
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/links/{code}:
     get:
-      summary: Get click statistics for a short URL
+      operationId: getLinkStats
+      tags: [links]
+      summary: Click statistics for a short code
+      description: |
+        Returns the recorded click count for a code. Unknown codes return
+        `clicks: 0` (the handler does not check existence).
       parameters:
-        - name: code
-          in: path
-          required: true
-          schema: { type: string }
+        - $ref: '#/components/parameters/Code'
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '200':
-          description: Click statistics
+          description: Click statistics.
           content:
             application/json:
               schema:
                 type: object
+                required: [status, result, meta]
                 properties:
+                  status:
+                    type: string
+                    example: success
                   result:
                     type: object
                     properties:
-                      shortCode: { type: string }
-                      clicks: { type: integer }
+                      shortCode:
+                        type: string
+                      clicks:
+                        type: integer
+                  meta:
+                    $ref: '#/components/schemas/Meta'
   /{code}:
     get:
-      summary: Redirect to original URL (302)
+      operationId: followRedirect
+      tags: [redirect]
+      summary: Follow a short link
+      description: |
+        302-redirects to the original URL and records a click (IP, user agent,
+        referrer). Unknown or expired codes return 404 (expired links are
+        deleted on first hit). This is the catch-all route: any path not
+        matching `/api/...` or `/healthz` is treated as a short code.
       parameters:
-        - name: code
-          in: path
-          required: true
-          schema: { type: string }
+        - $ref: '#/components/parameters/Code'
       responses:
-        '302': { description: Redirect to original URL }
-        '404': { description: Short code not found or expired }
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '302':
+          description: Redirect to the original URL.
+        '404':
+          description: Unknown or expired short code.
   /healthz:
     get:
-      summary: Health check
+      operationId: healthz
+      tags: [ops]
+      summary: Liveness probe
       responses:
-        '200': { description: Service healthy }
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Service healthy.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
   /metrics:
     get:
-      summary: Prometheus metrics
+      operationId: metrics
+      tags: [ops]
+      summary: Prometheus metrics (cluster-internal)
       responses:
-        '200': { description: Prometheus metrics }
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Prometheus text-format metrics (micro_shortener_* families).
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  parameters:
+    Code:
+      name: code
+      in: path
+      required: true
+      description: Short code.
+      schema:
+        type: string
+  schemas:
+    Meta:
+      type: object
+      required: [requestId]
+      properties:
+        requestId:
+          type: string
+    Error:
+      type: object
+      required: [status, result, meta]
+      properties:
+        status:
+          type: string
+          example: error
+        result:
+          type: object
+          properties:
+            error:
+              type: string
+        meta:
+          $ref: '#/components/schemas/Meta'
+  responses:
+    TooManyRequests:
+      description: Edge rate limit exceeded (Traefik rate-limit-short (average 100 req/min)); body is plain text `Too Many Requests`.
+      content:
+        text/plain:
+          schema:
+            type: string
+    BadRequest:
+      description: Invalid JSON, missing originalUrl, or invalid customCode.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    MethodNotAllowed:
+      description: Method other than POST used.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Database error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

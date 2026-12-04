@@ -1,0 +1,167 @@
+openapi: 3.1.0
+info:
+  title: BeckLab Converter (Base64 & Friends)
+  version: 1.1.0
+  description: |
+    Encoding/decoding micro-service (`apps-source/tools/base64`, image
+    `converter`), deployed as `base64.tools.becklab.cloud`.
+
+    Edge policy (Traefik): rate limit `rate-limit-base64` (average 100 req/min),
+    security headers, max body `micro-maxbody-default`. No API key required.
+  contact:
+    name: BeckLab
+    url: https://tools.becklab.cloud
+  license:
+    name: Proprietary (BeckLab internal)
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://base64.tools.becklab.cloud
+    description: Production
+security:
+  - {}
+tags:
+  - name: convert
+    description: Encoding operations
+  - name: ops
+    description: Health and observability endpoints
+paths:
+  /api/v1/convert:
+    post:
+      operationId: convert
+      tags: [convert]
+      summary: Convert / encode / decode data
+      description: |
+        Note: `input` is required and non-empty even for `uuid_v4` and
+        `random_string` (the empty-input guard runs before the operation switch).
+        Operation names are case-insensitive. `url_encode`/`url_decode` use
+        base64 URL-safe alphabet. Non-POST returns 405.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation, input]
+              properties:
+                operation:
+                  type: string
+                  enum:
+                    - base64_encode
+                    - base64_decode
+                    - url_encode
+                    - url_decode
+                    - html_encode
+                    - html_decode
+                    - hex_encode
+                    - hex_decode
+                    - rot13
+                    - uuid_v4
+                    - random_string
+                    - ascii_to_hex
+                    - hex_to_ascii
+                  example: base64_encode
+                input:
+                  type: string
+                  description: Data to convert. Required, non-empty for every operation.
+                length:
+                  type: integer
+                  description: Output length for `random_string` (default 32 when <= 0).
+                  default: 32
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Conversion result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, result, meta]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  result:
+                    type: object
+                    properties:
+                      result:
+                        type: string
+                        description: Converted value, stringified.
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /healthz:
+    get:
+      operationId: healthz
+      tags: [ops]
+      summary: Liveness probe
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Service healthy.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
+  /metrics:
+    get:
+      operationId: metrics
+      tags: [ops]
+      summary: Prometheus metrics (cluster-internal)
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Prometheus text-format metrics (micro_converter_* families).
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  schemas:
+    Meta:
+      type: object
+      required: [requestId]
+      properties:
+        requestId:
+          type: string
+          description: UUID v4 for the request.
+    Error:
+      type: object
+      required: [status, result, meta]
+      properties:
+        status:
+          type: string
+          example: error
+        result:
+          type: object
+          properties:
+            error:
+              type: string
+              example: 'unknown operation: foo'
+        meta:
+          $ref: '#/components/schemas/Meta'
+  responses:
+    TooManyRequests:
+      description: Edge rate limit exceeded (Traefik rate-limit-base64 (average 100 req/min)); body is plain text `Too Many Requests`.
+      content:
+        text/plain:
+          schema:
+            type: string
+    BadRequest:
+      description: Invalid JSON, missing input, invalid encoded input, or unknown operation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    MethodNotAllowed:
+      description: Method other than POST used.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

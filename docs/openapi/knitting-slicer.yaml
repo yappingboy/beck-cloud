@@ -1,0 +1,181 @@
+openapi: 3.1.0
+info:
+  title: BeckLab Knitting Slicer
+  version: 1.1.0
+  description: |
+    SVG-to-knitting-pattern slicer (`apps-source/tools/knitting-slicer`,
+    FastAPI), deployed as `knit.tools.becklab.cloud` (web UI at `/`, JSON API
+    under `/api/`). Uploads an SVG chart, normalizes its paths, scales by
+    gauge (stitches/rows per 100 mm or inch), and splits the shape into
+    cast-on panels via scanline segmentation.
+
+    Edge policy (Traefik): rate limit `rate-limit-knit` (average 20 req/min),
+    CORS allow-all. No API key required.
+  contact:
+    name: BeckLab
+    url: https://tools.becklab.cloud
+  license:
+    name: Proprietary (BeckLab internal)
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://knit.tools.becklab.cloud
+    description: Production
+security:
+  - {}
+tags:
+  - name: slice
+    description: SVG analysis and slicing
+  - name: ops
+    description: Health endpoints
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      tags: [ops]
+      summary: Liveness probe
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Service healthy.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /api/analyze:
+    post:
+      operationId: analyzeSvg
+      tags: [slice]
+      summary: Count drawable shapes in an SVG
+      description: |
+        Parses the uploaded SVG (non-drawing containers such as defs/symbol/
+        marker/pattern are pruned first) and lists each detected shape.
+        Parse failures return 500 with `{error}`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: SVG document.
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Shape inventory.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [shape_count, shapes]
+                properties:
+                  shape_count:
+                    type: integer
+                  shapes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        index:
+                          type: integer
+                        id:
+                          type: string
+                        class:
+                          type: string
+        '500':
+          $ref: '#/components/responses/SliceError'
+  /api/slice:
+    post:
+      operationId: sliceSvg
+      tags: [slice]
+      summary: Slice an SVG shape into knitting panels
+      description: |
+        Picks `shape_index` (falls back to 0 when out of range), scales it by
+        the gauge, and returns stitch-space bounds plus one entry per panel;
+        each panel maps row numbers to `[xStart, xEnd]` stitch segments.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: SVG document.
+                sts_per_unit:
+                  type: number
+                  default: 22
+                  description: Stitches per gauge_unit.
+                rows_per_unit:
+                  type: number
+                  default: 30
+                  description: Rows per gauge_unit.
+                gauge_unit:
+                  type: string
+                  enum: [100mm, inch]
+                  default: 100mm
+                shape_index:
+                  type: integer
+                  default: 0
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Stitch-space project data.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bounds, panels]
+                properties:
+                  bounds:
+                    type: array
+                    description: Stitch-space bounding box [minx, miny, maxx, maxy].
+                    items:
+                      type: number
+                  panels:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        segments:
+                          type: object
+                          description: Map of row index to [xStart, xEnd] stitches.
+                          additionalProperties:
+                            type: array
+                            items:
+                              type: number
+        '500':
+          $ref: '#/components/responses/SliceError'
+components:
+  responses:
+    TooManyRequests:
+      description: Edge rate limit exceeded (Traefik rate-limit-knit (average 20 req/min)); body is plain text `Too Many Requests`.
+      content:
+        text/plain:
+          schema:
+            type: string
+    SliceError:
+      description: SVG parse/slice failure.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string

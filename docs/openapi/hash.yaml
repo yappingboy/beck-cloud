@@ -1,15 +1,40 @@
 openapi: 3.1.0
 info:
   title: BeckLab Hash Service
-  version: 1.0.0
-  description: Hash, encode, and decode data. Supports SHA-256, SHA-512, HMAC-SHA256, MD5, Base64, and Hex encoding/decoding.
+  version: 1.1.0
+  description: |
+    Hash and encode/decode micro-service (`apps-source/tools/hash`).
+    Supported algorithms: SHA-256, SHA-512, HMAC-SHA256, MD5, Base64 encode/decode,
+    Hex encode/decode. Algorithm names are case-insensitive.
+
+    Edge policy (Traefik): rate limit `rate-limit-hash` (average 100 req/min),
+    security headers, max body `micro-maxbody-default`. No API key required.
+  contact:
+    name: BeckLab
+    url: https://tools.becklab.cloud
+  license:
+    name: Proprietary (BeckLab internal)
+    identifier: LicenseRef-Proprietary
 servers:
   - url: https://hash.tools.becklab.cloud
     description: Production
+security:
+  - {}
+tags:
+  - name: hash
+    description: Hash / encode / decode operations
+  - name: ops
+    description: Health and observability endpoints
 paths:
   /api/v1/hash:
     post:
+      operationId: hashData
+      tags: [hash]
       summary: Hash or encode/decode input data
+      description: |
+        Returns 400 when `input` is missing, when JSON is invalid, when `key` is
+        omitted for `sha256-hmac`, when `base64_decode`/`hex_decode` receive
+        invalid input, or when `algo` is unknown. Any non-POST method returns 405.
       requestBody:
         required: true
         content:
@@ -20,42 +45,119 @@ paths:
               properties:
                 algo:
                   type: string
-                  enum: [sha256, sha512, sha256-hmac, md5, base64_encode, base64_decode, hex_encode, hex_decode]
+                  description: Hash or encoding algorithm (case-insensitive).
+                  enum:
+                    - sha256
+                    - sha512
+                    - sha256-hmac
+                    - md5
+                    - base64_encode
+                    - base64_decode
+                    - hex_encode
+                    - hex_decode
                   example: sha256
                 input:
                   type: string
+                  description: Data to hash or encode/decode. Required, non-empty.
                   example: Hello, World!
                 key:
                   type: string
-                  description: Required for sha256-hmac
+                  description: HMAC key. Required for `sha256-hmac`.
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '200':
-          description: Successful hash/encode/decode
+          description: Successful hash/encode/decode.
           content:
             application/json:
               schema:
                 type: object
+                required: [status, result, meta]
                 properties:
-                  status: { type: string, example: success }
+                  status:
+                    type: string
+                    example: success
                   result:
                     type: object
                     properties:
-                      hash: { type: string }
+                      hash:
+                        type: string
+                        description: Hex digest (hashes/HMAC) or encoded/decoded string.
                   meta:
-                    type: object
-                    properties:
-                      requestId: { type: string }
+                    $ref: '#/components/schemas/Meta'
         '400':
-          description: Bad request (missing input, invalid algo, etc.)
+          $ref: '#/components/responses/BadRequest'
         '405':
-          description: Method not allowed
+          $ref: '#/components/responses/MethodNotAllowed'
   /healthz:
     get:
-      summary: Health check
+      operationId: healthz
+      tags: [ops]
+      summary: Liveness probe
       responses:
-        '200': { description: Service healthy }
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Service healthy.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
   /metrics:
     get:
-      summary: Prometheus metrics endpoint
+      operationId: metrics
+      tags: [ops]
+      summary: Prometheus metrics (cluster-internal)
       responses:
-        '200': { description: Prometheus text format metrics }
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Prometheus text-format metrics (micro_hasher_* families).
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  schemas:
+    Meta:
+      type: object
+      required: [requestId]
+      properties:
+        requestId:
+          type: string
+          description: UUID v4 for the request.
+    Error:
+      type: object
+      required: [status, result, meta]
+      properties:
+        status:
+          type: string
+          example: error
+        result:
+          type: object
+          properties:
+            error:
+              type: string
+              example: input required
+        meta:
+          $ref: '#/components/schemas/Meta'
+  responses:
+    TooManyRequests:
+      description: Edge rate limit exceeded (Traefik rate-limit-hash (average 100 req/min)); body is plain text `Too Many Requests`.
+      content:
+        text/plain:
+          schema:
+            type: string
+    BadRequest:
+      description: Invalid JSON, missing input, missing HMAC key, invalid encoded input, or unknown algo.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    MethodNotAllowed:
+      description: Method other than POST used.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

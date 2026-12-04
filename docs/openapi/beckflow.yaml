@@ -1,0 +1,425 @@
+openapi: 3.1.0
+info:
+  title: BeckFlow API
+  version: 1.1.0
+  description: |
+    Workflow/gateway API (`apps-source/tools/beckflow/api`), deployed as
+    `beckflow.tools.becklab.cloud` (API under `/api/`, web UI on other paths).
+
+    Responses use the BeckFlow envelope `{status, result, error?, meta}` with a
+    `timestamp` inside `meta` and an `X-Request-ID` response header. The
+    per-service proxy endpoints forward method + body verbatim to the backing
+    micro-service and wrap its reply in that envelope (always HTTP 200).
+
+    Edge policy (Traefik): rate limit `rate-limit-beckflow` (average 50 req/min),
+    CORS for browser access, max body `micro-maxbody-default`. No API key required.
+  contact:
+    name: BeckLab
+    url: https://tools.becklab.cloud
+  license:
+    name: Proprietary (BeckLab internal)
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://beckflow.tools.becklab.cloud
+    description: Production
+security:
+  - {}
+tags:
+  - name: workflows
+    description: BeckFlow workflow endpoints
+  - name: tools
+    description: Proxied single-tool endpoints
+  - name: utilities
+    description: Standalone helpers
+  - name: ops
+    description: Health and observability endpoints
+paths:
+  /api/v1/status:
+    get:
+      operationId: serviceStatus
+      tags: [workflows]
+      summary: Health status of all proxied micro-services
+      description: |
+        Probes `/healthz` of each backing service through the cluster network
+        and reports healthy/unhealthy with latency. Non-GET returns 405.
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Status list.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      result:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            service:
+                              type: string
+                            healthy:
+                              type: boolean
+                            latency:
+                              type: string
+                              example: 3.4ms
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /api/v1/workflows:
+    get:
+      operationId: listWorkflows
+      tags: [workflows]
+      summary: List pre-built workflows
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Workflow definitions (`scan-to-print`, `vcard-qr`, `deploy-check`).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      result:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/WorkflowDefinition'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /api/v1/workflow:
+    post:
+      operationId: executeWorkflow
+      tags: [workflows]
+      summary: Execute a pre-built workflow
+      description: |
+        Runs the named pre-built workflow, piping each step's result into the
+        next. Unknown or missing `workflowId` returns 400. Non-POST returns 405.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                workflowId:
+                  type: string
+                  enum: [scan-to-print, vcard-qr, deploy-check]
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Execution report (status success/failed with per-step results).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      result:
+                        $ref: '#/components/schemas/ExecutionResult'
+        '400':
+          description: Workflow not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /api/v1/random:
+    get:
+      operationId: randomString
+      tags: [utilities]
+      summary: Generate a cryptographically random string
+      description: "`length` is clamped to 8–128 (default 32). Non-GET returns 405."
+      parameters:
+        - name: length
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 8
+            maximum: 128
+            default: 32
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Random string with base64 and SHA-256 forms.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      result:
+                        type: object
+                        properties:
+                          string:
+                            type: string
+                          length:
+                            type: integer
+                          base64:
+                            type: string
+                          sha256:
+                            type: string
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /api/v1/apikeys:
+    post:
+      operationId: createBeckflowKey
+      tags: [utilities]
+      summary: Generate a BeckFlow-branded API key string
+      description: |
+        Generates and echoes a `bf_…` random key (display/labeling helper —
+        not persisted or validated here). Billing/keys for the platform are
+        managed by auth-micro. Non-POST returns 405.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: Label (defaults to "unnamed").
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Generated key (shown once).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      result:
+                        type: object
+                        properties:
+                          key:
+                            type: string
+                            example: bf_9f2c…
+                          name:
+                            type: string
+                          created:
+                            type: string
+                            format: date-time
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /api/v1/hash:
+    post:
+      operationId: proxyHash
+      tags: [tools]
+      summary: Proxy to the hash service
+      description: Forwards method + JSON body to the hash micro-service; the reply is wrapped in the BeckFlow envelope with HTTP 200.
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          $ref: '#/components/responses/Proxied'
+  /api/v1/shortener:
+    post:
+      operationId: proxyShortener
+      tags: [tools]
+      summary: Proxy to the URL shortener
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          $ref: '#/components/responses/Proxied'
+  /api/v1/converter:
+    post:
+      operationId: proxyConverter
+      tags: [tools]
+      summary: Proxy to the converter service
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          $ref: '#/components/responses/Proxied'
+  /api/v1/qr:
+    post:
+      operationId: proxyQr
+      tags: [tools]
+      summary: Proxy to the QR generator
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          $ref: '#/components/responses/Proxied'
+  /api/v1/dns:
+    post:
+      operationId: proxyDns
+      tags: [tools]
+      summary: Proxy to the DNS monitor
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          $ref: '#/components/responses/Proxied'
+  /api/v1/cron:
+    post:
+      operationId: proxyCron
+      tags: [tools]
+      summary: Proxy to the cron jobs service
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          $ref: '#/components/responses/Proxied'
+  /api/v1/webhook:
+    post:
+      operationId: proxyWebhook
+      tags: [tools]
+      summary: Proxy to the webhook relay
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          $ref: '#/components/responses/Proxied'
+  /api/v1/yaml:
+    post:
+      operationId: proxyYaml
+      tags: [tools]
+      summary: Proxy to the YAML/JSON formatter
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          $ref: '#/components/responses/Proxied'
+  /healthz:
+    get:
+      operationId: healthz
+      tags: [ops]
+      summary: Liveness probe
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Service healthy.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
+  /metrics:
+    get:
+      operationId: metrics
+      tags: [ops]
+      summary: Prometheus metrics (cluster-internal)
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Prometheus text-format metrics (micro_beckflow_* families).
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  schemas:
+    Envelope:
+      type: object
+      required: [status, meta]
+      properties:
+        status:
+          type: string
+          enum: [success, error]
+        result:
+          description: Endpoint-specific payload (null on error).
+        error:
+          type: string
+          description: Error text when status is error.
+        meta:
+          type: object
+          required: [requestId, timestamp]
+          properties:
+            requestId:
+              type: string
+            timestamp:
+              type: string
+              format: date-time
+    WorkflowDefinition:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              service:
+                type: string
+              action:
+                type: string
+                example: POST /api/v1/hash
+              inputs:
+                type: object
+                additionalProperties:
+                  type: string
+    ExecutionResult:
+      type: object
+      properties:
+        id:
+          type: string
+        workflowId:
+          type: string
+        status:
+          type: string
+          enum: [running, success, failed]
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              step:
+                type: integer
+              service:
+                type: string
+              action:
+                type: string
+              status:
+                type: string
+              result:
+                description: Step payload (null/omitted on error).
+              error:
+                type: string
+              duration:
+                type: string
+  responses:
+    TooManyRequests:
+      description: Edge rate limit exceeded (Traefik rate-limit-beckflow (average 50 req/min)); body is plain text `Too Many Requests`.
+      content:
+        text/plain:
+          schema:
+            type: string
+    Proxied:
+      description: 'Wrapped upstream reply (envelope always returned with HTTP 200; upstream failures surface as status=error with proxy failed).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Envelope'
+    MethodNotAllowed:
+      description: Wrong HTTP method.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Envelope'
