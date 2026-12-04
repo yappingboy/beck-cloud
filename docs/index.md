@@ -25,6 +25,9 @@ All documentation for the BeckCloud homelab infrastructure.
 ### Setup Guides
 - [Keycloak + LLDAP Setup](keycloak-setup.md) — Full IdP federation configuration
 
+### UX
+- [Account Lifecycle & Portal Flows](ux/account-lifecycle-flows.md) — Request → approval → login → service access → self-service (current + target flows)
+
 ### Maintenance
 - [Maintenance SOPs](maintenance/MAINTENANCE-SOP.md) — Recurring tasks, rotation schedules, incident response
 
