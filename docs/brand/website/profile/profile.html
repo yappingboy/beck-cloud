@@ -1400,11 +1400,6 @@
                 <input type="text" id="profile-display-name" value="Stephen Beck" placeholder="How you appear to others">
                 <span class="form-field-hint">This is what other users see in shared services.</span>
               </div>
-              <div class="form-field">
-                <label for="profile-bio">Bio</label>
-                <textarea id="profile-bio" placeholder="A short bio...">Homelab operator. K3s enthusiast. Runs everything on ZFS.</textarea>
-                <span class="form-field-hint">Optional. Max 200 characters.</span>
-              </div>
               <div class="form-actions">
                 <button type="button" class="btn btn-primary" id="profile-save-btn">Save Changes</button>
                 <button type="button" class="btn btn-secondary" id="profile-reset-btn">Cancel</button>
@@ -2331,12 +2326,32 @@
       activateTab(initialHash);
     }
 
-    // ---- Avatar handling ----
+    // ---- Avatar handling (server-backed) ----
     const avatarInput = document.getElementById('avatar-input');
     const avatarBrowseBtn = document.getElementById('avatar-browse-btn');
     const avatarUploadBtn = document.getElementById('avatar-upload-btn');
     const avatarRemoveBtn = document.getElementById('avatar-remove-btn');
     const avatarDisplay = document.getElementById('avatar-display');
+    let hasAvatar = false;
+
+    function avatarInitials() {
+      const fn = (document.getElementById('profile-first-name')?.value || '').trim();
+      const ln = (document.getElementById('profile-last-name')?.value || '').trim();
+      return ((fn[0] || '') + (ln[0] || '')).toUpperCase() || '??';
+    }
+
+    function setAvatarPreview(url) {
+      if (!avatarDisplay) return;
+      if (url) {
+        avatarDisplay.textContent = '';
+        avatarDisplay.style.backgroundImage = `url(${url})`;
+        avatarDisplay.style.backgroundSize = 'cover';
+        avatarDisplay.style.backgroundPosition = 'center';
+      } else {
+        avatarDisplay.style.backgroundImage = '';
+        avatarDisplay.textContent = avatarInitials();
+      }
+    }
 
     if (avatarBrowseBtn) {
       avatarBrowseBtn.addEventListener('click', () => avatarInput.click());
@@ -2354,12 +2369,15 @@
             return;
           }
           const reader = new FileReader();
-          reader.onload = (ev) => {
-            avatarDisplay.innerHTML = '';
-            avatarDisplay.style.backgroundImage = `url(${ev.target.result})`;
-            avatarDisplay.style.backgroundSize = 'cover';
-            avatarDisplay.style.backgroundPosition = 'center';
-            showToast('Avatar updated!', 'success');
+          reader.onload = async (ev) => {
+            const res = await API.uploadAvatar(ev.target.result);
+            if (res && res.status === 'success') {
+              hasAvatar = true;
+              setAvatarPreview(`${res.result.url}?t=${Date.now()}`);
+              showToast('Avatar updated!', 'success');
+            } else {
+              showToast((res && res.error) || 'Failed to upload avatar', 'error');
+            }
           };
           reader.readAsDataURL(file);
         }
@@ -2367,52 +2385,64 @@
     }
 
     if (avatarRemoveBtn) {
-      avatarRemoveBtn.addEventListener('click', () => {
-        avatarDisplay.style.backgroundImage = '';
-        const initials = document.getElementById('profile-first-name')?.value?.[0] +
-                         document.getElementById('profile-last-name')?.value?.[0] || 'SB';
-        avatarDisplay.textContent = initials.toUpperCase();
-        avatarInput.value = '';
-        showToast('Avatar removed.', 'success');
+      avatarRemoveBtn.addEventListener('click', async () => {
+        const res = await API.deleteAvatar();
+        if (res && res.status === 'success') {
+          hasAvatar = false;
+          setAvatarPreview(null);
+          if (avatarInput) avatarInput.value = '';
+          showToast('Avatar removed.', 'success');
+        } else {
+          showToast((res && res.error) || 'Failed to remove avatar', 'error');
+        }
       });
     }
 
-    // ---- Profile form ----
-    const profileForm = document.getElementById('profile-form');
+    // ---- Profile form (server-backed) ----
     const profileSaveBtn = document.getElementById('profile-save-btn');
     const profileResetBtn = document.getElementById('profile-reset-btn');
-    const profileFields = ['profile-first-name', 'profile-last-name', 'profile-email', 'profile-display-name', 'profile-bio'];
 
     if (profileSaveBtn) {
-      profileSaveBtn.addEventListener('click', () => {
-        const firstName = document.getElementById('profile-first-name').value.trim();
-        const lastName = document.getElementById('profile-last-name').value.trim();
-        const initials = (firstName?.[0] || '') + (lastName?.[0] || '');
-
-        // Update avatars
-        if (avatarDisplay) {
-          avatarDisplay.style.backgroundImage = '';
-          avatarDisplay.textContent = initials.toUpperCase();
+      profileSaveBtn.addEventListener('click', async () => {
+        const data = {
+          firstName: (document.getElementById('profile-first-name')?.value || '').trim(),
+          lastName: (document.getElementById('profile-last-name')?.value || '').trim(),
+          email: (document.getElementById('profile-email')?.value || '').trim(),
+          displayName: (document.getElementById('profile-display-name')?.value || '').trim()
+        };
+        if (!data.email) {
+          showToast('Email is required.', 'error');
+          return;
         }
-        const miniAvatar = document.getElementById('mini-avatar');
-        if (miniAvatar) miniAvatar.textContent = initials.toUpperCase();
-
-        const miniName = document.querySelector('.mini-name');
-        if (miniName) miniName.textContent = document.getElementById('profile-display-name').value || `${firstName} ${lastName}`;
-
-        showToast('Profile saved successfully.', 'success');
+        if (!data.firstName && !data.displayName) {
+          showToast('First name or display name is required.', 'error');
+          return;
+        }
+        profileSaveBtn.disabled = true;
+        try {
+          const res = await API.updateProfile(data);
+          if (res && res.status === 'success') {
+            const p = res.result || data;
+            const shownName = p.displayName || `${p.firstName || ''} ${p.lastName || ''}`.trim();
+            const miniName = document.querySelector('.mini-name');
+            const miniEmail = document.querySelector('.mini-email');
+            if (miniName) miniName.textContent = shownName;
+            if (miniEmail && p.email) miniEmail.textContent = p.email;
+            if (!hasAvatar) setAvatarPreview(null);
+            showToast('Profile updated — changes synced to Keycloak.', 'success');
+          } else {
+            showToast((res && res.error) || 'Failed to update profile', 'error');
+          }
+        } catch (err) {
+          showToast('Failed to update profile: ' + err.message, 'error');
+        } finally {
+          profileSaveBtn.disabled = false;
+        }
       });
     }
 
     if (profileResetBtn) {
-      profileResetBtn.addEventListener('click', () => {
-        document.getElementById('profile-first-name').value = 'Stephen';
-        document.getElementById('profile-last-name').value = 'Beck';
-        document.getElementById('profile-email').value = 'stephen@becklab.cloud';
-        document.getElementById('profile-display-name').value = 'Stephen Beck';
-        document.getElementById('profile-bio').value = 'Homelab operator. K3s enthusiast. Runs everything on ZFS.';
-        showToast('Form reset.', 'success');
-      });
+      profileResetBtn.addEventListener('click', () => loadProfileData());
     }
 
     // ---- Password strength checker ----
@@ -2453,81 +2483,9 @@
       }
     }
 
-    // ---- Password form ----
-    const passwordSaveBtn = document.getElementById('password-save-btn');
-    if (passwordSaveBtn) {
-      passwordSaveBtn.addEventListener('click', () => {
-        const newPass = document.getElementById('new-password').value;
-        const confirm = document.getElementById('confirm-password').value;
+    // ---- Password form handled in the API-driven section below ----
 
-        if (!newPass || !confirm) {
-          showToast('Please fill in all password fields.', 'error');
-          return;
-        }
-
-        if (newPass !== confirm) {
-          showToast('Passwords do not match.', 'error');
-          return;
-        }
-
-        if (newPass.length < 8) {
-          showToast('Password must be at least 8 characters.', 'error');
-          return;
-        }
-
-        // Simulate Keycloak redirect
-        showToast('Redirecting to Keycloak for password change...', 'success');
-        setTimeout(() => {
-          showToast('Password changed via Keycloak.', 'success');
-          document.getElementById('current-password').value = '';
-          document.getElementById('new-password').value = '';
-          document.getElementById('confirm-password').value = '';
-          document.getElementById('strength-label').textContent = '';
-          document.querySelectorAll('#password-strength .strength-bar').forEach(b => b.className = 'strength-bar');
-        }, 1500);
-      });
-    }
-
-    // ---- Session revoke ----
-    document.querySelectorAll('.btn-revoke').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const sessionItem = btn.closest('.session-item');
-        const device = sessionItem?.querySelector('.session-device')?.textContent || 'this session';
-        btn.textContent = 'Revoked';
-        btn.style.opacity = '0.4';
-        btn.style.pointerEvents = 'none';
-        showToast(`${device} revoked.`, 'success');
-      });
-    });
-
-    const revokeAllBtn = document.getElementById('revoke-all-btn');
-    if (revokeAllBtn) {
-      revokeAllBtn.addEventListener('click', () => {
-        document.querySelectorAll('.btn-revoke').forEach(btn => {
-          const sessionItem = btn.closest('.session-item');
-          const device = sessionItem?.querySelector('.session-device')?.textContent || 'a session';
-          btn.textContent = 'Revoked';
-          btn.style.opacity = '0.4';
-          btn.style.pointerEvents = 'none';
-        });
-        showToast('All other sessions revoked.', 'success');
-      });
-    }
-
-    // ---- Request form ----
-    const requestSubmitBtn = document.getElementById('request-submit-btn');
-    if (requestSubmitBtn) {
-      requestSubmitBtn.addEventListener('click', () => {
-        const checked = document.querySelectorAll('#request-form input[type="checkbox"]:checked');
-        if (checked.length === 0) {
-          showToast('Select at least one group or service.', 'error');
-          return;
-        }
-        showToast('Access request submitted!', 'success');
-        checked.forEach(cb => cb.checked = false);
-        document.getElementById('request-reason').value = '';
-      });
-    }
+    // ---- Session revoke / request submit handled in the API-driven sections below ----
 
     const requestResetBtn = document.getElementById('request-reset-btn');
     if (requestResetBtn) {
@@ -2552,96 +2510,103 @@
     }
 
     // ============================================================
-    // API Integration Layer (stubbed — swap URLs for real endpoints)
+    // API Integration Layer — gateway endpoints under /api
     // ============================================================
+    async function apiRequest(url, options) {
+      options = options || {};
+      let res;
+      try {
+        res = await fetch(url, {
+          credentials: 'same-origin',
+          method: options.method || 'GET',
+          headers: options.body ? { 'Content-Type': 'application/json' } : {},
+          body: options.body
+        });
+      } catch (err) {
+        return { status: 'error', error: 'Network error' };
+      }
+      let body = null;
+      try { body = await res.json(); } catch (e) { /* non-JSON */ }
+      if (res.ok && body) return body;
+      if (body && body.error !== undefined) return { status: 'error', httpStatus: res.status, error: body.error };
+      return { status: 'error', httpStatus: res.status, error: 'HTTP ' + res.status };
+    }
+
     const API = {
-      BASE: '/api/v1',
+      BASE: '/api',
       async getProfile() {
-        return fetch(`${this.BASE}/profile`).then(r => r.json());
+        return apiRequest(`${this.BASE}/profile`);
       },
       async updateProfile(data) {
-        return fetch(`${this.BASE}/profile`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data)
-        }).then(r => r.json());
+        return apiRequest(`${this.BASE}/profile`, { method: 'PUT', body: JSON.stringify(data) });
       },
       async changePassword(current, newPwd) {
-        return fetch(`${this.BASE}/auth/password`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ current_password: current, new_password: newPwd })
-        }).then(r => r.json());
-      },
-      async enable2FA(method) {
-        return fetch(`${this.BASE}/auth/2fa`, {
+        return apiRequest(`${this.BASE}/profile/password`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ method })
-        }).then(r => r.json());
+          body: JSON.stringify({ currentPassword: current, newPassword: newPwd })
+        });
       },
-      async verify2FA(code) {
-        return fetch(`${this.BASE}/auth/2fa/verify`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code })
-        }).then(r => r.json());
+      async uploadAvatar(imageData) {
+        return apiRequest(`${this.BASE}/profile/avatar`, { method: 'POST', body: JSON.stringify({ imageData }) });
       },
-      async disable2FA() {
-        return fetch(`${this.BASE}/auth/2fa`, { method: 'DELETE' }).then(r => r.json());
-      },
-      async getRecoveryCodes() {
-        return fetch(`${this.BASE}/auth/2fa/codes`).then(r => r.json());
-      },
-      async regenerateRecoveryCodes() {
-        return fetch(`${this.BASE}/auth/2fa/codes/regenerate`, { method: 'POST' }).then(r => r.json());
+      async deleteAvatar() {
+        return apiRequest(`${this.BASE}/profile/avatar`, { method: 'DELETE' });
       },
       async getSessions() {
-        return fetch(`${this.BASE}/sessions`).then(r => r.json());
-      },
-      async revokeSession(sessionId) {
-        return fetch(`${this.BASE}/sessions/${sessionId}`, { method: 'DELETE' }).then(r => r.json());
-      },
-      async revokeAllSessions(currentId) {
-        return fetch(`${this.BASE}/sessions`, {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ currentSessionId: currentId })
-        }).then(r => r.json());
+        return apiRequest(`${this.BASE}/profile/sessions`);
       },
       async getTickets() {
-        return fetch(`${this.BASE}/tickets`).then(r => r.json());
+        return apiRequest(`${this.BASE}/profile/tickets`);
       },
       async getGroups() {
-        return fetch(`${this.BASE}/groups`).then(r => r.json());
-      },
-      async getOAuthLinks() {
-        return fetch(`${this.BASE}/oauth/links`).then(r => r.json());
-      },
-      async connectOAuth(provider) {
-        return fetch(`${this.BASE}/oauth/connect/${provider}`).then(r => r.json());
-      },
-      async disconnectOAuth(provider) {
-        return fetch(`${this.BASE}/oauth/links/${provider}`, { method: 'DELETE' }).then(r => r.json());
-      },
-      async getNotifications() {
-        return fetch(`${this.BASE}/notifications`).then(r => r.json());
-      },
-      async updateNotifications(data) {
-        return fetch(`${this.BASE}/notifications`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data)
-        }).then(r => r.json());
+        return apiRequest(`${this.BASE}/profile/groups`);
       },
       async exportProfile() {
-        return fetch(`${this.BASE}/profile/export`).then(r => r.json());
+        return apiRequest(`${this.BASE}/profile`);
+      },
+      // --- Stubs until their cards ship (MFA, sessions revoke, OAuth links,
+      // notifications, danger zone) — these currently 404 on the gateway. ---
+      async enable2FA(method) {
+        return apiRequest(`${this.BASE}/auth/2fa`, { method: 'POST', body: JSON.stringify({ method }) });
+      },
+      async verify2FA(code) {
+        return apiRequest(`${this.BASE}/auth/2fa/verify`, { method: 'POST', body: JSON.stringify({ code }) });
+      },
+      async disable2FA() {
+        return apiRequest(`${this.BASE}/auth/2fa`, { method: 'DELETE' });
+      },
+      async getRecoveryCodes() {
+        return apiRequest(`${this.BASE}/auth/2fa/codes`);
+      },
+      async regenerateRecoveryCodes() {
+        return apiRequest(`${this.BASE}/auth/2fa/codes/regenerate`, { method: 'POST' });
+      },
+      async revokeSession(sessionId) {
+        return apiRequest(`${this.BASE}/sessions/${sessionId}`, { method: 'DELETE' });
+      },
+      async revokeAllSessions(currentId) {
+        return apiRequest(`${this.BASE}/sessions`, { method: 'DELETE', body: JSON.stringify({ currentSessionId: currentId }) });
+      },
+      async getOAuthLinks() {
+        return apiRequest(`${this.BASE}/oauth/links`);
+      },
+      async connectOAuth(provider) {
+        return apiRequest(`${this.BASE}/oauth/connect/${provider}`, { method: 'POST' });
+      },
+      async disconnectOAuth(provider) {
+        return apiRequest(`${this.BASE}/oauth/links/${provider}`, { method: 'DELETE' });
+      },
+      async getNotifications() {
+        return apiRequest(`${this.BASE}/notifications`);
+      },
+      async updateNotifications(data) {
+        return apiRequest(`${this.BASE}/notifications`, { method: 'PUT', body: JSON.stringify(data) });
       },
       async deactivateAccount() {
-        return fetch(`${this.BASE}/profile/deactivate`, { method: 'POST' }).then(r => r.json());
+        return apiRequest(`${this.BASE}/profile/deactivate`, { method: 'POST' });
       },
       async deleteAccount() {
-        return fetch(`${this.BASE}/profile`, { method: 'DELETE' }).then(r => r.json());
+        return apiRequest(`${this.BASE}/profile`, { method: 'DELETE' });
       }
     };
 
@@ -2775,7 +2740,7 @@
     }
 
     // ============================================================
-    // Password Change
+    // Password Change (Keycloak; card 3a00ff0b)
     // ============================================================
     const passwordSaveBtn = document.getElementById('password-save-btn');
     if (passwordSaveBtn) {
@@ -2792,46 +2757,24 @@
         if (newPwd.length < 8) {
           showToast('Password must be at least 8 characters.', 'error'); return;
         }
+        passwordSaveBtn.disabled = true;
         try {
-          await API.changePassword(current, newPwd);
-          showToast('Password updated successfully!', 'success');
-          document.getElementById('current-password').value = '';
-          document.getElementById('new-password').value = '';
-          document.getElementById('confirm-password').value = '';
+          const res = await API.changePassword(current, newPwd);
+          if (res && res.status === 'success') {
+            showToast('Password updated via Keycloak.', 'success');
+            document.getElementById('current-password').value = '';
+            document.getElementById('new-password').value = '';
+            document.getElementById('confirm-password').value = '';
+            document.getElementById('strength-label').textContent = '';
+            document.querySelectorAll('#password-strength .strength-bar').forEach(b => b.className = 'strength-bar');
+          } else {
+            showToast((res && res.error) || 'Failed to update password', 'error');
+          }
         } catch (err) {
           showToast('Failed to update password: ' + err.message, 'error');
+        } finally {
+          passwordSaveBtn.disabled = false;
         }
-      });
-    }
-
-    // ============================================================
-    // Profile Save
-    // ============================================================
-    const profileSaveBtn = document.getElementById('profile-save-btn');
-    if (profileSaveBtn) {
-      profileSaveBtn.addEventListener('click', async () => {
-        const data = {
-          firstName: document.getElementById('profile-first-name').value,
-          lastName: document.getElementById('profile-last-name').value,
-          phone: document.getElementById('profile-phone').value,
-          bio: document.getElementById('profile-bio').value
-        };
-        try {
-          await API.updateProfile(data);
-          showToast('Profile updated successfully!', 'success');
-        } catch (err) {
-          showToast('Failed to save profile: ' + err.message, 'error');
-        }
-      });
-    }
-
-    const profileResetBtn = document.getElementById('profile-reset-btn');
-    if (profileResetBtn) {
-      profileResetBtn.addEventListener('click', () => {
-        document.getElementById('profile-first-name').value = 'Stephen';
-        document.getElementById('profile-last-name').value = 'Beck';
-        document.getElementById('profile-phone').value = '+1 (555) 123-4567';
-        document.getElementById('profile-bio').value = 'Homelab operator. K3s enthusiast. Runs everything on ZFS.';
       });
     }
 
@@ -3008,17 +2951,35 @@
     // ============================================================
     async function loadProfileData() {
       try {
-        const profile = await API.getProfile();
-        if (profile) {
-          const fn = document.getElementById('profile-first-name');
-          const ln = document.getElementById('profile-last-name');
-          if (fn && profile.firstName) fn.value = profile.firstName;
-          if (ln && profile.lastName) ln.value = profile.lastName;
-          const miniName = document.querySelector('.mini-name');
-          const miniEmail = document.querySelector('.mini-email');
-          if (miniName && profile.firstName) miniName.textContent = `${profile.firstName} ${profile.lastName || ''}`;
-          if (miniEmail && profile.email) miniEmail.textContent = profile.email;
+        const res = await API.getProfile();
+        if (!res || res.status !== 'success') {
+          if (res && res.httpStatus === 401) {
+            window.location.href = '/portal';
+            return;
+          }
+          console.warn('Profile data load failed:', res && res.error);
+          return;
         }
+        const p = res.result || {};
+        const setVal = (id, v) => {
+          const el = document.getElementById(id);
+          if (el && v != null) el.value = v;
+        };
+        setVal('profile-first-name', p.firstName || '');
+        setVal('profile-last-name', p.lastName || '');
+        setVal('profile-email', p.email || '');
+        setVal('profile-display-name', p.displayName || `${p.firstName || ''} ${p.lastName || ''}`.trim());
+
+        hasAvatar = !!p.avatarUrl;
+        setAvatarPreview(p.avatarUrl || null);
+
+        const shown = p.displayName || `${p.firstName || ''} ${p.lastName || ''}`.trim();
+        const miniName = document.querySelector('.mini-name');
+        const miniEmail = document.querySelector('.mini-email');
+        const miniAvatar = document.getElementById('mini-avatar');
+        if (miniName && shown) miniName.textContent = shown;
+        if (miniEmail && p.email) miniEmail.textContent = p.email;
+        if (miniAvatar) miniAvatar.textContent = avatarInitials();
       } catch (err) {
         console.warn('Profile data load failed (using static data):', err);
       }

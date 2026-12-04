@@ -65,16 +65,19 @@ app.use(express.urlencoded({ extended: true }));
 // (otherwise express-session silently drops the Secure session cookie).
 app.set('trust proxy', 1);
 
-// Session (stores in Redis in production, memory in dev)
+// Session (stores in Redis in production, memory in dev; REDIS_URL=memory
+// forces the memory store for local development and tests)
 let sessionStore;
 let RedisClient;
 let redis;
 
 try {
-  sessionStore = require('connect-redis').default;
-  RedisClient = require('ioredis').default;
-  redis = new RedisClient(REDIS_URL);
-  redis.on('error', (err) => console.error('Redis connection error:', err.message));
+  if (REDIS_URL !== 'memory') {
+    sessionStore = require('connect-redis').default;
+    RedisClient = require('ioredis').default;
+    redis = new RedisClient(REDIS_URL);
+    redis.on('error', (err) => console.error('Redis connection error:', err.message));
+  }
 } catch (err) {
   console.warn('Redis not available, using memory store');
 }
@@ -175,6 +178,35 @@ async function keycloakAdminAPI(path, method = 'GET', json = null) {
 }
 
 // ---------------------------------------------------------------------------
+// Keycloak LDAP-refresh helper (self-service profile writes, card 3a00ff0b)
+//
+// LLDAP is the identity source of truth; Keycloak federates from it over LDAP
+// with scheduled sync disabled (fullSyncPeriod/changedSyncPeriod = -1). After
+// an LLDAP write we trigger a Keycloak storage sync so the change is visible
+// in Keycloak immediately ("changes reflect in Keycloak").
+// Note: the legacy Keycloak *Account REST API* was removed in Keycloak 26; the
+// supported server-side path is Admin REST + storage sync, which is what the
+// endpoints below use.
+// ---------------------------------------------------------------------------
+let kcLdapProviderId = process.env.KEYCLOAK_LDAP_PROVIDER_ID || null;
+
+async function keycloakRefreshFromLDAP() {
+  if (!kcLdapProviderId) {
+    const comps = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/components?type=org.keycloak.storage.UserStorageProvider`);
+    const ldap = (comps || []).find((c) => c.providerId === 'ldap');
+    if (!ldap) throw new Error('No LDAP user storage provider found in Keycloak');
+    kcLdapProviderId = ldap.id;
+  }
+  const token = await getKeycloakAdminToken();
+  const resp = await fetch(`${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/user-storage/${kcLdapProviderId}/sync?action=triggerFullSync`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!resp.ok) throw new Error(`Keycloak LDAP sync failed: ${resp.status}`);
+  return resp.json().catch(() => null);
+}
+
+// ---------------------------------------------------------------------------
 // LLDAP Helper
 // ---------------------------------------------------------------------------
 async function getLLDAPToken() {
@@ -207,6 +239,40 @@ async function lldapGQL(query, variables = {}) {
   const data = await resp.json();
   if (data.errors) throw new Error(`LLDAP errors: ${JSON.stringify(data.errors)}`);
   return data.data;
+}
+
+// Deployed LLDAP exposes users(filters:) (not users(filter:)) and its
+// mutations return a Success payload — helpers below match that schema.
+async function lldapGetUser(username) {
+  const data = await lldapGQL('{ users { id email displayName firstName lastName } }');
+  return (data.users || []).find((u) => u.id === username) || null;
+}
+
+async function lldapUpdateUser(user) {
+  return lldapGQL('mutation($u: UpdateUserInput!) { updateUser(user: $u) { ok } }', { u: user });
+}
+
+// Resolve current Keycloak storage id for a username (used by password reset).
+async function keycloakUserIdByUsername(username) {
+  const users = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/users?username=${encodeURIComponent(username)}`);
+  if (!users || !users.length) throw new Error('User not found in Keycloak');
+  return users[0].id;
+}
+
+// Verify a user's current password without changing anything: ROPC against the
+// beckcloud-web client, same grant portal login uses.
+async function verifyUserPassword(username, password) {
+  const resp = await fetch(`${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'password',
+      client_id: 'beckcloud-web',
+      username,
+      password,
+    }),
+  });
+  return resp.ok;
 }
 
 // ---------------------------------------------------------------------------
@@ -485,13 +551,22 @@ app.post('/api/users', requireAdmin, async (req, res) => {
 app.put('/api/users/:username', requireAdmin, async (req, res) => {
   try {
     const { firstName, lastName, email, groups, enabled } = req.body;
-    // Update LLDAP user
-    await lldapGQL(
-      `mutation UpdateUser($user: UpdateUserInput!) {
-        updateUser(user: $user) { id email displayName }
-      }`,
-      { user: { id: req.params.username, email, firstName, lastName } }
-    );
+    // Update LLDAP user (deployed LLDAP returns Success for updateUser)
+    await lldapUpdateUser({ id: req.params.username, email, firstName, lastName });
+    if (groups) {
+      const allGroups = await lldapGQL('{ groups { id displayName } }');
+      for (const groupId of groups) {
+        await lldapGQL(
+          `mutation AddUserToGroup($userId: String!, $groupId: Int!) {
+            addUserToGroup(userId: $userId, groupId: $groupId) { ok }
+          }`,
+          { userId: req.params.username, groupId: parseInt(groupId) }
+        );
+      }
+    }
+    // Reflect admin edits in Keycloak without waiting for the (disabled)
+    // scheduled LDAP sync.
+    await keycloakRefreshFromLDAP();
     res.json({ status: 'success', result: req.params.username });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -540,8 +615,16 @@ app.get('/api/users/keycloak', requireAdmin, async (req, res) => {
 // ---------------------------------------------------------------------------
 app.get('/api/groups', requireAdmin, async (req, res) => {
   try {
-    const data = await lldapGQL('{ groups { id displayName description memberCount createdAt } }');
-    res.json({ status: 'success', result: data.groups || [] });
+    // Deployed LLDAP Group fields: id displayName creationDate users (no description/memberCount).
+    const data = await lldapGQL('{ groups { id displayName creationDate users { id } } }');
+    const groups = (data.groups || []).map((g) => ({
+      id: g.id,
+      displayName: g.displayName,
+      description: '',
+      memberCount: (g.users || []).length,
+      createdAt: g.creationDate,
+    }));
+    res.json({ status: 'success', result: groups });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -684,46 +767,125 @@ app.get('/api/audit', requireAdmin, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// API Routes — User Profile
+// API Routes — User Profile (self-service, card 3a00ff0b)
+//
+// Profile writes go to LLDAP (source of truth) and are then pushed into
+// Keycloak via a storage sync; password changes go through Keycloak (current
+// password verified with the portal's own ROPC grant, new password applied
+// with the Admin API, which propagates over the WRITABLE LDAP federation).
 // ---------------------------------------------------------------------------
-app.get('/api/profile', requireAuth, (req, res) => {
-  const user = req.session.user;
-  res.json({
-    status: 'success',
-    result: {
-      id: user.id,
-      username: user.username,
-      email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      displayName: `${user.firstName} ${user.lastName}`.trim(),
-      roles: user.realm_access?.roles || [],
-    },
-  });
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function profilePayload(user, lldapUser) {
+  const src = lldapUser || {};
+  const firstName = src.firstName ?? user.firstName ?? '';
+  const lastName = src.lastName ?? user.lastName ?? '';
+  const displayName = src.displayName || `${firstName} ${lastName}`.trim();
+  return {
+    id: user.id,
+    username: user.username,
+    email: src.email || user.email || '',
+    firstName,
+    lastName,
+    displayName,
+    avatarUrl: avatarExists(user.username) ? `/avatars/${encodeURIComponent(user.username)}` : null,
+    roles: user.realm_access?.roles || [],
+  };
+}
+
+app.get('/api/profile', requireAuth, async (req, res) => {
+  try {
+    const lldapUser = await lldapGetUser(req.session.user.username).catch(() => null);
+    res.json({ status: 'success', result: profilePayload(req.session.user, lldapUser) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.put('/api/profile', requireAuth, async (req, res) => {
   try {
-    const { firstName, lastName, email, password } = req.body;
-    // Update in Keycloak
-    const kcUsers = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/users?username=${encodeURIComponent(req.session.user.username)}`);
-    const kcUser = kcUsers[0];
+    const username = req.session.user.username;
+    const { firstName, lastName, email, displayName } = req.body || {};
 
-    if (kcUser) {
-      await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/users/${kcUser.id}`, 'PUT', {
-        firstName: firstName || kcUser.firstName,
-        lastName: lastName || kcUser.lastName,
-        email: email || kcUser.email,
-      });
+    if (email !== undefined && !EMAIL_RE.test(String(email).trim())) {
+      return res.status(400).json({ error: 'Invalid email address' });
+    }
+    for (const [field, value] of Object.entries({ firstName, lastName, displayName })) {
+      if (value !== undefined && String(value).length > 100) {
+        return res.status(400).json({ error: `${field} must be 100 characters or fewer` });
+      }
     }
 
-    // Update session
-    if (firstName || lastName) {
-      req.session.user.firstName = firstName || req.session.user.firstName;
-      req.session.user.lastName = lastName || req.session.user.lastName;
+    const current = await lldapGetUser(username);
+    if (!current) return res.status(404).json({ error: 'User not found in directory' });
+
+    const update = { id: username };
+    if (firstName !== undefined) update.firstName = String(firstName).trim();
+    if (lastName !== undefined) update.lastName = String(lastName).trim();
+    if (email !== undefined) update.email = String(email).trim().toLowerCase();
+
+    // Display name: explicit value wins; otherwise keep it in sync when the
+    // stored display name still mirrors "First Last".
+    const nextFirst = update.firstName ?? current.firstName ?? '';
+    const nextLast = update.lastName ?? current.lastName ?? '';
+    const derivedOld = `${current.firstName || ''} ${current.lastName || ''}`.trim();
+    if (displayName !== undefined) {
+      const trimmed = String(displayName).trim();
+      if (trimmed) update.displayName = trimmed;
+    } else if ((update.firstName !== undefined || update.lastName !== undefined)
+      && (!current.displayName || current.displayName === derivedOld || current.displayName === username)) {
+      update.displayName = `${nextFirst} ${nextLast}`.trim();
     }
 
-    res.json({ status: 'success' });
+    await lldapUpdateUser(update);
+    // Reflect the change in Keycloak now instead of on the next (disabled)
+    // scheduled sync.
+    await keycloakRefreshFromLDAP();
+
+    // Keep the session representation fresh.
+    if (update.firstName !== undefined) req.session.user.firstName = update.firstName;
+    if (update.lastName !== undefined) req.session.user.lastName = update.lastName;
+    if (update.email !== undefined) req.session.user.email = update.email;
+
+    appendAuditLine(`profile.update user=${username} fields=${Object.keys(update).filter((k) => k !== 'id').join(',')}`);
+
+    const refreshed = await lldapGetUser(username).catch(() => null);
+    res.json({ status: 'success', result: profilePayload(req.session.user, refreshed) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Self-service password change (Keycloak-backed; card 3a00ff0b).
+// Verifies the current password with the portal's ROPC grant, then applies
+// the new one through the Keycloak Admin API (propagated to LLDAP through the
+// WRITABLE LDAP federation, verified live on the homelab realm).
+app.post('/api/profile/password', requireAuth, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'currentPassword and newPassword are required' });
+    }
+    if (String(newPassword).length < 8) {
+      return res.status(400).json({ error: 'New password must be at least 8 characters' });
+    }
+    if (String(currentPassword) === String(newPassword)) {
+      return res.status(400).json({ error: 'New password must differ from the current password' });
+    }
+
+    const username = req.session.user.username;
+    const ok = await verifyUserPassword(username, String(currentPassword));
+    if (!ok) return res.status(401).json({ error: 'Current password is incorrect' });
+
+    const userId = await keycloakUserIdByUsername(username);
+    await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/users/${userId}/reset-password`, 'PUT', {
+      type: 'password',
+      value: String(newPassword),
+      temporary: false,
+    });
+
+    appendAuditLine(`profile.password user=${username} at=${new Date().toISOString()}`);
+    res.json({ status: 'success', result: { changed: true } });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -734,11 +896,9 @@ app.put('/api/profile', requireAuth, async (req, res) => {
 // ---------------------------------------------------------------------------
 app.get('/api/profile/groups', requireAuth, async (req, res) => {
   try {
-    // Get LLDAP groups for the user
-    const userResp = await lldapGQL(
-      `{ users(filter: {id: "${req.session.user.username}"}) { id groups { id displayName description } } }`
-    );
-    const user = userResp?.users?.[0];
+    // Deployed LLDAP rejects users(filter:) and Group has no description — list and match client-side.
+    const data = await lldapGQL('{ users { id groups { id displayName } } }');
+    const user = (data?.users || []).find((u) => u.id === req.session.user.username);
     const groups = user?.groups || [];
 
     res.json({ status: 'success', result: groups });
@@ -1192,29 +1352,95 @@ app.get('/api/profile/security', requireAuth, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// API Routes — Avatar Upload (for profile page)
+// API Routes — Avatar (for profile page)
+//
+// Stored on the tickets-data PVC under AVATAR_DIR so uploads survive pod
+// restarts; served through this gateway (requireAuth) at /avatars/:username.
 // ---------------------------------------------------------------------------
-app.post('/api/profile/avatar', requireAuth, async (req, res) => {
+const AVATAR_DIR = process.env.AVATAR_DIR || '/var/lib/beckcloud/avatars';
+const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+const AVATAR_EXT_BY_MIME = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+const AVATAR_MIME_BY_EXT = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+
+function safeAvatarUsername(username) {
+  const u = String(username || '');
+  return /^[A-Za-z0-9._-]{1,64}$/.test(u) ? u : null;
+}
+
+function avatarFileFor(username) {
+  const u = safeAvatarUsername(username);
+  if (!u) return null;
+  for (const ext of Object.keys(AVATAR_MIME_BY_EXT)) {
+    const p = path.join(AVATAR_DIR, `${u}.${ext}`);
+    if (fs.existsSync(p)) return { file: p, contentType: AVATAR_MIME_BY_EXT[ext] };
+  }
+  return null;
+}
+
+function avatarExists(username) {
+  return avatarFileFor(username) !== null;
+}
+
+function removeAvatarFiles(username) {
+  const u = safeAvatarUsername(username);
+  if (!u) return false;
+  let removed = false;
+  for (const ext of Object.keys(AVATAR_MIME_BY_EXT)) {
+    const p = path.join(AVATAR_DIR, `${u}.${ext}`);
+    if (fs.existsSync(p)) {
+      fs.unlinkSync(p);
+      removed = true;
+    }
+  }
+  return removed;
+}
+
+app.get('/avatars/:username', requireAuth, (req, res) => {
+  const avatar = avatarFileFor(req.params.username);
+  if (!avatar) return res.status(404).json({ error: 'No avatar' });
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.type(avatar.contentType);
+  fs.createReadStream(avatar.file).pipe(res);
+});
+
+// 4 MB JSON limit: base64 data URLs exceed the global 100 kb default.
+const avatarBodyParser = express.json({ limit: process.env.AVATAR_JSON_LIMIT || '4mb' });
+
+app.post('/api/profile/avatar', requireAuth, avatarBodyParser, async (req, res) => {
   try {
-    const { imageData } = req.body;
-    // imageData is base64 encoded
+    const { imageData } = req.body || {};
+    // imageData is a data URL, e.g. data:image/png;base64,....
     if (!imageData) {
       return res.status(400).json({ error: 'No image data' });
     }
-
-    const uploadDir = '/tmp/beckcloud-avatars';
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
+    const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/.exec(String(imageData));
+    if (!match) {
+      return res.status(400).json({ error: 'imageData must be a base64 data URL of a png/jpeg/webp/gif image' });
     }
+    const ext = AVATAR_EXT_BY_MIME[match[1]];
+    const base64Data = match[2];
+    if (Math.floor(base64Data.length * 3 / 4) > AVATAR_MAX_BYTES) {
+      return res.status(413).json({ error: 'Avatar too large (max 2 MB)' });
+    }
+    const u = safeAvatarUsername(req.session.user.username);
+    if (!u) return res.status(400).json({ error: 'Invalid username for avatar storage' });
 
-    const fileName = `${req.session.user.username}-${Date.now()}.png`;
-    const base64Data = imageData.replace(/^data:image\/[a-z]+;base64,/, '');
-    fs.writeFileSync(path.join(uploadDir, fileName), base64Data, 'base64');
+    if (!fs.existsSync(AVATAR_DIR)) {
+      fs.mkdirSync(AVATAR_DIR, { recursive: true });
+    }
+    removeAvatarFiles(u);
+    fs.writeFileSync(path.join(AVATAR_DIR, `${u}.${ext}`), base64Data, 'base64');
 
-    res.json({
-      status: 'success',
-      result: { url: `/avatars/${fileName}` },
-    });
+    res.json({ status: 'success', result: { url: `/avatars/${encodeURIComponent(u)}` } });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.type === 'entity.too.large' ? 'Avatar too large (max 2 MB)' : err.message });
+  }
+});
+
+app.delete('/api/profile/avatar', requireAuth, (req, res) => {
+  try {
+    const removed = removeAvatarFiles(req.session.user.username);
+    res.json({ status: 'success', result: { removed } });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
