@@ -289,11 +289,11 @@ spec:
         - -c
         - |
           # 24h ephemeral expiration for free-tier results (security-audit-micro #8):
-          # hourly sweep deleting files older than 24h from the per-service temp /data.
+          # 5-minute sweep deleting files older than 24h from the per-service temp /data.
           while true; do
             find /data -type f -mmin +1440 -delete 2>/dev/null
             find /data -mindepth 1 -type d -empty -delete 2>/dev/null
-            sleep 3600
+            sleep 300
           done
         volumeMounts:
         - name: data
@@ -666,11 +666,11 @@ spec:
         - -c
         - |
           # 24h ephemeral expiration for free-tier results (security-audit-micro #8):
-          # hourly sweep deleting files older than 24h from the per-service temp /data.
+          # 5-minute sweep deleting files older than 24h from the per-service temp /data.
           while true; do
             find /data -type f -mmin +1440 -delete 2>/dev/null
             find /data -mindepth 1 -type d -empty -delete 2>/dev/null
-            sleep 3600
+            sleep 300
           done
         volumeMounts:
         - name: data
