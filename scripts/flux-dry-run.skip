@@ -1,0 +1,28 @@
+# flux-dry-run.sh skip list — one repo-relative directory per line; # starts a
+# comment. Listed dirs are reported as SKIPPED and never kustomize-built.
+#
+# Keep this list tiny. Every entry is manifest code that Flux cannot build —
+# either dead (delete/rewrite it) or wrongly wired (fix it). Adding an entry
+# instead of fixing a failure hides an incident.
+#
+# Current entries — all four are DEAD trees, referenced by no synced Flux path
+# (Flux's own Kustomizations ./flux/apps and ./flux/infrastructure build green):
+
+# Legacy admin-panel tree from before the Node.js rebuild (95b38c0). Live tree:
+# flux/infrastructure/webapps/admin-panel/. This kustomization.yaml still
+# references admin-panel-deploy/ingress/service.yaml, which were deleted there.
+flux/apps/webapps/admin-panel
+
+# Directus schema dumps (bc_audit_log / bc_tickets / bc_users collection
+# definitions) — data documentation, not Kubernetes manifests; the kustomize
+# resource list on them can never build. Deployed Directus lives under
+# flux/infrastructure/webapps/cms/.
+flux/infrastructure/directus/admin-collections
+
+# Same dead directus experiment one level up: includes admin-collections as a
+# kustomize resource, so it fails with it.
+flux/infrastructure/directus
+
+# Temporary identity experiment (resource limits only); never wired into the
+# infrastructure kustomization, and namespace identity-temp does not exist.
+flux/infrastructure/identity-temp

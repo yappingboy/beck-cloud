@@ -1,0 +1,76 @@
+# Deploy Preview — dry-run of the GitOps deployment state.
+#
+# Renders every Flux kustomization in this repo (the same `kustomize build`
+# Flux performs), schema-validates the output with kubeconform, and reports
+# image digest drift (which workloads the next digest bump *would* roll).
+# It changes NOTHING: no image pushes, no commits, no cluster access.
+#
+# Where dry-run lives in the pipeline (docs/runbooks/deploy-preview.md):
+#   - PRs touching flux/**          → this workflow, before merge
+#   - manual dispatch               → this workflow, ad-hoc "what would roll"
+#   - push to main (build.yml)      → build.yml `update-manifests` runs
+#     scripts/flux-dry-run.sh AFTER rewriting digest pins and BEFORE pushing
+#     the bump commit, so an unrenderable manifest never reaches the cluster
+#   - build.yml workflow_dispatch `dry_run=true` → full pipeline with all
+#     pushes disabled (images, bump commit)
+name: Deploy Preview
+
+on:
+  pull_request:
+    paths:
+      - 'flux/**'
+      - 'scripts/flux-dry-run.sh'
+      - 'scripts/flux-dry-run.skip'
+      - '.github/workflows/deploy-preview.yml'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Ref to preview (branch or SHA)'
+        default: 'main'
+        required: false
+      digest_drift:
+        description: 'Include GHCR digest-drift report (what would roll next)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-preview-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  OWNER: yappingboy
+  # Keep in sync with build.yml + docs/runbooks/deploy-preview.md.
+  KUSTOMIZE_VERSION: v5.8.3
+  KUBECONFORM_VERSION: v0.8.0
+
+jobs:
+  preview:
+    name: Render + validate flux/
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && (inputs.ref || 'main') || github.sha }}
+
+      - name: Install pinned kustomize + kubeconform
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz" | tar xz -C /usr/local/bin
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" | tar xz -C /usr/local/bin
+          kustomize version
+          kubeconform -v
+
+      - name: Dry-run render + schema validate
+        run: scripts/flux-dry-run.sh
+
+      - name: Digest drift report (read-only)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.digest_drift || github.event_name == 'pull_request' }}
+        env:
+          # Empty on fork PRs; the script falls back to anonymous GHCR tokens.
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        run: scripts/flux-dry-run.sh --quiet --digest-drift

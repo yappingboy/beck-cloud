@@ -24,6 +24,11 @@ push to main (paths: apps-source/**, build.yml)
 
 Properties worth knowing:
 
+- **Dry-run gate before the push:** after rewriting digests, `update-manifests`
+  runs `scripts/flux-dry-run.sh` (kustomize build + kubeconform) on the
+  rewritten tree; a manifest Flux cannot build fails the job **before** the
+  bump commit is pushed. See [Deploy Preview & Dry-Run](deploy-preview.md).
+
 - **Digests, never moving tags in manifests.** All `ghcr.io/yappingboy/*` refs in
   `flux/` are pinned `@sha256:…`. The bump job is the only thing that should
   rewrite them (exception: CADAM, below).

@@ -6,7 +6,15 @@
 # Digest flow (verified 2026-12-03, workboard c18e2e0d):
 #   push to main -> build.yml builds matrix -> GHCR :latest moves
 #   -> update-manifests job rewrites flux/** ghcr.io/yappingboy/*@sha256:* refs
+#   -> DRY RUN gate: scripts/flux-dry-run.sh (kustomize build + kubeconform)
+#      must render every flux kustomization BEFORE the bump is pushed
 #   -> Flux kustomize-controller (1m sync) rolls the Deployments.
+#
+# Dry-run/preview mode (workboard 90d8c4e6, docs/runbooks/deploy-preview.md):
+#   workflow_dispatch with dry_run=true builds the matrix WITHOUT pushing
+#   images and reports what the bump would change WITHOUT pushing the commit.
+#   Pair with the Deploy Preview workflow (.github/workflows/deploy-preview.yml)
+#   for a render + digest-drift preview without building anything.
 # Exceptions (manual bump, see docs/runbooks/image-digest-bump.md):
 #   - cadam: dispatch builds are patch/env-sensitive; must not auto-roll.
 #   - becklab-gridspace: embeds an unpinned clone of upstream grid-apps
@@ -30,10 +38,19 @@ on:
       - 'apps-source/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run: build without pushing images, report the bump instead of pushing it'
+        type: boolean
+        default: false
 
 env:
   REGISTRY: ghcr.io
   OWNER: yappingboy
+  # Pinned validators for the pre-push dry-run gate; keep in sync with
+  # deploy-preview.yml + docs/runbooks/deploy-preview.md.
+  KUSTOMIZE_VERSION: v5.8.3
+  KUBECONFORM_VERSION: v0.8.0
 
 jobs:
   build:
@@ -192,7 +209,8 @@ jobs:
         with:
           context: ${{ matrix.context || format('apps-source/tools/{0}', matrix.name) }}
           file: ${{ matrix.dockerfile || format('{0}/Dockerfile', matrix.context || format('apps-source/tools/{0}', matrix.name)) }}
-          push: true
+          # dry_run=true compiles every image but pushes nothing (:latest stays put).
+          push: ${{ !inputs.dry_run }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
@@ -205,7 +223,9 @@ jobs:
     name: Bump flux digests
     needs: build
     runs-on: ubuntu-latest
-    if: github.repository == 'yappingboy/beck-cloud' && github.ref == 'refs/heads/main'
+    # success() is explicit because a custom `if` replaces the default
+    # success() check — without it a red matrix would still bump.
+    if: success() && github.repository == 'yappingboy/beck-cloud' && github.ref == 'refs/heads/main'
     concurrency:
       group: manifest-bump
       cancel-in-progress: false
@@ -260,6 +280,42 @@ jobs:
           if git diff --quiet; then
             echo "No digest changes."; exit 0
           fi
+
+      # DRY RUN gate (workboard 90d8c4e6): render every flux kustomization
+      # from the *rewritten* tree + schema-validate it. A bump that Flux
+      # cannot build (fsGroup duplicate-key incident 8bcb2fb) fails here and
+      # is never pushed, so the cluster never sees it.
+      - name: Dry-run validate rewritten manifests
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz" | tar xz -C /usr/local/bin
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" | tar xz -C /usr/local/bin
+          scripts/flux-dry-run.sh
+
+      - name: Report preview (dry run — nothing pushed)
+        if: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          {
+            echo '## Dry run: bump diff (NOT pushed)'
+            if git diff --quiet; then
+              echo '- no digest changes pending'
+            else
+              echo '```diff'
+              git diff --stat
+              git diff | head -400
+              echo '```'
+            fi
+            echo '_dry_run=true: images were built without push; bump commit and GHCR tags untouched._'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit and push bump
+        if: ${{ !inputs.dry_run }}
+        env:
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then echo "No digest changes; nothing to push."; exit 0; fi
           git config user.name beck-cloud-ci
           git config user.email beck-cloud-ci@users.noreply.github.com
           git commit -sam "ci: bump image digests from build ${GITHUB_SHA}"

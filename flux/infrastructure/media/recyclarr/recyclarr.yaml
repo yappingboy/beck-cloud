@@ -54,8 +54,8 @@ spec:
                     secretKeyRef:
                       name: recyclarr-secrets
                       key: radarr-api-key
-              terminationGracePeriodSeconds: 60
           restartPolicy: Never
+          terminationGracePeriodSeconds: 60
           volumes:
             - name: config
               persistentVolumeClaim:
