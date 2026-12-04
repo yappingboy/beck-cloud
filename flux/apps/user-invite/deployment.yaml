@@ -19,7 +19,7 @@ spec:
       - name: ghcr-credentials
       containers:
       - name: user-invite
-        image: ghcr.io/yappingboy/becklab-user-invite@sha256:cab3559c7548cc5b3396f55911bed54c836c1e808e64fc8597379ac60f6a9fb2
+        image: ghcr.io/yappingboy/becklab-user-invite@sha256:3108bfea67dec2e241095a6a5fe870ccf3ce089fa11c10ab1a0de294df1ebb2a
         imagePullPolicy: Always
         resources:
           limits:
