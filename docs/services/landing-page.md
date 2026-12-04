@@ -24,4 +24,11 @@
 
 **Environment variables:** `PYTHONDONTWRITEBYTECODE` and `PYTHONUNBUFFERED` (`1`), `HOSTING_DIR` (`/hosting`), `REDIS_URL` in the landing-page container.
 
-**Notes:** The landing page serves the public website. The catch-all SSO rule and the unauthenticated path rules coexist in the same IngressRoute, so behavior depends on Traefik rule priority.
+**Self-service profile API (gateway, card 3a00ff0b):**
+- `GET/PUT /api/profile` — reads/updates the user's LLDAP record (source of truth); writes then trigger a Keycloak LDAP storage sync (`POST /admin/realms/homelab/user-storage/{provider}/sync?action=triggerFullSync`) so changes reflect in Keycloak immediately (scheduled sync is disabled, `fullSyncPeriod=-1`).
+- `POST /api/profile/password` — verifies the current password with the portal's ROPC grant (`beckcloud-web`), then applies the new one via the Keycloak Admin API `reset-password`; the WRITABLE LDAP federation propagates it to LLDAP. The legacy Keycloak **Account REST API was removed in Keycloak 26**; this Admin-REST flow is the supported server-side equivalent.
+- `POST/DELETE /api/profile/avatar`, `GET /avatars/:username` — avatars persist under `AVATAR_DIR` (default `/var/lib/beckcloud/avatars` on the tickets PVC), served behind `requireAuth`; 2 MB cap.
+- Static page: `docs/brand/website/profile/profile.html` (served from the `silex-hosting` PVC — edit the repo copy **and** `kubectl cp` the file into the silex pod until a sync job exists).
+- Dev/test: `REDIS_URL=memory` forces the memory session store; `KEYCLOAK_LDAP_PROVIDER_ID` pins the storage provider id (otherwise auto-discovered).
+
+**Notes:** The landing page serves the public website. The catch-all SSO rule and the unauthenticated path rules coexist in the same IngressRoute, so behavior depends on Traefik rule priority. `lldap.becklab.cloud` sits behind oauth2-proxy; only in-cluster traffic can call LLDAP's API directly. The deployed LLDAP GraphQL is the fork schema (`updateUser` returns `Success`, no `users(filter:)`, `Group` has no `description`).
