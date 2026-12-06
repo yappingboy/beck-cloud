@@ -158,6 +158,7 @@ jobs:
 
           # ---- one-line convention entries (apps-source/tools/<name>) ----
           - name: echo
+          - name: pricing
 
           # ---- static web apps ----
           - name: emdr

@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeckCloud — Pricing</title>
+<meta name="description" content="BeckCloud pricing: Starter $3/mo, Builder $7/mo, Pro $12/mo. Founding members: first 10 customers get 50% off, forever.">
+<style>
+/* BeckCloud brand tokens — docs/brand/brand-tokens.css (inlined, no external fonts) */
+:root{
+  --ember:#e8a838; --ember-dark:#b87f1e; --violet:#7c5cfc; --coral:#ff6b4a;
+  --success:#4ade80; --space:#0f1729; --gun:#1e293b; --gun2:#283548;
+  --steel:#334155; --slate:#475569; --cloud:#94a3b8; --text:#e2e8f0;
+  --radius:8px; --font:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--space);color:var(--text);font-family:var(--font);line-height:1.55}
+a{color:var(--ember)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+header{padding:28px 0 8px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.logo{font-weight:800;font-size:20px;letter-spacing:.2px;color:var(--text);text-decoration:none}
+.logo em{color:var(--ember);font-style:normal}
+nav a{color:var(--cloud);text-decoration:none;font-size:14px;margin-left:16px}
+nav a:hover{color:var(--ember)}
+h1{font-size:38px;margin:36px 0 8px;letter-spacing:-.5px}
+.sub{color:var(--cloud);max-width:560px;margin:0 0 28px}
+
+/* Founding banner */
+.founding{border:1px solid var(--ember-dark);background:linear-gradient(135deg,#2a2113 0%,var(--gun) 100%);
+  border-radius:var(--radius);padding:18px 22px;margin:0 0 34px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.founding .flame{font-size:30px}
+.founding h2{margin:0 0 2px;font-size:18px;color:var(--ember)}
+.founding p{margin:0;color:var(--cloud);font-size:14px}
+.slots{font-size:14px;white-space:nowrap}
+.slots b{color:var(--ember);font-size:22px}
+.pips{display:flex;gap:4px;margin-top:6px}
+.pip{width:14px;height:6px;border-radius:3px;background:var(--steel)}
+.pip.open{background:var(--ember)}
+
+/* Plan grid */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-bottom:14px}
+.card{background:var(--gun);border:1px solid var(--steel);border-radius:var(--radius);padding:26px 24px;position:relative;display:flex;flex-direction:column}
+.card.popular{border-color:var(--ember)}
+.badge{position:absolute;top:-11px;left:24px;background:var(--ember);color:#171004;font-size:11px;font-weight:700;
+  padding:3px 10px;border-radius:99px;letter-spacing:.6px;text-transform:uppercase}
+.card h3{margin:0 0 4px;font-size:19px}
+.tagline{color:var(--cloud);font-size:13.5px;min-height:2.6em;margin:0 0 14px}
+.price{font-size:40px;font-weight:800;letter-spacing:-1px}
+.price .per{font-size:14px;color:var(--cloud);font-weight:400;letter-spacing:0}
+.was{color:var(--slate);text-decoration:line-through;font-size:16px;font-weight:400;margin-right:8px}
+.founder-tag{display:inline-block;font-size:11px;font-weight:700;color:var(--ember);border:1px solid var(--ember-dark);
+  border-radius:99px;padding:2px 9px;margin:10px 0 2px;letter-spacing:.4px}
+ul{list-style:none;padding:0;margin:14px 0 20px;flex:1}
+li{padding:5px 0 5px 24px;font-size:14px;color:var(--text);position:relative}
+li::before{content:"✓";position:absolute;left:2px;color:var(--success);font-weight:700}
+.btn{display:inline-block;text-align:center;background:var(--ember);color:#171004;border:0;border-radius:var(--radius);
+  padding:11px 18px;font-weight:700;font-size:14.5px;cursor:pointer;text-decoration:none;font-family:var(--font)}
+.btn:hover{background:var(--ember-dark)}
+.btn.ghost{background:transparent;color:var(--ember);border:1px solid var(--ember-dark)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.note{font-size:12px;color:var(--slate);margin:2px 0 30px}
+.soldout .founder-tag,.soldout .was{display:none}
+
+/* Claim form */
+section.claimbox{background:var(--gun);border:1px solid var(--steel);border-radius:var(--radius);padding:26px 24px;margin:18px 0 34px}
+section.claimbox h2{margin:0 0 6px;font-size:20px}
+section.claimbox p{color:var(--cloud);font-size:14px;margin:0 0 16px}
+form.claim{display:flex;gap:10px;flex-wrap:wrap}
+input[type=email],select{background:var(--space);border:1px solid var(--steel);border-radius:var(--radius);
+  color:var(--text);padding:11px 13px;font-size:14.5px;font-family:var(--font);min-width:210px}
+input:focus,select:focus{outline:none;border-color:var(--ember)}
+.result{margin-top:14px;font-size:14px;border-radius:var(--radius);padding:14px 16px;display:none}
+.result.ok{display:block;background:#12301f;border:1px solid var(--success);color:var(--text)}
+.result.err{display:block;background:#33171c;border:1px solid var(--coral);color:var(--text)}
+.result code{background:#00000040;padding:2px 7px;border-radius:4px;font-size:14px;color:var(--ember);word-break:break-all}
+.lookup{margin-top:14px;font-size:13px;color:var(--slate)}
+.lookup a{cursor:pointer}
+footer{border-top:1px solid var(--steel);margin-top:20px;padding:26px 0 44px;color:var(--slate);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="logo" href="https://becklab.cloud">Ember<em>Toolbox</em></a>
+    <nav><a href="https://becklab.cloud">Home</a><a href="https://tools.becklab.cloud">Tools</a><a href="/#claim">Founding offer</a></nav>
+  </header>
+
+  <h1>Pricing</h1>
+  <p class="sub">Every tool in the EmberToolbox platform — hash, converters, QR, image editing, workflows and APIs — under one plan. Cancel anytime.</p>
+
+  <div class="founding" id="foundingBanner">
+    <div style="display:flex;gap:14px;align-items:center">
+      <span class="flame">🔥</span>
+      <div>
+        <h2>Founding Member — 50% off, forever</h2>
+        <p>The <strong>first 10 customers</strong> lock in half price for the life of their subscription.</p>
+      </div>
+    </div>
+    <div class="slots">
+      <span><b id="slotsLeft">…</b> of <span id="slotsTotal">10</span> founding slots left</span>
+      <div class="pips" id="pips"></div>
+    </div>
+  </div>
+
+  <div class="grid" id="plans"></div>
+  <p class="note">All plans billed monthly in USD. Founding pricing is applied automatically at checkout with your founding code.</p>
+
+  <section class="claimbox" id="claim">
+    <h2>Claim your founding slot</h2>
+    <p>Drop your email and pick a plan — you'll get a founding code instantly and be invoiced at the discounted rate.</p>
+    <form class="claim" id="claimForm" autocomplete="off">
+      <input type="email" id="email" name="email" placeholder="you@example.com" required maxlength="254">
+      <select id="plan" name="plan"></select>
+      <button class="btn" id="claimBtn" type="submit">Claim 50% off</button>
+    </form>
+    <div class="result" id="result" role="status"></div>
+    <p class="lookup">Already claimed? <a id="lookupLink" onclick="doLookup()">Look up my founding code</a></p>
+  </section>
+
+  <footer>
+    Part of the BeckCloud platform · <a href="https://status.becklab.cloud">Status</a> · <a href="https://becklab.cloud">becklab.cloud</a>
+  </footer>
+</div>
+
+<script>
+'use strict';
+let PRICING = null;
+
+const $ = (id) => document.getElementById(id);
+
+function money(s){ return '$' + s; }
+
+function renderPips(f){
+  const el = $('pips'); el.innerHTML = '';
+  for (let i = 0; i < f.total; i++){
+    const d = document.createElement('div');
+    d.className = 'pip' + (i < f.remaining ? ' open' : '');
+    el.appendChild(d);
+  }
+}
+
+function render(){
+  if (!PRICING) return;
+  const f = PRICING.founding;
+  document.body.classList.toggle('soldout', !f.open);
+  $('slotsLeft').textContent = f.remaining;
+  $('slotsTotal').textContent = f.total;
+  renderPips(f);
+  if (!f.open){
+    $('foundingBanner').querySelector('p').innerHTML =
+      'All 10 founding slots are claimed. Thanks for the launch energy — standard pricing applies.';
+    $('claimBtn').disabled = true;
+    $('claimBtn').textContent = 'Founding slots full';
+  }
+  const grid = $('plans'); grid.innerHTML = '';
+  const sel = $('plan'); sel.innerHTML = '';
+  for (const p of PRICING.plans){
+    const card = document.createElement('div');
+    card.className = 'card' + (p.popular ? ' popular' : '');
+    card.innerHTML =
+      (p.popular ? '<span class="badge">Most popular</span>' : '') +
+      '<h3>' + p.name + '</h3>' +
+      '<p class="tagline">' + p.tagline + '</p>' +
+      '<div class="price">' +
+        (f.open ? '<span class="was">' + money(p.priceUsd) + '</span>' : '') +
+        money(f.open ? p.founding.priceUsd : p.priceUsd) +
+        '<span class="per"> / mo</span>' +
+      '</div>' +
+      (f.open ? '<span class="founder-tag">FOUNDING −' + p.founding.discountPct + '%</span>' : '') +
+      '<ul>' + p.features.map(x => '<li>' + x + '</li>').join('') + '</ul>' +
+      '<a class="btn' + (p.popular ? '' : ' ghost') + '" href="#claim">' +
+        (f.open ? 'Claim founding ' + money(p.founding.priceUsd) : 'Choose ' + p.name) +
+      '</a>';
+    grid.appendChild(card);
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    opt.textContent = p.name + ' — ' + money(f.open ? p.founding.priceUsd : p.priceUsd) + '/mo';
+    sel.appendChild(opt);
+  }
+}
+
+async function load(){
+  const r = await fetch('/api/pricing');
+  PRICING = await r.json();
+  render();
+}
+
+function showResult(cls, html){
+  const el = $('result');
+  el.className = 'result ' + cls;
+  el.innerHTML = html;
+}
+
+$('claimForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('claimBtn');
+  btn.disabled = true; btn.textContent = 'Claiming…';
+  try {
+    const r = await fetch('/api/founding/claim', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: $('email').value, plan: $('plan').value })
+    });
+    const j = await r.json();
+    if (r.status === 201 || j.already) {
+      const c = j.claim;
+      showResult('ok',
+        (j.already ? 'Welcome back — ' : 'You\'re founding member <strong>#' + c.slot + '</strong>! ') +
+        'Your code: <code>' + c.code + '</code> · ' + c.plan + ' at <strong>$' + c.monthlyUsd +
+        '/mo</strong> (was $' + (c.regularMonthlyCents / 100).toFixed(2) + '/mo), locked in for life. Check your email for the checkout link.');
+      await load();
+    } else if (r.status === 409) {
+      showResult('err', 'Ouch — the last founding slot was just claimed. Standard pricing still beats the alternatives.');
+      await load();
+    } else {
+      showResult('err', 'Could not claim: ' + (j.error || ('HTTP ' + r.status)));
+    }
+  } catch (err) {
+    showResult('err', 'Network error: ' + err.message);
+  } finally {
+    if (!$('claimBtn').textContent.startsWith('Founding')){
+      btn.disabled = false; btn.textContent = 'Claim 50% off';
+    }
+  }
+});
+
+async function doLookup(){
+  const email = $('email').value;
+  if (!email){ showResult('err', 'Enter the email you claimed with first.'); return; }
+  const r = await fetch('/api/founding/lookup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email })
+  });
+  const j = await r.json();
+  if (r.status === 200){
+    const c = j.claim;
+    showResult('ok', 'Founding member <strong>#' + c.slot + '</strong>: code <code>' + c.code +
+      '</code> · ' + c.plan + ' at $' + c.monthlyUsd + '/mo since ' + c.claimedAt.slice(0, 10) + '.');
+  } else {
+    showResult('err', j.error || 'No claim found for that email.');
+  }
+}
+
+load().catch(() => { $('slotsLeft').textContent = '?'; });
+</script>
+</body>
+</html>

@@ -213,3 +213,19 @@ spec:
     average: 60
     burst: 20
     period: 60s
+---
+# Pricing page: one HTML doc + one API call per load; modest bucket, claims
+# are low-frequency marketing traffic (not a bot target).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: rate-limit-pricing
+  namespace: micro
+  labels:
+    app: pricing
+    service: micro
+spec:
+  rateLimit:
+    average: 120
+    burst: 60
+    period: 60s

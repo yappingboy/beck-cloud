@@ -1,0 +1,14 @@
+{
+  "name": "pricing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BeckCloud pricing page with founding member discount (first 10 customers, 50% off lifetime).",
+  "license": "MIT",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

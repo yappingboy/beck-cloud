@@ -977,3 +977,85 @@ spec:
           capabilities:
             drop:
             - ALL
+---
+# pricing — EmberToolbox pricing page + founding-member discount mechanism
+# (card a8f009c7). Stateful: founding slots (first 10 customers, 50% off)
+# persist on micro-storage subPath pricing. :latest until digest-pin after
+# first successful rollout (see _template/README.md §4).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pricing
+  namespace: micro
+  labels:
+    app: pricing
+    service: micro
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pricing
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: pricing
+        service: micro
+    spec:
+      imagePullSecrets:
+      - name: ghcr-credentials
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: pricing
+        image: ghcr.io/yappingboy/pricing:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: PORT
+          value: '8080'
+        - name: DATA_DIR
+          value: /data/pricing
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: state
+          mountPath: /data
+          subPath: pricing
+      volumes:
+      - name: state
+        persistentVolumeClaim:
+          claimName: micro-storage

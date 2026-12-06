@@ -305,3 +305,20 @@ spec:
       targetPort: 8080
       protocol: TCP
       name: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pricing-service
+  namespace: micro
+  labels:
+    app: pricing
+    service: micro
+spec:
+  selector:
+    app: pricing
+  ports:
+    - port: 8080
+      targetPort: 8080
+      protocol: TCP
+      name: http
