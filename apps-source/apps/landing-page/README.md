@@ -91,6 +91,28 @@ npm run build
 | GET | `/api/profile/sessions` | Active sessions | Session |
 | DELETE | `/api/profile/sessions/:id` | Revoke session | Session |
 
+### Access Requests (card 31740ee9)
+
+Self-service group + service access, Directus-backed (`beckcloud_access_requests`),
+with email (smtp-relay) + optional webhook notification to Stephen. Approving a
+group-backed request adds the LLDAP membership and triggers the Keycloak LDAP
+sync so the oauth2-proxy SSO chains pick it up.
+
+| Method | Endpoint | Purpose | Auth |
+|--------|----------|---------|------|
+| GET | `/api/access/catalog` | Requestable groups + services | Session |
+| GET/POST | `/api/access/requests` | My requests / submit `{items:[{kind,key}], reason}` | Session |
+| DELETE | `/api/access/requests/:id` | Cancel own pending request | Session |
+| GET | `/api/access/admin/requests` | All requests (`?status=`) | Admin |
+| POST | `/api/access/admin/requests/:id/approve` | Approve (+group add) | Admin |
+| POST | `/api/access/admin/requests/:id/reject` | Reject (`{note}`) | Admin |
+| DELETE | `/api/access/admin/requests/:id` | Delete record (audit log keeps decision) | Admin |
+| GET | `/api/access/admin/catalog` | Full catalog (no LLDAP filter) | Admin |
+
+UI: profile portal `#tab-request` ("Request Access") and admin panel
+"Access Requests" section. Env: `ACCESS_NOTIFY_EMAIL`, `ACCESS_NOTIFY_WEBHOOK`,
+`ACCESS_REQUESTABLE_GROUPS` (see `.env.example`).
+
 ## Environment Variables
 
 See `.env.example` for the full list. Key variables:

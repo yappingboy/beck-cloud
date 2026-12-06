@@ -789,6 +789,15 @@
     .status-in_progress { background: rgba(96,165,250,0.14); color: var(--status-info); }
     .status-resolved { background: rgba(74,222,128,0.14); color: var(--status-success); }
     .status-closed { background: rgba(148,163,184,0.14); color: var(--text-tertiary); }
+    .status-pending { background: rgba(251,191,36,0.14); color: var(--status-warning); }
+    .status-approved { background: rgba(74,222,128,0.14); color: var(--status-success); }
+    .status-rejected { background: rgba(248,113,113,0.14); color: var(--status-error); }
+    .status-cancelled { background: rgba(148,163,184,0.14); color: var(--text-tertiary); }
+    .ar-item { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.75rem 1rem; border: 1px solid var(--border-default); border-radius: 8px; margin-bottom: 0.5rem; flex-wrap: wrap; }
+    .ar-item-main { flex: 1; min-width: 180px; }
+    .ar-note { font-size: 0.75rem; color: var(--text-tertiary); width: 100%; }
+    .ar-cancel-btn { background: none; border: 1px solid var(--border-default); color: var(--text-secondary); border-radius: 6px; padding: 0.25rem 0.6rem; font-size: 0.75rem; cursor: pointer; }
+    .ar-cancel-btn:hover { border-color: var(--status-error); color: var(--status-error); }
     .severity-pill { font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; }
     .severity-low { color: var(--text-tertiary); }
     .severity-medium { color: var(--status-warning); }
@@ -2152,6 +2161,19 @@
         <div class="card">
           <div class="card-header">
             <div>
+              <h2>My Requests</h2>
+              <span class="card-subtitle">Track the access requests you've submitted</span>
+            </div>
+            <button type="button" class="btn btn-secondary" id="ar-refresh-btn">Refresh</button>
+          </div>
+          <div class="card-body" id="ar-my-list">
+            <div class="empty-state"><p>Loading requests…</p></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
               <h2>New Request</h2>
               <span class="card-subtitle">Select what you need access to</span>
             </div>
@@ -2160,76 +2182,15 @@
             <form id="request-form" onsubmit="return false;">
               <div class="form-field">
                 <label>Access groups</label>
-                <div class="request-form-grid">
-                  <div class="request-item">
-                    <input type="checkbox" id="req-llm" name="groups" value="llm">
-                    <label for="req-llm">
-                      <strong>LLM</strong>
-                      OpenClaw (Nova) AI endpoint access
-                    </label>
-                  </div>
-                  <div class="request-item">
-                    <input type="checkbox" id="req-3d" name="groups" value="3dprinting">
-                    <label for="req-3d">
-                      <strong>3D Printing</strong>
-                      Manyfold, FDM Monster, Gridspace, Spoolman
-                    </label>
-                  </div>
-                  <div class="request-item">
-                    <input type="checkbox" id="req-one" name="groups" value="opennebula">
-                    <label for="req-one">
-                      <strong>OpenNebula</strong>
-                      VM hosting and management platform
-                    </label>
-                  </div>
-                  <div class="request-item">
-                    <input type="checkbox" id="req-backup" name="groups" value="backup">
-                    <label for="req-backup">
-                      <strong>Backup</strong>
-                      Velero dashboard and backup history access
-                    </label>
-                  </div>
+                <div class="request-form-grid" id="request-group-grid">
+                  <div class="empty-state"><p>Loading groups…</p></div>
                 </div>
               </div>
 
               <div class="form-field">
                 <label>Individual services</label>
-                <div class="request-form-grid">
-                  <div class="request-item">
-                    <input type="checkbox" id="req-jellyfin" name="services" value="jellyfin">
-                    <label for="req-jellyfin">
-                      <strong>Jellyfin</strong>
-                      Media streaming server
-                    </label>
-                  </div>
-                  <div class="request-item">
-                    <input type="checkbox" id="req-qbit" name="services" value="qbittorrent">
-                    <label for="req-qbit">
-                      <strong>qBittorrent</strong>
-                      Download manager with Gluetun proxy
-                    </label>
-                  </div>
-                  <div class="request-item">
-                    <input type="checkbox" id="req-homebox" name="services" value="homebox">
-                    <label for="req-homebox">
-                      <strong>Homebox</strong>
-                      Inventory and asset management
-                    </label>
-                  </div>
-                  <div class="request-item">
-                    <input type="checkbox" id="req-spotweb" name="services" value="spotweb">
-                    <label for="req-spotweb">
-                      <strong>Spotweb</strong>
-                      Usenet reader
-                    </label>
-                  </div>
-                  <div class="request-item">
-                    <input type="checkbox" id="req-beat" name="services" value="beats" checked>
-                    <label for="req-beat">
-                      <strong>Beats</strong>
-                      Micro service (URL shortener, hash, base64, converter, cron, image resize, markdown renderer, YAML/JSON tools, QR generator)
-                    </label>
-                  </div>
+                <div class="request-form-grid" id="request-service-grid">
+                  <div class="empty-state"><p>Loading services…</p></div>
                 </div>
               </div>
 
@@ -2921,30 +2882,10 @@
     }
 
     // ============================================================
-    // Request Form
+    // Request Form — handled in the Access Requests live data layer
+    // (appended script at the bottom: catalog-driven checkboxes, submit,
+    //  My Requests list, cancel). The old mock called a dead API.
     // ============================================================
-    const requestSubmitBtn = document.getElementById('request-submit-btn');
-    if (requestSubmitBtn) {
-      requestSubmitBtn.addEventListener('click', async () => {
-        const selected = Array.from(document.querySelectorAll('#request-form input[type="checkbox"]:checked'))
-          .map(cb => cb.parentElement.querySelector('strong')?.textContent || cb.value);
-        const reason = document.getElementById('request-reason').value;
-        if (selected.length === 0) {
-          showToast('Select at least one item to request.', 'error'); return;
-        }
-        if (!reason.trim()) {
-          showToast('Please provide a reason for your request.', 'error'); return;
-        }
-        try {
-          await API.updateProfile({ requestedAccess: selected, requestReason: reason });
-          showToast(`Request submitted for: ${selected.join(', ')}`, 'success');
-          document.getElementById('request-reason').value = '';
-          document.querySelectorAll('#request-form input[type="checkbox"]').forEach(cb => cb.checked = false);
-        } catch (err) {
-          showToast('Failed to submit request.', 'error');
-        }
-      });
-    }
 
     // ============================================================
     // Dynamic Data Loading (on page load)
@@ -3220,6 +3161,153 @@
       } else if (window.location.hash === '#tickets') {
         var tab2 = document.querySelector('.tab-btn[data-tab="tab-tickets"]'); if (tab2) tab2.click();
       }
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  })();
+  </script>
+  <script>
+  (function () {
+    'use strict';
+    // ---- Access Requests — live data layer (Directus via gateway API, card 31740ee9)
+    var arState = { authed: false, catalog: null };
+
+    function $id(id) { return document.getElementById(id); }
+    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+    function fmt(iso) { if (!iso) return '—'; var d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+    function pill(v) { return '<span class="status-pill status-' + esc(v) + '">' + esc(v) + '</span>'; }
+
+    async function arApi(ep, opts) {
+      opts = opts || {};
+      var res = await fetch(ep, { method: opts.method || 'GET', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: opts.body ? JSON.stringify(opts.body) : undefined });
+      if (res.status === 401) { var e = new Error('login'); e.login = true; throw e; }
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) { var err = new Error(data.error || ('HTTP ' + res.status)); try { err.detail = JSON.parse(data.error); } catch (x) { err.detail = null; } throw err; }
+      return data.result;
+    }
+
+    function loginHint(msg) {
+      return '<div class="empty-state"><p>' + esc(msg || 'Sign in to request access') + '</p><small>Portal login: <a href="/portal" style="color:var(--brand-secondary)">becklab.cloud/portal</a></small></div>';
+    }
+
+    // ---- My Requests list ----
+    async function loadMine() {
+      var box = $id('ar-my-list'); if (!box) return;
+      try {
+        var rows = await arApi('/api/access/requests');
+        arState.authed = true;
+        if (!rows.length) {
+          box.innerHTML = '<div class="empty-state"><p>No requests yet</p><small>Pick what you need below — Stephen gets emailed and the group is added on approval.</small></div>';
+          return;
+        }
+        box.innerHTML = rows.map(function (r) {
+          return '<div class="ar-item">'
+            + '<div class="ar-item-main"><strong>' + esc(r.item_label) + '</strong> '
+            + '<span class="status-pill" style="opacity:.65">' + esc(r.kind) + '</span>'
+            + '<div style="font-size:.75rem;opacity:.75;">' + esc(r.reason || '') + '</div>'
+            + '<div class="ar-note">requested ' + esc(fmt(r.created_at)) + (r.decided_at ? ' · decided ' + esc(fmt(r.decided_at)) + ' by ' + esc(r.decided_by || '—') : '') + '</div>'
+            + (r.decision_note ? '<div class="ar-note">' + esc(r.decision_note) + '</div>' : '')
+            + (r.group && r.status === 'approved' ? '<div class="ar-note">Group <code>/' + esc(r.group) + '</code> added — sign out & back in for SSO.</div>' : '')
+            + '</div>'
+            + '<div style="display:flex;align-items:center;gap:.5rem;">' + pill(r.status)
+            + (r.status === 'pending' ? '<button type="button" class="ar-cancel-btn" data-ar-cancel="' + esc(r.id) + '">Cancel</button>' : '')
+            + '</div>'
+            + '</div>';
+        }).join('');
+        box.querySelectorAll('[data-ar-cancel]').forEach(function (b) {
+          b.addEventListener('click', function () { cancelRequest(b.getAttribute('data-ar-cancel')); });
+        });
+      } catch (e) {
+        if (e.login) { arState.authed = false; box.innerHTML = loginHint('Sign in to view your requests'); return; }
+        box.innerHTML = '<div class="empty-state"><p>Request store unavailable</p><small>' + esc(e.message) + '</small></div>';
+      }
+    }
+
+    async function cancelRequest(id) {
+      if (!confirm('Cancel this request?')) return;
+      try {
+        await arApi('/api/access/requests/' + encodeURIComponent(id), { method: 'DELETE' });
+        toast('Request cancelled', 'success');
+        loadMine(); loadCatalog();
+      } catch (e) { toast(e.login ? 'Sign in first' : ('Cancel failed: ' + e.message), 'error'); }
+    }
+
+    // ---- Catalog-driven checkboxes ----
+    async function loadCatalog() {
+      var gGrid = $id('request-group-grid'); var sGrid = $id('request-service-grid');
+      if (!gGrid || !sGrid) return;
+      var catalog; var memberOf = [];
+      try {
+        catalog = await arApi('/api/access/catalog');
+        arState.catalog = catalog;
+        try { var gs = await arApi('/api/profile/groups'); memberOf = (gs || []).map(function (g) { return g.displayName; }); } catch (x) { /* ok */ }
+      } catch (e) {
+        var hint = e.login ? loginHint('Sign in to browse requestable groups and services') : '<div class="empty-state"><p>Catalog unavailable</p><small>' + esc(e.message) + '</small></div>';
+        gGrid.innerHTML = hint; sGrid.innerHTML = '<div class="empty-state"><p>—</p></div>';
+        return;
+      }
+      var pendKeys = {};
+      try {
+        var mine = await arApi('/api/access/requests');
+        (mine || []).forEach(function (r) { if (r.status === 'pending') pendKeys[r.kind + ':' + r.item] = true; });
+      } catch (x) { /* ok */ }
+
+      function itemHtml(kind, key, label, desc, stateLabel, disabled) {
+        var id = 'ar-' + kind + '-' + key.replace(/[^a-zA-Z0-9]/g, '-');
+        return '<div class="request-item" style="' + (disabled ? 'opacity:.55;' : '') + '">'
+          + '<input type="checkbox" id="' + id + '" data-ar-kind="' + esc(kind) + '" data-ar-key="' + esc(key) + '"' + (disabled ? ' disabled' : '') + '>'
+          + '<label for="' + id + '"><strong>' + esc(label) + (stateLabel ? ' <em style="opacity:.7;font-style:normal;font-size:.75rem;">· ' + esc(stateLabel) + '</em>' : '') + '</strong>' + esc(desc || '') + '</label>'
+          + '</div>';
+      }
+
+      gGrid.innerHTML = (catalog.groups || []).map(function (g) {
+        var member = memberOf.indexOf(g.id) !== -1;
+        var pend = pendKeys['group:' + g.id];
+        return itemHtml('group', g.id, g.label, g.description, member ? 'you are a member' : (pend ? 'already requested' : 'group /' + g.id + ' on approval'), member || pend);
+      }).join('') || '<div class="empty-state"><p>No requestable groups right now</p></div>';
+
+      sGrid.innerHTML = (catalog.services || []).map(function (s) {
+        var member = s.group && memberOf.indexOf(s.group) !== -1;
+        var pend = pendKeys['service:' + s.key];
+        return itemHtml('service', s.key, s.label, s.description, member ? ('you have ' + s.group + ' access') : (pend ? 'already requested' : null), member || pend);
+      }).join('') || '<div class="empty-state"><p>No requestable services right now</p></div>';
+    }
+
+    // ---- Submit ----
+    async function submitRequest(btn) {
+      var checked = document.querySelectorAll('#request-form .request-form-grid input[type="checkbox"]:checked');
+      var items = Array.prototype.map.call(checked, function (cb) { return { kind: cb.getAttribute('data-ar-kind'), key: cb.getAttribute('data-ar-key') }; });
+      var reason = ($id('request-reason').value || '').trim();
+      if (!items.length) { toast('Select at least one item to request.', 'error'); return; }
+      if (reason.length < 3) { toast('Please provide a reason for your request.', 'error'); return; }
+      btn.disabled = true;
+      try {
+        var out = await arApi('/api/access/requests', { method: 'POST', body: { items: items, reason: reason } });
+        var created = (out && out.created) || [];
+        var skipped = (out && out.skipped) || [];
+        toast('Request submitted: ' + created.map(function (r) { return r.item_label; }).join(', ') + (skipped.length ? ' · skipped ' + skipped.length + ' (' + skipped.map(function (s) { return s.why; }).join('; ') + ')' : ''), 'success');
+        $id('request-reason').value = '';
+        Array.prototype.forEach.call(checked, function (cb) { cb.checked = false; });
+        loadMine(); loadCatalog();
+      } catch (e) {
+        if (e.login) { toast('Sign in first — use the portal', 'error'); window.location.href = '/portal'; return; }
+        var msg = e.message || 'Request failed';
+        if (e.detail && e.detail.skipped) msg += ' — ' + e.detail.skipped.map(function (s) { return s.why; }).join('; ');
+        toast(msg, 'error');
+      } finally { btn.disabled = false; }
+    }
+
+    function toast(msg, type) {
+      try { showToast(msg, type === 'error' ? 'error' : 'success'); }
+      catch (x) { console.log(msg); }
+    }
+
+    function init() {
+      var sb = $id('request-submit-btn');
+      if (sb) sb.addEventListener('click', function () { submitRequest(sb); });
+      var rb = $id('ar-refresh-btn');
+      if (rb) rb.addEventListener('click', function () { loadMine(); loadCatalog(); });
+      loadMine();
+      loadCatalog();
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   })();

@@ -183,6 +183,7 @@ function navigateTo(section) {
     case 'users': renderUsers(); break;
     case 'groups': renderGroups(); break;
     case 'tickets': renderTickets(); break;
+    case 'access-requests': renderAccessRequests(); break;
     case 'audit': renderAuditLog(); break;
     case 'health': renderHealth(); break;
     case 'quick': renderQuickActions('all-quick-actions'); break;
@@ -917,6 +918,89 @@ function refreshHealth() {
     }
   });
   renderHealth();
+}
+
+// ===== ACCESS REQUESTS (self-service group/service access, card 31740ee9) =====
+let currentAccessFilter = 'pending';
+let accessRequests = [];
+
+const AR_STATUS_BADGE = {
+  pending: '<span class="badge badge-inactive">Pending</span>',
+  approved: '<span class="badge badge-active">Approved</span>',
+  rejected: '<span class="badge badge-admin">Rejected</span>',
+  cancelled: '<span class="badge badge-user">Cancelled</span>',
+};
+
+function filterAccessRequests(filter) {
+  currentAccessFilter = filter;
+  document.querySelectorAll('#ar-tabs .admin-tab').forEach(tab => {
+    tab.classList.toggle('admin-tab-active', tab.dataset.arFilter === filter);
+  });
+  renderAccessRequests();
+}
+
+async function renderAccessRequests() {
+  const container = document.getElementById('access-requests-list');
+  if (!container) return;
+  try {
+    const qs = currentAccessFilter !== 'all' ? ('?status=' + encodeURIComponent(currentAccessFilter)) : '';
+    accessRequests = await tkApi('/api/access/admin/requests' + qs);
+  } catch (e) {
+    if (e.login) { container.innerHTML = '<div class="empty-state"><h3>Admin sign-in required</h3><p>Sign in on the Trouble Tickets tab (same session) with a beckcloud.admin account.</p></div>'; return; }
+    if (e.status === 403) { container.innerHTML = '<div class="empty-state"><h3>Admin access required</h3><p>Your account lacks the beckcloud.admin role.</p></div>'; return; }
+    container.innerHTML = `<div class="empty-state"><h3>Request store unavailable</h3><p>${escapeHtml(e.message)}</p></div>`;
+    return;
+  }
+  if (!accessRequests.length) {
+    container.innerHTML = `<div class="empty-state"><h3>No ${escapeHtml(currentAccessFilter)} access requests</h3><p>The queue is clear.</p></div>`;
+    return;
+  }
+  container.innerHTML = accessRequests.map(r => {
+    const decided = r.decided_at
+      ? `<br><span style="opacity:.7;font-size:.6875rem;">decided ${escapeHtml(tkTime(r.decided_at))} by ${escapeHtml(r.decided_by || '—')}${r.decision_note ? ' · ' + escapeHtml(r.decision_note) : ''}</span>`
+      : '';
+    const actions = r.status === 'pending'
+      ? `<button class="btn btn-primary" onclick="approveAccessRequest('${r.id}')">✔ Approve</button>
+         <button class="btn btn-secondary" onclick="rejectAccessRequest('${r.id}')">✕ Reject</button>`
+      : `<button class="btn btn-secondary" title="remove record (audit log keeps the decision)" onclick="deleteAccessRequest('${r.id}')">🗑</button>`;
+    return `<div class="audit-entry" style="flex-wrap:wrap;gap:.5rem;">
+      <span class="audit-entry-user" title="${escapeHtml(r.user_id)}">${escapeHtml(r.user_id)}</span>
+      <span class="audit-entry-action" style="flex:1;min-width:200px;">
+        <span class="badge ${r.kind === 'group' ? 'badge-media' : 'badge-user'}">${escapeHtml(r.kind)}</span>
+        <strong>${escapeHtml(r.item_label)}</strong>${r.group ? ` <span style="opacity:.6;font-size:.75rem;">→ group /${escapeHtml(r.group)}</span>` : ' <span style="opacity:.6;font-size:.75rem;">→ manual provisioning</span>'}<br>
+        <span style="opacity:.75;font-size:.75rem;">${escapeHtml((r.reason || '').slice(0, 140))}${(r.reason || '').length > 140 ? '…' : ''}</span>${decided}
+      </span>
+      <span style="display:flex;gap:.4rem;align-items:center;">${AR_STATUS_BADGE[r.status] || ''}${actions}</span>
+      <span style="font-size:.6875rem;opacity:.6;width:100%;text-align:right;">requested ${escapeHtml(tkTime(r.created_at))}</span>
+    </div>`;
+  }).join('');
+}
+
+async function approveAccessRequest(id) {
+  if (!confirm('Approve? Group-backed requests add the LLDAP membership immediately.')) return;
+  try {
+    const out = await tkApi(`/api/access/admin/requests/${encodeURIComponent(id)}/approve`, { method: 'POST', body: {} });
+    showToast('Approved' + (out && out.notes && out.notes.length ? ' — ' + out.notes.join('; ') : ''), 'success');
+    renderAccessRequests();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function rejectAccessRequest(id) {
+  const note = prompt('Rejection note (optional, emailed to the requester):', '') || '';
+  try {
+    await tkApi(`/api/access/admin/requests/${encodeURIComponent(id)}/reject`, { method: 'POST', body: { note } });
+    showToast('Request rejected', 'success');
+    renderAccessRequests();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function deleteAccessRequest(id) {
+  if (!confirm('Delete this request record? The decision stays in the audit log.')) return;
+  try {
+    await tkApi(`/api/access/admin/requests/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    showToast('Record deleted', 'success');
+    renderAccessRequests();
+  } catch (e) { showToast(e.message, 'error'); }
 }
 
 // ===== INIT =====

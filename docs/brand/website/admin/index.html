@@ -82,6 +82,12 @@
           </svg>
           Trouble Tickets
         </a></li>
+        <li><a class="admin-sidebar-link" data-section="access-requests" role="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>
+          </svg>
+          Access Requests
+        </a></li>
         <li><a class="admin-sidebar-link" data-section="audit" role="button">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
@@ -332,6 +338,33 @@
         <!-- Ticket list -->
         <div class="admin-card">
           <div class="admin-card-body" id="ticket-list">
+            <!-- Filled by JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== ACCESS REQUESTS SECTION ===== -->
+      <section id="section-access-requests" class="admin-section">
+        <div class="admin-topbar">
+          <div class="admin-topbar-title">
+            <h1>Access Requests</h1>
+            <p>Self-service group / service access requests. Approving a group request adds the LLDAP membership and re-syncs Keycloak automatically.</p>
+          </div>
+          <div class="admin-topbar-actions">
+            <button class="btn btn-secondary" onclick="renderAccessRequests()">↻ Refresh</button>
+          </div>
+        </div>
+
+        <div class="admin-tabs" id="ar-tabs">
+          <button class="admin-tab admin-tab-active" data-ar-filter="pending" onclick="filterAccessRequests('pending')">Pending</button>
+          <button class="admin-tab" data-ar-filter="all" onclick="filterAccessRequests('all')">All</button>
+          <button class="admin-tab" data-ar-filter="approved" onclick="filterAccessRequests('approved')">Approved</button>
+          <button class="admin-tab" data-ar-filter="rejected" onclick="filterAccessRequests('rejected')">Rejected</button>
+          <button class="admin-tab" data-ar-filter="cancelled" onclick="filterAccessRequests('cancelled')">Cancelled</button>
+        </div>
+
+        <div class="admin-card">
+          <div class="admin-card-body" id="access-requests-list">
             <!-- Filled by JS -->
           </div>
         </div>

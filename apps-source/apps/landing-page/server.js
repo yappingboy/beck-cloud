@@ -252,6 +252,25 @@ async function lldapUpdateUser(user) {
   return lldapGQL('mutation($u: UpdateUserInput!) { updateUser(user: $u) { ok } }', { u: user });
 }
 
+// Group helpers (access-request approvals operate on LLDAP, the source of truth)
+async function lldapGroups() {
+  const data = await lldapGQL('{ groups { id displayName } }');
+  return data.groups || [];
+}
+
+async function lldapUserGroupNames(username) {
+  const data = await lldapGQL('{ users { id groups { displayName } } }');
+  const user = (data.users || []).find((u) => u.id === username);
+  return (user?.groups || []).map((g) => g.displayName);
+}
+
+async function lldapAddUserToGroup(username, groupId) {
+  return lldapGQL(
+    'mutation($u: String!, $g: Int!) { addUserToGroup(userId: $u, groupId: $g) { ok } }',
+    { u: username, g: groupId }
+  );
+}
+
 // Resolve current Keycloak storage id for a username (used by password reset).
 async function keycloakUserIdByUsername(username) {
   const users = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/users?username=${encodeURIComponent(username)}`);
@@ -1546,6 +1565,464 @@ app.get('/api/tickets/meta/categories', requireAuth, (req, res) => {
 });
 app.get('/api/tickets/meta/severities', requireAuth, (req, res) => {
   res.json({ status: 'success', result: TICKET_SEVERITIES });
+});
+
+// ---------------------------------------------------------------------------
+// Access Request Engine — self-service group + service access requests
+// (card 31740ee9: submit → Directus row + Stephen notified → admin approves →
+//  LLDAP group membership added → Keycloak re-synced so SSO chains pick it up)
+// ---------------------------------------------------------------------------
+const AR = 'beckcloud_access_requests';
+const ACCESS_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'];
+const ACCESS_NOTIFY_EMAIL = process.env.ACCESS_NOTIFY_EMAIL || TICKET_NOTIFY_EMAIL;
+const ACCESS_NOTIFY_WEBHOOK = process.env.ACCESS_NOTIFY_WEBHOOK || '';
+
+// Curated requestable LLDAP groups (must exist in LLDAP; catalog filters by
+// live group list). /admins stays here deliberately — approval is manual.
+const ACCESS_REQUESTABLE_GROUPS = (process.env.ACCESS_REQUESTABLE_GROUPS || 'media,admins,3dp,download,gaming,dev,oneadmin,auditors')
+  .split(',').map((s) => s.trim()).filter(Boolean);
+
+const ACCESS_GROUP_DESCRIPTIONS = {
+  media: 'Media stack SSO (\"/media\"): Jellyfin, Sonarr/Radarr, Jellyseerr, Swiparr, Calibre-Web, Homebox',
+  admins: 'Admin SSO tier (\"/admins\"): Grafana, Traefik, Hubble, Affine, Uptime Kuma — approve carefully',
+  '3dp': '3D printing services: Manyfold, FDM Monster, Gridspace, Spoolman',
+  download: 'Downloaders: qBittorrent (VPN), SABnzbd, nzbget, Spotweb',
+  gaming: 'Game servers (Crafty Controller, Minecraft)',
+  dev: 'Development tools tier',
+  oneadmin: 'OpenNebula login (one.becklab.cloud) via ldap_auth',
+  auditors: 'Read-only audit dashboards',
+};
+
+// Service requests map onto an SSO group when one controls access; otherwise
+// approval records the decision for manual provisioning and emails the user.
+const ACCESS_SERVICE_CATALOG = [
+  { key: 'jellyfin', label: 'Jellyfin', group: 'media', url: 'https://services.becklab.cloud', description: 'Media streaming server (SSO group /media)' },
+  { key: 'jellyseerr', label: 'Requests (Jellyseerr)', group: 'media', description: 'Media request tracker (SSO group /media)' },
+  { key: 'swiparr', label: 'Swiparr', group: 'media', description: 'Swipe-style media browsing (SSO group /media)' },
+  { key: 'calibre', label: 'Books (Calibre-Web)', group: 'media', description: 'E-book library (SSO group /media)' },
+  { key: 'audiobooks', label: 'Audio Books', group: 'media', description: 'Audiobook server (SSO group /media)' },
+  { key: 'homebox', label: 'Homebox', group: 'media', url: 'https://services.becklab.cloud', description: 'Inventory / asset management (SSO group /media)' },
+  { key: 'qbittorrent', label: 'qBittorrent', group: 'download', description: 'Torrent downloads via Gluetun VPN (internal service)' },
+  { key: 'spotweb', label: 'Spotweb', group: 'download', description: 'Usenet indexer/reader (internal service)' },
+  { key: 'crafty', label: 'Crafty (Minecraft)', group: 'gaming', url: 'https://crafty.becklab.cloud', description: 'Minecraft server management (SSO group /gaming)' },
+  { key: 'grafana', label: 'Grafana', group: 'admins', url: 'https://grafana.becklab.cloud', description: 'Monitoring dashboards (SSO group /admins)' },
+  { key: 'hubble', label: 'Hubble UI', group: 'admins', url: 'https://hubble.becklab.cloud', description: 'Cluster network observability (SSO group /admins)' },
+  { key: 'traefik', label: 'Traefik Dashboard', group: 'admins', url: 'https://traefik.becklab.cloud', description: 'Ingress dashboard (SSO group /admins)' },
+  { key: 'affine', label: 'Affine Wiki', group: 'admins', url: 'https://affine.becklab.cloud', description: 'Collaborative wiki (SSO group /admins)' },
+  { key: 'one', label: 'OpenNebula', group: 'oneadmin', url: 'https://one.becklab.cloud', description: 'VM hosting platform (admins group)' },
+  { key: 'openwebui', label: 'Open WebUI', group: null, url: 'https://open-webui.becklab.cloud', description: 'Chat UI (manual provisioning on approval)' },
+  { key: 'huggingface', label: 'Hugging Face', group: null, url: 'https://huggingface.becklab.cloud', description: 'LLM playground (manual provisioning on approval)' },
+  { key: 'ollama', label: 'Ollama', group: null, url: 'https://ollama.becklab.cloud', description: 'LLM endpoint (manual provisioning on approval)' },
+  { key: 'uptimekuma', label: 'Uptime Kuma', group: null, url: 'https://uptime-kuma.becklab.cloud', description: 'Status monitors (manual provisioning on approval)' },
+  { key: 'wazuh', label: 'Wazuh SIEM', group: null, url: 'https://wazuh.becklab.cloud', description: 'Security dashboard (manual provisioning on approval)' },
+  { key: 'nova', label: 'Nova Console', group: null, description: 'OpenClaw admin console (manual provisioning on approval)' },
+];
+
+function resolveAccessTarget(kind, key) {
+  if (kind === 'group') {
+    return ACCESS_REQUESTABLE_GROUPS.includes(key)
+      ? { kind: 'group', group: key, label: key, description: ACCESS_GROUP_DESCRIPTIONS[key] || '' }
+      : null;
+  }
+  if (kind === 'service') {
+    const svc = ACCESS_SERVICE_CATALOG.find((s) => s.key === key);
+    return svc ? { kind: 'service', ...svc } : null;
+  }
+  return null;
+}
+
+// --- notifications (email → smtp-relay; optional generic JSON webhook) ------
+function postAccessWebhook(payload) {
+  if (!ACCESS_NOTIFY_WEBHOOK) return Promise.resolve(false);
+  return fetch(ACCESS_NOTIFY_WEBHOOK, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10000),
+  }).then((r) => {
+    if (!r.ok) console.error(`access-notify: webhook responded ${r.status}`);
+    return r.ok;
+  }).catch((err) => {
+    console.error(`access-notify: webhook failed: ${err.message}`);
+    return false;
+  });
+}
+
+function notifyAdminNewRequests(rows, user) {
+  const lines = rows.map((r, i) => `${i + 1}. ${r.kind}: ${r.item_label}${r.group ? ` (group ${r.group})` : ' (manual provisioning)'}`);
+  const subject = `[BeckCloud Access] ${rows.length} new request${rows.length === 1 ? '' : 's'} from ${user.username}`;
+  const text = [
+    'New access request(s) submitted.',
+    '',
+    `User:    ${user.username} <${user.email || 'no-email'}>`,
+    '',
+    'Requested:',
+    ...lines,
+    '',
+    'Reason:',
+    (rows[0].reason || '').slice(0, 4000),
+    '',
+    `Approve/reject at: https://becklab.cloud/admin/ (Access Requests) — approving a group adds the LLDAP membership automatically.`,
+  ].join('\n');
+  getMailer().sendMail({ from: SMTP_FROM, to: ACCESS_NOTIFY_EMAIL, subject, text }).then(() => {
+    console.log(`access-notify: emailed ${ACCESS_NOTIFY_EMAIL} (${rows.length} request(s) by ${user.username})`);
+  }).catch((err) => {
+    console.error(`access-notify: admin email failed: ${err.message}`);
+  });
+  postAccessWebhook({
+    event: 'access_request.created',
+    user: { username: user.username, email: user.email || null },
+    requests: rows.map((r) => ({ id: r.id, kind: r.kind, item: r.item, label: r.item_label, group: r.group || null })),
+    reason: rows[0].reason || null,
+    created_at: rows[0].created_at,
+  });
+}
+
+function notifyRequestDecision(row) {
+  const label = `${row.kind === 'group' ? 'Group' : 'Service'} access: ${row.item_label}`;
+  const subject = `[BeckCloud Access] Your request ${row.status} — ${row.item_label}`;
+  const text = [
+    `Your access request was ${row.status}.`,
+    '',
+    `Requested: ${label}`,
+    row.reason ? `Reason:    ${row.reason}` : null,
+    `Decided:   ${row.decided_at} by ${row.decided_by}`,
+    row.decision_note ? `Notes:     ${row.decision_note}` : null,
+    '',
+    row.status === 'approved'
+      ? 'Sign out and back in at https://becklab.cloud/portal for SSO-protected services to pick up the new group.'
+      : 'If you have questions, reply to this email or ask an admin.',
+  ].filter((l) => l !== null).join('\n');
+  if (row.user_email) {
+    getMailer().sendMail({ from: SMTP_FROM, to: row.user_email, subject, text }).then(() => {
+      console.log(`access-notify: emailed requester ${row.user_email} (${row.status})`);
+    }).catch((err) => {
+      console.error(`access-notify: requester email failed: ${err.message}`);
+    });
+  }
+  postAccessWebhook({
+    event: `access_request.${row.status}`,
+    id: row.id,
+    user: { username: row.user_id, email: row.user_email },
+    kind: row.kind,
+    item: row.item,
+    decided_by: row.decided_by,
+    decision_note: row.decision_note || null,
+  });
+}
+
+// -- schema bootstrap (same pattern as ticketSchema) --
+const accessSchema = {
+  ready: false,
+  lastAttempt: 0,
+  async ensure() {
+    if (this.ready) return true;
+    if (Date.now() - this.lastAttempt < 30000) return false;
+    this.lastAttempt = Date.now();
+    if (!DIRECTUS_TOKEN && !(DIRECTUS_EMAIL && DIRECTUS_PASSWORD)) {
+      console.warn('access-schema: Directus not configured, access request API disabled');
+      return false;
+    }
+    try {
+      try {
+        await directusFetch(`/items/${AR}?limit=1`, { timeoutMs: 8000 });
+        this.ready = true;
+        console.log('access-schema: existing Directus collection verified');
+        return true;
+      } catch (err) {
+        if (err.status !== 404 && err.status !== 403) throw err;
+        // fall through to creation (needs admin-ish token, like tickets)
+      }
+      const def = {
+        collection: AR,
+        meta: { icon: 'vpn_key', note: 'Self-service access requests (becklab.cloud portal)', hidden: false },
+        fields: [
+          { field: 'id', type: 'uuid', meta: { interface: 'text', hidden: true, special: 'uuid' }, schema: { is_primary_key: true, default_value: '$GENERATE_UUID' } },
+          { field: 'user_id', type: 'string', meta: { interface: 'text', note: 'Requesting username', sort: 1 }, schema: {} },
+          { field: 'user_email', type: 'string', meta: { interface: 'text', hidden: true }, schema: {} },
+          { field: 'kind', type: 'string', meta: { interface: 'select_dropdown', options: { group: 'Group', service: 'Service' }, sort: 2 }, schema: {} },
+          { field: 'item', type: 'string', meta: { interface: 'text', note: 'Catalog key (group id or service key)', sort: 3 }, schema: {} },
+          { field: 'item_label', type: 'string', meta: { interface: 'text', sort: 4 }, schema: {} },
+          { field: 'reason', type: 'text', meta: { interface: 'textarea', sort: 5 }, schema: {} },
+          { field: 'status', type: 'string', meta: { interface: 'select_status', options: ['pending', 'approved', 'rejected', 'cancelled'], default: 'pending', sort: 6 }, schema: { default_value: 'pending' } },
+          { field: 'decided_by', type: 'string', meta: { interface: 'text', sort: 7 }, schema: {} },
+          { field: 'decided_at', type: 'timestamp', meta: { interface: 'datetime', sort: 8 }, schema: {} },
+          { field: 'decision_note', type: 'text', meta: { interface: 'textarea', sort: 9 }, schema: {} },
+          { field: 'created_at', type: 'timestamp', meta: { interface: 'datetime', sort: 10 }, schema: {} },
+          { field: 'updated_at', type: 'timestamp', meta: { interface: 'datetime', sort: 11 }, schema: {} },
+        ],
+      };
+      const created = await directusFetch('/collections', { method: 'POST', body: { collection: def.collection, meta: def.meta, schema: {}, fields: def.fields } });
+      if (!created) throw new Error('collection creation returned nothing');
+      // Grant data-plane permissions to the scoped gateway role if it exists
+      try {
+        const roles = await directusFetch('/roles', { timeoutMs: 8000 });
+        const role = (roles.data || []).find((r) => r.name === TICKET_ROLE_NAME);
+        if (role) {
+          const perms = await directusFetch(`/permissions?filter[role][_eq]=${role.id}&filter[collection][_eq]=${AR}&limit=-1`, { timeoutMs: 8000 });
+          const have = new Set((perms.data || []).map((p) => p.action));
+          for (const action of ['create', 'read', 'update']) {
+            if (!have.has(action)) {
+              await directusFetch('/permissions', { method: 'POST', body: { role: role.id, collection: AR, action, permissions: {} } });
+            }
+          }
+        }
+      } catch (err) {
+        console.warn(`access-schema: permission grant skipped: ${err.message}`);
+      }
+      console.log(`access-schema: created collection ${AR}`);
+      this.ready = true;
+      return true;
+    } catch (err) {
+      console.error(`access-schema: bootstrap failed: ${err.message}`);
+      return false;
+    }
+  },
+};
+
+function accessPublicShape(row) {
+  const target = resolveAccessTarget(row.kind, row.item) || {};
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    kind: row.kind,
+    item: row.item,
+    item_label: row.item_label,
+    group: target.group || null,
+    url: target.url || null,
+    reason: row.reason,
+    status: row.status,
+    decided_by: row.decided_by || null,
+    decided_at: row.decided_at || null,
+    decision_note: row.decision_note || null,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+async function getAccessRequest(id) {
+  const resp = await directusFetch(`/items/${AR}/${encodeURIComponent(id)}?limit=1`, { timeoutMs: 15000 });
+  return (resp && resp.data) || null;
+}
+
+// -- catalog -----------------------------------------------------------------
+app.get('/api/access/catalog', requireAuth, async (req, res) => {
+  try {
+    // Live-filter groups so the UI only offers groups that exist in LLDAP.
+    let existing = null;
+    try { existing = (await lldapGroups()).map((g) => g.displayName); } catch { existing = null; }
+    const groups = accessGroupCatalog(existing);
+    res.json({ status: 'success', result: { groups, services: ACCESS_SERVICE_CATALOG } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+function accessGroupCatalog(existingNames) {
+  const descs = ACCESS_GROUP_DESCRIPTIONS;
+  return ACCESS_REQUESTABLE_GROUPS
+    .filter((id) => !existingNames || existingNames.includes(id))
+    .map((id) => ({ id, label: id, description: descs[id] || '' }));
+}
+
+// -- user endpoints ------------------------------------------------------------
+app.get('/api/access/requests', requireAuth, async (req, res) => {
+  try {
+    if (!(await accessSchema.ensure())) return res.status(503).json({ error: 'Access request store unavailable' });
+    const resp = await directusFetch(`/items/${AR}?fields=id,user_id,kind,item,item_label,reason,status,decided_by,decided_at,decision_note,created_at,updated_at&filter[user_id][_eq]=${encodeURIComponent(req.session.user.username)}&sort=-created_at&limit=-1`);
+    res.json({ status: 'success', result: (resp.data || []).map(accessPublicShape) });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.post('/api/access/requests', requireAuth, async (req, res) => {
+  try {
+    if (!(await accessSchema.ensure())) return res.status(503).json({ error: 'Access request store unavailable' });
+    const user = req.session.user;
+    const items = Array.isArray((req.body || {}).items) ? req.body.items : [];
+    const reason = String((req.body || {}).reason || '').trim();
+    if (items.length === 0) return res.status(400).json({ error: 'items[] is required (each {kind, key})' });
+    if (items.length > 25) return res.status(400).json({ error: 'too many items in one request (max 25)' });
+    if (reason.length < 3) return res.status(400).json({ error: 'reason is required (min 3 chars)' });
+
+    const seen = new Set();
+    const targets = [];
+    for (const it of items) {
+      const t = resolveAccessTarget(it.kind, it.key);
+      if (!t) return res.status(400).json({ error: `unknown ${it.kind || 'item'}: ${it.key}` });
+      const k = `${t.kind}:${t.key !== undefined ? t.key : it.key}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      targets.push(t);
+    }
+
+    // Skip already-satisfied targets: existing group membership or pending row.
+    let memberOf = [];
+    try { memberOf = await lldapUserGroupNames(user.username); } catch { /* best-effort */ }
+    const pend = await directusFetch(`/items/${AR}?fields=item,kind&filter[user_id][_eq]=${encodeURIComponent(user.username)}&filter[status][_eq]=pending&limit=-1`);
+    const pendingKeys = new Set((pend.data || []).map((r) => `${r.kind}:${r.item}`));
+
+    const skipped = [];
+    const now = new Date().toISOString();
+    const rows = [];
+    for (const t of targets) {
+      if (t.group && memberOf.includes(t.group)) { skipped.push({ kind: t.kind, key: t.key, why: `already a member of ${t.group}` }); continue; }
+      if (pendingKeys.has(`${t.kind}:${t.key}`)) { skipped.push({ kind: t.kind, key: t.key, why: 'already pending' }); continue; }
+      rows.push({
+        user_id: user.username,
+        user_email: user.email || '',
+        kind: t.kind,
+        item: t.key,
+        item_label: t.label,
+        reason: reason.slice(0, 5000),
+        status: 'pending',
+        created_at: now,
+        updated_at: now,
+      });
+    }
+    if (rows.length === 0) {
+      return res.status(409).json({ error: 'nothing to create', skipped });
+    }
+
+    const created = await directusFetch(`/items/${AR}`, { method: 'POST', body: rows });
+    const createdRows = (created.data || []).map((r) => ({ ...accessPublicShape(r), group: (resolveAccessTarget(r.kind, r.item) || {}).group || null }));
+    appendAuditLine(`access-request created by=${user.username} ids=${createdRows.map((r) => `${r.kind}:${r.item}`).join(',')} reason="${reason.slice(0, 120)}"`);
+    notifyAdminNewRequests(createdRows, user);
+    res.status(201).json({ status: 'success', result: { created: createdRows, skipped } });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/access/requests/:id', requireAuth, async (req, res) => {
+  try {
+    if (!(await accessSchema.ensure())) return res.status(503).json({ error: 'Access request store unavailable' });
+    const row = await getAccessRequest(req.params.id);
+    if (!row || row.user_id !== req.session.user.username) return res.status(404).json({ error: 'not found' });
+    if (row.status !== 'pending') return res.status(422).json({ error: `only pending requests can be cancelled (status: ${row.status})` });
+    const resp = await directusFetch(`/items/${AR}/${row.id}`, { method: 'PATCH', body: { status: 'cancelled', updated_at: new Date().toISOString() } });
+    appendAuditLine(`access-request cancelled by=${req.session.user.username} id=${row.id}`);
+    res.json({ status: 'success', result: accessPublicShape(resp.data) });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+// -- admin endpoints -------------------------------------------------------------
+app.get('/api/access/admin/requests', requireAdmin, async (req, res) => {
+  try {
+    if (!(await accessSchema.ensure())) return res.status(503).json({ error: 'Access request store unavailable' });
+    const params = new URLSearchParams({ fields: 'id,user_id,user_email,kind,item,item_label,reason,status,decided_by,decided_at,decision_note,created_at,updated_at', sort: '-created_at', limit: '-1' });
+    if (req.query.status && ACCESS_STATUSES.includes(req.query.status)) {
+      params.set('filter[status][_eq]', req.query.status);
+    }
+    const resp = await directusFetch(`/items/${AR}?${params}`);
+    res.json({ status: 'success', result: (resp.data || []).map(accessPublicShape) });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.post('/api/access/admin/requests/:id/approve', requireAdmin, async (req, res) => {
+  try {
+    if (!(await accessSchema.ensure())) return res.status(503).json({ error: 'Access request store unavailable' });
+    const row = await getAccessRequest(req.params.id);
+    if (!row) return res.status(404).json({ error: 'not found' });
+    if (row.status !== 'pending') return res.status(422).json({ error: `only pending requests can be approved (status: ${row.status})` });
+    const admin = req.session.user.username;
+    const extraNote = String((req.body || {}).note || '').trim().slice(0, 2000);
+
+    const target = resolveAccessTarget(row.kind, row.item) || {};
+    let notes = [];
+    if (target.group) {
+      // Group-backed request: add LLDAP membership (source of truth), then
+      // trigger the Keycloak LDAP sync so the SSO group chains see it.
+      const groups = await lldapGroups();
+      let g = groups.find((x) => x.displayName === target.group);
+      if (!g) {
+        const made = await lldapGQL(
+          'mutation($g: CreateGroupInput!) { createGroup(group: $g) { id displayName } }',
+          { g: { id: target.group, displayName: target.group, description: `Created by access-request approval (${row.id})` } }
+        );
+        g = made.createGroup;
+        notes.push(`created LLDAP group ${target.group}`);
+      }
+      const memberOf = await lldapUserGroupNames(row.user_id).catch(() => []);
+      if (memberOf.includes(target.group)) {
+        notes.push(`${row.user_id} was already a member of ${target.group}`);
+      } else {
+        await lldapAddUserToGroup(row.user_id, g.id);
+        notes.push(`added ${row.user_id} to LLDAP group ${target.group}`);
+      }
+      try {
+        await keycloakRefreshFromLDAP();
+        notes.push('Keycloak LDAP sync triggered');
+      } catch (err) {
+        notes.push(`WARNING Keycloak sync failed: ${err.message}`);
+      }
+    } else {
+      notes.push('service has no SSO group — approved for manual provisioning');
+    }
+
+    const now = new Date().toISOString();
+    const note = [`approved by ${admin}`, ...notes, extraNote && `[admin note] ${extraNote}`].filter(Boolean).join('; ');
+    const resp = await directusFetch(`/items/${AR}/${row.id}`, {
+      method: 'PATCH',
+      body: { status: 'approved', decided_by: admin, decided_at: now, decision_note: note.slice(0, 4000), updated_at: now },
+    });
+    const approved = { ...accessPublicShape(resp.data), user_email: row.user_email };
+    appendAuditLine(`access-request approved by=${admin} id=${row.id} user=${row.user_id} ${row.kind}:${row.item} :: ${note}`);
+    notifyRequestDecision({ ...approved, user_email: row.user_email });
+    res.json({ status: 'success', result: { request: approved, notes } });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.post('/api/access/admin/requests/:id/reject', requireAdmin, async (req, res) => {
+  try {
+    if (!(await accessSchema.ensure())) return res.status(503).json({ error: 'Access request store unavailable' });
+    const row = await getAccessRequest(req.params.id);
+    if (!row) return res.status(404).json({ error: 'not found' });
+    if (row.status !== 'pending') return res.status(422).json({ error: `only pending requests can be rejected (status: ${row.status})` });
+    const admin = req.session.user.username;
+    const extraNote = String((req.body || {}).note || '').trim().slice(0, 2000);
+    const now = new Date().toISOString();
+    const note = [`rejected by ${admin}`, extraNote].filter(Boolean).join(' — ');
+    const resp = await directusFetch(`/items/${AR}/${row.id}`, {
+      method: 'PATCH',
+      body: { status: 'rejected', decided_by: admin, decided_at: now, decision_note: note.slice(0, 4000), updated_at: now },
+    });
+    const rejected = { ...accessPublicShape(resp.data), user_email: row.user_email };
+    appendAuditLine(`access-request rejected by=${admin} id=${row.id} user=${row.user_id} ${row.kind}:${row.item}`);
+    notifyRequestDecision({ ...rejected, user_email: row.user_email });
+    res.json({ status: 'success', result: rejected });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/access/admin/requests/:id', requireAdmin, async (req, res) => {
+  // Operational cleanup (e.g. test rows); decisions stay in the audit log.
+  try {
+    if (!(await accessSchema.ensure())) return res.status(503).json({ error: 'Access request store unavailable' });
+    const row = await getAccessRequest(req.params.id);
+    if (!row) return res.status(404).json({ error: 'not found' });
+    await directusFetch(`/items/${AR}/${row.id}`, { method: 'DELETE' });
+    appendAuditLine(`access-request deleted by=${req.session.user.username} id=${row.id} user=${row.user_id} ${row.kind}:${row.item}`);
+    res.json({ status: 'success' });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.get('/api/access/admin/catalog', requireAdmin, async (req, res) => {
+  try {
+    res.json({ status: 'success', result: { groups: accessGroupCatalog(null), services: ACCESS_SERVICE_CATALOG } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 
