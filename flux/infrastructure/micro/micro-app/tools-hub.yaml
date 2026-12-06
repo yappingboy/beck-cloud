@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
       - name: tools-hub
-        image: ghcr.io/yappingboy/tools-hub@sha256:d555967f81301d4ea028377de30876df900d6d74570f98394aa2b1a6bcba5c2b
+        image: ghcr.io/yappingboy/tools-hub@sha256:f593d8e3bc68e9ecf0aa8a9d1a382cd7108a6ada77feea4ceb2be15efc4d0334
         imagePullPolicy: Always
         ports:
         - containerPort: 80
