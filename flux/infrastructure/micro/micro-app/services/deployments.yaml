@@ -980,8 +980,8 @@ spec:
 ---
 # pricing — EmberToolbox pricing page + founding-member discount mechanism
 # (card a8f009c7). Stateful: founding slots (first 10 customers, 50% off)
-# persist on micro-storage subPath pricing. :latest until digest-pin after
-# first successful rollout (see _template/README.md §4).
+# persist on micro-storage subPath pricing.
+# Digest pinned from first CI build (rollout of a61fc65, bump e2d9dbd) per _template README §4.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -1017,7 +1017,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: pricing
-        image: ghcr.io/yappingboy/pricing:latest
+        image: ghcr.io/yappingboy/pricing@sha256:0925990d61b94cce57763574408fb85734141a81b438b5dfed5239c650fa71fa
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
