@@ -29,6 +29,7 @@ All documentation for the BeckCloud homelab infrastructure.
 
 ### UX
 - [Account Lifecycle & Portal Flows](ux/account-lifecycle-flows.md) — Request → approval → login → service access → self-service (current + target flows)
+- [Portal Redesign Wireframes](ux/wireframes.md) — Lo-fi wireframes for screens S1–S18 implied by the approved flows
 
 ### Maintenance
 - [Maintenance SOPs](maintenance/MAINTENANCE-SOP.md) — Recurring tasks, rotation schedules, incident response
