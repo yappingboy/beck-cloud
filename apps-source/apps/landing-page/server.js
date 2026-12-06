@@ -1621,7 +1621,7 @@ const ACCESS_SERVICE_CATALOG = [
 function resolveAccessTarget(kind, key) {
   if (kind === 'group') {
     return ACCESS_REQUESTABLE_GROUPS.includes(key)
-      ? { kind: 'group', group: key, label: key, description: ACCESS_GROUP_DESCRIPTIONS[key] || '' }
+      ? { kind: 'group', key, group: key, label: key, description: ACCESS_GROUP_DESCRIPTIONS[key] || '' }
       : null;
   }
   if (kind === 'service') {
