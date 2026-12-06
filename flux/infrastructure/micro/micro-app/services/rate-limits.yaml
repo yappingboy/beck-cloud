@@ -229,3 +229,20 @@ spec:
     average: 120
     burst: 60
     period: 60s
+---
+# Status page (card 272885be): every open tab auto-refreshes /status/api every
+# 15s (= 4 req/min/tab) plus one doc load. Sized by requests, not page views
+# (knit-studio 429 lesson): 300/min ≈ 75 concurrently open tabs.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: rate-limit-status-page
+  namespace: micro
+  labels:
+    app: status-page
+    service: micro
+spec:
+  rateLimit:
+    average: 300
+    burst: 120
+    period: 60s

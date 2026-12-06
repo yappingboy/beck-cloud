@@ -584,3 +584,39 @@ spec:
           port: 8080
   tls:
     secretName: tools-tls
+
+---
+# -----------------------------------------------------------
+# Status page — served under the APEX host path: tools.becklab.cloud/status
+# (card 272885be). Explicit priority 100 deterministically beats tools-hub's
+# Host-only route on the same host (defaults are rule-length; keep it explicit
+# so a future shorter/longer hub rule can't shadow the status page).
+# Path arrives unstripped; the app normalizes /status/* internally.
+# -----------------------------------------------------------
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: status-page
+  namespace: micro
+  labels:
+    app: status-page
+    service: micro
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`tools.becklab.cloud`) && PathPrefix(`/status`)
+      kind: Rule
+      priority: 100
+      middlewares:
+        - name: security-headers
+          namespace: traefik
+        - name: rate-limit-status-page
+          namespace: micro
+        - name: micro-maxbody-default
+          namespace: micro
+      services:
+        - name: status-page-service
+          port: 8080
+  tls:
+    secretName: tools-tls

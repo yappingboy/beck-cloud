@@ -1,0 +1,10 @@
+{
+  "name": "status-page",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BeckCloud micro service status page — polls every service's health endpoint and serves a live status view at tools.becklab.cloud/status",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeckCloud Status</title>
+<style>
+  /* BeckCloud brand tokens (inlined; no external assets — pod serves offline) */
+  :root{
+    --ember:#e8a838; --ember-dark:#b87f1e; --violet:#7c5cfc; --coral:#ff6b4a;
+    --success:#4ade80; --space:#0f1729; --gun:#1e293b; --gun2:#283548;
+    --steel:#334155; --slate:#475569; --cloud:#94a3b8; --text:#e2e8f0;
+    --radius:8px; --font:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--space);color:var(--text);font-family:var(--font);line-height:1.55}
+  a{color:var(--ember);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1060px;margin:0 auto;padding:34px 20px 70px}
+  header h1{margin:0 0 4px;font-size:30px;letter-spacing:-.5px}
+  header h1 .dot-l{color:var(--ember)}
+  header p{margin:0;color:var(--cloud);font-size:14.5px}
+  #banner{margin:22px 0 8px;padding:16px 20px;border-radius:var(--radius);font-size:17px;font-weight:700;
+    background:rgba(74,222,128,.12);color:var(--success);border:1px solid rgba(74,222,128,.35);
+    transition:background .3s,color .3s,border-color .3s}
+  #banner.down{background:rgba(255,107,74,.14);color:var(--coral);border-color:rgba(255,107,74,.5);animation:pulse 1.6s ease-in-out infinite}
+  #banner.pending{background:rgba(148,163,184,.1);color:var(--cloud);border-color:var(--steel)}
+  #banner small{display:block;font-weight:400;font-size:13px;opacity:.85;margin-top:3px}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,107,74,.0)}50%{box-shadow:0 0 0 6px rgba(255,107,74,.12)}}
+  #meta{color:var(--slate);font-size:12.5px;margin:6px 2px 18px}
+  #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+  .card{background:var(--gun);border:1px solid var(--steel);border-radius:var(--radius);padding:14px 16px;
+    transition:border-color .3s,background .3s}
+  .card.down{border-color:rgba(255,107,74,.65);background:var(--gun2)}
+  .row1{display:flex;align-items:center;gap:9px}
+  .dot{width:11px;height:11px;border-radius:50%;background:var(--slate);flex:none;transition:background .3s;box-shadow:0 0 0 3px rgba(148,163,184,.08)}
+  .up .dot,.card.up .dot{background:var(--success);box-shadow:0 0 0 3px rgba(74,222,128,.15)}
+  .card.down .dot{background:var(--coral);box-shadow:0 0 0 3px rgba(255,107,74,.2)}
+  .card.pending .dot{background:var(--slate)}
+  .name{font-weight:650;font-size:15px}
+  .site{margin-left:auto;font-size:12px;color:var(--slate)}
+  .site a{color:var(--slate)} .site a:hover{color:var(--ember)}
+  .badge{margin-left:8px;font-size:10.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;
+    padding:2px 7px;border-radius:99px;color:var(--space);background:var(--slate)}
+  .card.up .badge{background:var(--success)}
+  .card.down .badge{background:var(--coral);color:#fff}
+  .card.pending .badge{background:var(--slate);color:var(--cloud)}
+  .stats{display:flex;gap:14px;flex-wrap:wrap;color:var(--cloud);font-size:12.5px;margin:9px 0 7px}
+  .stats b{color:var(--text);font-weight:600}
+  .err{color:var(--coral);font-size:12px;margin:0 0 6px;word-break:break-all}
+  .strip{display:flex;gap:2px;height:9px;margin-top:4px}
+  .strip i{flex:1;border-radius:2px;background:var(--steel);min-width:2px}
+  .strip i.u{background:var(--success)} .strip i.d{background:var(--coral)}
+  footer{margin-top:34px;color:var(--slate);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>BeckCloud <span class="dot-l">●</span> Status</h1>
+    <p>Live health of every platform micro service, polled in-cluster.</p>
+  </header>
+  <div id="banner" class="pending">Checking services…</div>
+  <div id="meta"></div>
+  <div id="grid"></div>
+  <footer>Polls every service’s health endpoint every <span id="ivl">15</span>s from inside the cluster ·
+    <a href="https://tools.becklab.cloud">tools.becklab.cloud</a> ·
+    <a href="https://pricing.tools.becklab.cloud">pricing</a></footer>
+</div>
+<script>
+'use strict';
+var API = location.pathname.indexOf('/status') === 0 ? '/status/api' : '/api';
+var REFRESH_FALLBACK = 15000;
+var failStreak = 0;
+
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+function ago(iso){
+  if (!iso) return '—';
+  var s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (s < 60) return s + 's ago';
+  var m = Math.floor(s / 60); if (m < 60) return m + 'm ago';
+  var h = Math.floor(m / 60); if (h < 48) return h + 'h ago';
+  return Math.floor(h / 24) + 'd ago';
+}
+
+function stripHTML(checks){
+  var cells = '';
+  for (var i = 0; i < checks.length; i++) {
+    var c = checks[i];
+    cells += '<i class="' + (c === 1 ? 'u' : c === 0 ? 'd' : '') + '"></i>';
+  }
+  for (var j = checks.length; j < 120; j++) cells += '<i></i>';
+  return '<div class="strip" title="last hour of checks">' + cells + '</div>';
+}
+
+function render(data){
+  var b = document.getElementById('banner');
+  var sum = data.summary;
+  if (sum.overall === 'down') {
+    b.className = 'down';
+    b.innerHTML = '🔴 ' + sum.down + ' of ' + sum.total + ' services down' +
+      '<small>' + esc(sum.downNames.join(', ')) + '</small>';
+  } else if (sum.overall === 'pending') {
+    b.className = 'pending';
+    b.textContent = 'Checking services…';
+  } else {
+    b.className = 'up';
+    b.textContent = '🟢 All ' + sum.total + ' systems operational';
+  }
+  document.getElementById('meta').textContent =
+    'Updated ' + ago(data.generatedAt) + ' · poll cycle ' + Math.round(data.pollIntervalMs / 1000) + 's · ' +
+    sum.up + ' up / ' + sum.down + ' down' + (sum.pending ? ' / ' + sum.pending + ' pending' : '') +
+    (failStreak > 0 ? ' · status API unreachable ' + failStreak + '× — retrying' : '');
+  document.getElementById('ivl').textContent = Math.round(data.pollIntervalMs / 1000);
+
+  var html = '';
+  data.services.forEach(function(s){
+    var cls = s.status;
+    var stats = '';
+    if (s.status === 'up') {
+      stats += '<span><b>' + (s.latencyMs != null ? s.latencyMs : '?') + 'ms</b> · HTTP ' + esc(s.httpCode) + '</span>';
+    }
+    stats += '<span>changed <b>' + esc(ago(s.since)) + '</b></span>';
+    if (s.uptimePct != null) stats += '<span>1h uptime <b>' + s.uptimePct + '%</b></span>';
+    stats += '<span>checked <b>' + esc(ago(s.lastChecked)) + '</b></span>';
+    html +=
+      '<div class="card ' + cls + '">' +
+        '<div class="row1">' +
+          '<span class="dot"></span><span class="name">' + esc(s.name) + '</span>' +
+          '<span class="badge">' + esc(s.status) + '</span>' +
+          '<span class="site"><a href="' + esc(s.site) + '" rel="noopener">' +
+            esc(s.site.replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</a></span>' +
+        '</div>' +
+        (s.status === 'down' && s.error
+          ? '<p class="err">' + esc(s.error) + (s.httpCode ? ' · HTTP ' + esc(s.httpCode) : '') +
+            (s.consecutiveDown > 1 ? ' · down ' + s.consecutiveDown + ' checks in a row' : '') + '</p>'
+          : '') +
+        '<div class="stats">' + stats + '</div>' +
+        stripHTML(s.checks) +
+      '</div>';
+  });
+  document.getElementById('grid').innerHTML = html;
+  if (data.pollIntervalMs) setTimeout(load, data.pollIntervalMs);
+  else setTimeout(load, REFRESH_FALLBACK);
+}
+
+function load(){
+  fetch(API, { cache: 'no-store' })
+    .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function(d){ failStreak = 0; render(d); })
+    .catch(function(err){
+      failStreak++;
+      var b = document.getElementById('banner');
+      b.className = 'down';
+      b.innerHTML = '⚠️ Status API unreachable<small>' + esc(String(err.message || err)) +
+        ' — is the status poller itself down? Retrying…</small>';
+      document.getElementById('meta').textContent = 'status API unreachable ×' + failStreak + ' — retrying';
+      setTimeout(load, REFRESH_FALLBACK);
+    });
+}
+load();
+</script>
+</body>
+</html>
