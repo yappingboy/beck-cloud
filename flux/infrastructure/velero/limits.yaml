@@ -22,6 +22,9 @@ spec:
   hard:
     pods: "12"
     requests.cpu: "1"
-    requests.memory: 3Gi
-    limits.cpu: "5"
-    limits.memory: 8Gi
+    # 2026-12-07: velero server got explicit 256Mi/1Gi (was the 512Mi LimitRange
+    # default) and MinIO 1Gi/2Gi, so raise the ceiling and keep room for the
+    # restic repo-maintenance jobs, which still inherit the 512Mi LimitRange default.
+    requests.memory: 4Gi
+    limits.cpu: "6"
+    limits.memory: 12Gi

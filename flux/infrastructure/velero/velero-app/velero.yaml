@@ -40,6 +40,19 @@ spec:
     # Chart v8.x uses 'upgradeCRDs', not 'enableCRDUpgrade'.
     upgradeCRDs: false
 
+    # 2026-12-07: same LimitRange trap that bit nodeAgent (Sep) and MinIO (today).
+    # No resources block here meant `velero server` inherited the velero-limits
+    # default of 512Mi, while assembling tarballs for ~400 items per run.
+    # Chart v8 puts the server container resources at TOP-LEVEL `resources:`
+    # (templates/deployment.yaml uses `with .Values.resources`), not `velero.resources`.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
+
     # restic/node-agent does filesystem-level backup of PV contents.
     # Chart v8 splits toggle from config: deployNodeAgent enables the daemonset.
     deployNodeAgent: true
