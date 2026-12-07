@@ -23,5 +23,8 @@ spec:
     pods: "4"
     requests.cpu: "2"
     requests.memory: 6Gi
-    limits.cpu: "3"
-    limits.memory: 8Gi
+    # Headroom above crafty's own limits (3 CPU / 8Gi) so short-lived
+    # cert-manager HTTP-01 solver pods (100m / 64Mi) can be admitted;
+    # without it crafty-tls issuance was stuck 6 days (card 1dc07857 audit).
+    limits.cpu: "3200m"
+    limits.memory: 8256Mi
