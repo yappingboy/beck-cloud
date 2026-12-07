@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
       - name: hasher
-        image: ghcr.io/yappingboy/hash@sha256:a9f332d7cb2aff795fa975e7c969d676f17d6ae86ce1f7f3a9c55463c3519c69
+        image: ghcr.io/yappingboy/hash@sha256:1de6a9ebfe946011477980912308e50e7d16f7f73a9213e8e6de12eb9453a0d9
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -75,7 +75,7 @@ spec:
     spec:
       containers:
       - name: url-shortener
-        image: ghcr.io/yappingboy/url-shortener@sha256:6e0b9a7fe7228ebec0f5630e6ad9e9dd4a41d2879d89acff437ba30e889a1750
+        image: ghcr.io/yappingboy/url-shortener@sha256:defcc0a7bebe4b33fe322ca67b12b2bbe39e2e0582bb7518592226a88ab8bd67
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -131,7 +131,7 @@ spec:
     spec:
       containers:
       - name: converter
-        image: ghcr.io/yappingboy/converter@sha256:d9a697d52a1e1faf68f0f0086d28c6ce77ec0aef03d37924b6daf5d0ea77d0b8
+        image: ghcr.io/yappingboy/converter@sha256:613a25e229c4bb664136be38f664b676fbc9ee4e0a4faeeb47e7d5f3fc5b752a
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -187,7 +187,7 @@ spec:
     spec:
       containers:
       - name: markdown-renderer
-        image: ghcr.io/yappingboy/image-editor-api@sha256:48d100ab1bce43595f9ac4c508d88668920dd6302f9300b6b08a6b0088c3cf02
+        image: ghcr.io/yappingboy/image-editor-api@sha256:2988f9da1919a10ddc279493e309e881ce9a022eaf452ade0a7e3022a800e11f
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -245,7 +245,7 @@ spec:
     spec:
       containers:
       - name: image-resize
-        image: ghcr.io/yappingboy/image-editor-api@sha256:48d100ab1bce43595f9ac4c508d88668920dd6302f9300b6b08a6b0088c3cf02
+        image: ghcr.io/yappingboy/image-editor-api@sha256:2988f9da1919a10ddc279493e309e881ce9a022eaf452ade0a7e3022a800e11f
         imagePullPolicy: Always
         volumeMounts:
         - name: data
@@ -342,7 +342,7 @@ spec:
     spec:
       containers:
       - name: cron-jobs
-        image: ghcr.io/yappingboy/cron-jobs@sha256:87258f1bee60d7000b6d9ee3794d5ad2a0687f3fc44fea13bcbdb1d224ac81f3
+        image: ghcr.io/yappingboy/cron-jobs@sha256:5c8d54d0f10e49b1e9531e9cd9eaa5461a91c11370c66a47cb50adcc3db6edbd
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -398,7 +398,7 @@ spec:
     spec:
       containers:
       - name: dns-monitor
-        image: ghcr.io/yappingboy/dns-monitor@sha256:8f4983f157eef8ad0243d0eae3296cb144977240b5dfaa686ce9d5b1d4cd6c58
+        image: ghcr.io/yappingboy/dns-monitor@sha256:ac24ff02048857b95684eac5986586d311a610df799a887ae0dc7c1321017030
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -454,7 +454,7 @@ spec:
     spec:
       containers:
       - name: webhook-relay
-        image: ghcr.io/yappingboy/webhook-relay@sha256:4e489da5d5440f424ad0d2595fe2e613e54076120c3929953c1db464ab894083
+        image: ghcr.io/yappingboy/webhook-relay@sha256:3073c20bb48a1c47a0a09b7c9af0f2eed972ccc1fe0c9b5888edb4ede6c036d3
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -510,7 +510,7 @@ spec:
     spec:
       containers:
       - name: yaml-json-tool
-        image: ghcr.io/yappingboy/yaml-json-tool@sha256:31a53140495e74c51911632807ef0f4c6bb2fb5e5279e2e099ed1dfbb82a7699
+        image: ghcr.io/yappingboy/yaml-json-tool@sha256:641901348cd11b4d5327ca9119cb101862b2087d0349beb2373b1a3d477f6c35
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -566,7 +566,7 @@ spec:
     spec:
       containers:
       - name: qr-generator
-        image: ghcr.io/yappingboy/qr-generator@sha256:79c4cc15801530b511e96ef725837686ff85e44cdfb1233cc23c3c4e2a9d7f10
+        image: ghcr.io/yappingboy/qr-generator@sha256:17a25ad109e71b7ae66ba43da0b11c9ab82f18efa5705ff834766fff9bb193b4
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -622,7 +622,7 @@ spec:
     spec:
       containers:
       - name: image-editor
-        image: ghcr.io/yappingboy/image-editor-api@sha256:48d100ab1bce43595f9ac4c508d88668920dd6302f9300b6b08a6b0088c3cf02
+        image: ghcr.io/yappingboy/image-editor-api@sha256:2988f9da1919a10ddc279493e309e881ce9a022eaf452ade0a7e3022a800e11f
         imagePullPolicy: Always
         volumeMounts:
         - name: data
@@ -719,7 +719,7 @@ spec:
     spec:
       containers:
       - name: beckflow-gateway
-        image: ghcr.io/yappingboy/beckflow@sha256:02eb48bad99dca42479ff991340e290288589fdb74df4a5fed91a1f60b97c147
+        image: ghcr.io/yappingboy/beckflow@sha256:afc2d7ed4f669108e881d7c2f9fc660ef4b9fc8b5643da394c01f2a79ab169f7
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -805,7 +805,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: knitting-slicer
-        image: ghcr.io/yappingboy/knitting-slicer@sha256:81140c061c0420eab23ba74e69125b6e7e801cf8bb939dd3892afb092338214d
+        image: ghcr.io/yappingboy/knitting-slicer@sha256:a3e941a4ef0f5f86034ed882d4754482ce331ffd5da27eaea951623b8ce0ca66
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -869,7 +869,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: knit-studio
-        image: ghcr.io/yappingboy/knit-studio@sha256:180257994a4fad821fd8554d4a924e2da62d936b5a267319c9de947c9f72a191
+        image: ghcr.io/yappingboy/knit-studio@sha256:93a697f20d20d7d0e8fce1ef39a105df168e505567c61ece538a39a1634a56c9
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -948,7 +948,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: echo
-        image: ghcr.io/yappingboy/echo@sha256:ae49eab83a6212751682b10716fbbc0f1e589b536976b70223b00ad84cf407c3
+        image: ghcr.io/yappingboy/echo@sha256:ec2bbd0528638d26d4b4830ebe120b1e079a65be8414e6e72c7a643f29322d21
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -1017,7 +1017,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: pricing
-        image: ghcr.io/yappingboy/pricing@sha256:6f2879af3ef3dc3f30a0cb42b4afa18d5ce04eb5e7e2606f36d8f2b46ff87ca7
+        image: ghcr.io/yappingboy/pricing@sha256:6554db09914afe022ec1445373cb37c4a39eb7e95c8e073955fd578a6ba4e778
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -1099,7 +1099,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: status-page
-        image: ghcr.io/yappingboy/status-page@sha256:ab5d6a52b4192ec6e6c50fd2aa3f0e6c760016a2b9db205cd9b072b0bd7dc034
+        image: ghcr.io/yappingboy/status-page@sha256:14be6b9a2bb35ce16407ab32b9322bf65aaffb6a4eae48bdb4504d133b31c348
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
