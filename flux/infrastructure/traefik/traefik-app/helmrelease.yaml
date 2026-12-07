@@ -58,6 +58,20 @@ spec:
         exposedPort: 443
         tls:
           enabled: true
+    deployment:
+      # Two replicas, one per node (required podAntiAffinity below).
+      # Prerequisite for externalTrafficPolicy: Local — every node that can
+      # receive DNAT'd NodePort traffic must run a local Traefik pod, or
+      # kube-proxy/cilium drops the traffic on nodes without one.
+      replicas: 2
+    affinity:
+      podAntiAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: traefik
+                app.kubernetes.io/instance: traefik-traefik
+            topologyKey: kubernetes.io/hostname
     service:
       enabled: true
       type: NodePort
