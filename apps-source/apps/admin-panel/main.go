@@ -1507,18 +1507,30 @@ func router(w http.ResponseWriter, r *http.Request) {
 				handleLLDAPGroupsCreate(w, r)
 			}
 			return
+		// Group membership has to be matched BEFORE the generic
+		// /groups/lldap/<id> case below. It used to sit after it, so
+		// DELETE /groups/lldap/<gid>/users/<uid> was swallowed by
+		// handleLLDAPGroupDelete, which read the trailing path segment as a
+		// group id and never reached removeUserFromGroup: removing a member
+		// from the admin panel was a silent no-op (verified live 2026-12-07).
+		case strings.HasPrefix(apiPath, "groups/lldap/") && isGroupMembersPath(apiPath):
+			switch r.Method {
+			case "POST":
+				handleLLDAPAddUserToGroup(w, r)
+			case "DELETE":
+				handleLLDAPRemoveUserFromGroup(w, r)
+			case "GET":
+				handleLLDAPGroupMembers(w, r)
+			default:
+				writeAPIMethodNotAllowed(w)
+			}
+			return
 		case strings.HasPrefix(apiPath, "groups/lldap/") && (r.Method == "PATCH" || r.Method == "DELETE"):
 			if r.Method == "PATCH" {
 				handleLLDAPGroupUpdate(w, r)
 			} else {
 				handleLLDAPGroupDelete(w, r)
 			}
-			return
-		case strings.HasPrefix(apiPath, "groups/lldap/") && strings.Contains(apiPath, "/users/") && r.Method == "POST":
-			handleLLDAPAddUserToGroup(w, r)
-			return
-		case strings.HasPrefix(apiPath, "groups/lldap/") && strings.Contains(apiPath, "/users/") && r.Method == "DELETE":
-			handleLLDAPRemoveUserFromGroup(w, r)
 			return
 		}
 
@@ -1901,71 +1913,149 @@ func handleLLDAPGroupDelete(w http.ResponseWriter, r *http.Request) {
 	w.Write(data)
 }
 
+// writeAPIError is the membership handlers' common failure shape: the frontend
+// apiFetch() returns the parsed body, so every error path here must be a JSON
+// object with an "error" key or the panel shows a green toast for a failed call.
+func writeAPIError(w http.ResponseWriter, code int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
+func writeAPIMethodNotAllowed(w http.ResponseWriter) {
+	writeAPIError(w, 405, "method not allowed")
+}
+
+// isGroupMembersPath matches /groups/lldap/<groupId>/users and the
+// /users/<userId> form. The trailing-slash test alone missed the collection
+// path, which has no trailing "/" once the router trims it.
+func isGroupMembersPath(apiPath string) bool {
+	return strings.Contains(apiPath, "/users/") || strings.HasSuffix(apiPath, "/users")
+}
+
+// groupMemberIDs parses api/groups/lldap/<groupId>/users[/<userId>].
+// Returns the numeric group id and the user id (empty for the collection path).
+// A non-numeric group id is an error: the previous hand-rolled parsing quietly
+// defaulted it to 0 and mutated groupId 0 instead of failing.
+func groupMemberIDs(urlPath string) (int, string, error) {
+	parts := strings.Split(strings.Trim(urlPath, "/"), "/")
+	// ["api","groups","lldap","<groupId>","users"] or the same + "<userId>"
+	if len(parts) < 5 || len(parts) > 6 {
+		return 0, "", fmt.Errorf("expected api/groups/lldap/<groupId>/users[/<userId>], got %q", urlPath)
+	}
+	if parts[1] != "groups" || parts[2] != "lldap" || parts[4] != "users" {
+		return 0, "", fmt.Errorf("expected api/groups/lldap/<groupId>/users[/<userId>], got %q", urlPath)
+	}
+	f, ok := parseFloat(parts[3])
+	if !ok {
+		return 0, "", fmt.Errorf("group id must be a number, got %q", parts[3])
+	}
+	userID := ""
+	if len(parts) == 6 {
+		userID = parts[5]
+	}
+	return int(f), userID, nil
+}
+
+// handleLLDAPGroupMembers GET /api/groups/lldap/<groupId>/users
+// Reads through the same groups query the group table uses (known-good shape)
+// and filters locally, rather than guessing at a single-group GraphQL query.
+func handleLLDAPGroupMembers(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "GET" {
+		writeAPIMethodNotAllowed(w)
+		return
+	}
+	groupID, _, err := groupMemberIDs(r.URL.Path)
+	if err != nil {
+		writeAPIError(w, 400, err.Error())
+		return
+	}
+
+	data, err := lldapGraphQL(`query { groups { id displayName users { id email displayName } } }`, nil)
+	if err != nil {
+		writeAPIError(w, 500, err.Error())
+		return
+	}
+
+	var payload struct {
+		Data struct {
+			Groups []struct {
+				ID          int               `json:"id"`
+				DisplayName string            `json:"displayName"`
+				Users       []json.RawMessage `json:"users"`
+			} `json:"groups"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(data, &payload); err != nil {
+		writeAPIError(w, 500, "lldap response parse: "+err.Error())
+		return
+	}
+	for _, g := range payload.Data.Groups {
+		if g.ID == groupID {
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"groupId":     g.ID,
+				"displayName": g.DisplayName,
+				"users":       g.Users,
+			})
+			return
+		}
+	}
+	writeAPIError(w, 404, fmt.Sprintf("group %d not found", groupID))
+}
+
 func handleLLDAPAddUserToGroup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "POST" {
-		w.WriteHeader(405)
+		writeAPIMethodNotAllowed(w)
 		return
 	}
-	pathParts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-	// /api/groups/lldap/<groupId>/users/<userId> => last=userId, second-last=users, third-last=groupId
-	if len(pathParts) < 5 {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(400)
-		json.NewEncoder(w).Encode(map[string]string{"error": "invalid path"})
-		return
-	}
-	userId := pathParts[len(pathParts)-1]
-	groupID := pathParts[len(pathParts)-3]
-
-	query := `mutation AddUserToGroup($userId: String!, $groupId: Int!) { addUserToGroup(userId: $userId, groupId: $groupId) { ok } }`
-	gid := 0
-	if f, ok := parseFloat(groupID); ok {
-		gid = int(f)
-	}
-	data, err := lldapGraphQL(query, map[string]interface{}{"userId": userId, "groupId": gid})
+	groupID, userID, err := groupMemberIDs(r.URL.Path)
 	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(500)
-		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		writeAPIError(w, 400, err.Error())
+		return
+	}
+	if userID == "" {
+		writeAPIError(w, 400, "user id required")
 		return
 	}
 
-	logAudit(w, "lldap-group", "user_added", groupID+"/"+userId)
+	// lldapMutate (not lldapGraphQL) so a GraphQL-level rejection becomes an
+	// HTTP 500 instead of an HTTP 200 with a silent errors array.
+	mutation := `mutation AddUserToGroup($userId: String!, $groupId: Int!) { addUserToGroup(userId: $userId, groupId: $groupId) { ok } }`
+	if _, err := lldapMutate(mutation, map[string]interface{}{"userId": userID, "groupId": groupID}); err != nil {
+		writeAPIError(w, 500, err.Error())
+		return
+	}
+
+	logAudit(w, "lldap-group", "user_added", fmt.Sprintf("%d/%s", groupID, userID))
 	w.Header().Set("Content-Type", "application/json")
-	w.Write(data)
+	json.NewEncoder(w).Encode(map[string]interface{}{"ok": true, "groupId": groupID, "userId": userID})
 }
 
 func handleLLDAPRemoveUserFromGroup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "DELETE" {
-		w.WriteHeader(405)
+		writeAPIMethodNotAllowed(w)
 		return
 	}
-	pathParts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-	if len(pathParts) < 5 {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(400)
-		json.NewEncoder(w).Encode(map[string]string{"error": "invalid path"})
-		return
-	}
-	userId := pathParts[len(pathParts)-1]
-	groupID := pathParts[len(pathParts)-3]
-
-	query := `mutation RemoveUserFromGroup($userId: String!, $groupId: Int!) { removeUserFromGroup(userId: $userId, groupId: $groupId) { ok } }`
-	gid := 0
-	if f, ok := parseFloat(groupID); ok {
-		gid = int(f)
-	}
-	data, err := lldapGraphQL(query, map[string]interface{}{"userId": userId, "groupId": gid})
+	groupID, userID, err := groupMemberIDs(r.URL.Path)
 	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(500)
-		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		writeAPIError(w, 400, err.Error())
+		return
+	}
+	if userID == "" {
+		writeAPIError(w, 400, "user id required")
 		return
 	}
 
-	logAudit(w, "lldap-group", "user_removed", groupID+"/"+userId)
+	mutation := `mutation RemoveUserFromGroup($userId: String!, $groupId: Int!) { removeUserFromGroup(userId: $userId, groupId: $groupId) { ok } }`
+	if _, err := lldapMutate(mutation, map[string]interface{}{"userId": userID, "groupId": groupID}); err != nil {
+		writeAPIError(w, 500, err.Error())
+		return
+	}
+
+	logAudit(w, "lldap-group", "user_removed", fmt.Sprintf("%d/%s", groupID, userID))
 	w.Header().Set("Content-Type", "application/json")
-	w.Write(data)
+	json.NewEncoder(w).Encode(map[string]interface{}{"ok": true, "groupId": groupID, "userId": userID})
 }
 
 func parseFloat(s string) (float64, bool) {

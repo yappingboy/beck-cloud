@@ -229,6 +229,13 @@ async function loadLLDAPGroups() {
         name: g.displayName,
         memberCount: (g.users || []).length,
         users: (g.users || []).map(u => u.email),
+        // The members modal needs LLDAP user ids: removeUserFromGroup keys on
+        // the id, not the email.
+        members: (g.users || []).map(u => ({
+          id: u.id,
+          email: u.email,
+          name: u.displayName || u.email || u.id,
+        })),
       }));
       groupsLoaded = true;
       renderUserFormGroupCheckboxes();
@@ -813,8 +820,12 @@ async function saveUser() {
       }
 
       // Sync group membership
-      await syncUserGroups(editId, checkedGroupNames);
-      showToast('User updated.', 'success');
+      const failures = await syncUserGroups(editId, checkedGroupNames);
+      if (failures.length) {
+        showToast(`Profile saved, but group changes failed — ${failures.join('; ')}`, 'error');
+      } else {
+        showToast('User updated.', 'success');
+      }
     } else {
       // Create new user
       const fname = document.getElementById('user-form-fname')?.value?.trim() || '';
@@ -830,8 +841,12 @@ async function saveUser() {
       }
 
       // Add to selected groups
-      await syncUserGroups(userId, checkedGroupNames);
-      showToast('User created.', 'success');
+      const failures = await syncUserGroups(userId, checkedGroupNames);
+      if (failures.length) {
+        showToast(`User created, but group changes failed — ${failures.join('; ')}`, 'error');
+      } else {
+        showToast('User created.', 'success');
+      }
     }
 
     // Reload
@@ -846,6 +861,9 @@ async function saveUser() {
 }
 
 // Sync user's groups: add new memberships, remove old ones
+// Returns a list of human-readable failures; empty means everything applied.
+// It used to swallow every API error, so a membership change that the backend
+// rejected still looked like a success in the panel.
 async function syncUserGroups(userId, targetGroupNames) {
   if (!groupsLoaded) {
     await loadLLDAPGroups();
@@ -863,14 +881,109 @@ async function syncUserGroups(userId, targetGroupNames) {
   const toAdd = targetGroupNames.filter(n => !currentGroupNames.includes(n));
   const toRemove = currentGroupNames.filter(n => !targetGroupNames.includes(n));
 
+  const failures = [];
   for (const name of toAdd) {
     const gid = nameToId[name];
-    if (gid) await apiAddUserToGroup(gid, userId);
+    if (!gid) { failures.push(`${name}: unknown group id`); continue; }
+    const res = await apiAddUserToGroup(gid, userId);
+    if (res?.error) failures.push(`${name}: ${res.error}`);
   }
   for (const name of toRemove) {
     const gid = nameToId[name];
-    if (gid) await apiRemoveUserFromGroup(gid, userId);
+    if (!gid) { failures.push(`${name}: unknown group id`); continue; }
+    const res = await apiRemoveUserFromGroup(gid, userId);
+    if (res?.error) failures.push(`${name}: ${res.error}`);
   }
+  return failures;
+}
+
+// ===== GROUP MEMBERS MODAL =====
+let membersGroupId = null;
+
+function closeGroupMembers() {
+  membersGroupId = null;
+  closeModal('group-members-modal');
+}
+
+async function openGroupMembers(groupId) {
+  const group = groups.find(g => String(g.id) === String(groupId));
+  if (!group) {
+    showToast('Group not loaded yet.', 'error');
+    return;
+  }
+  membersGroupId = group.id;
+  if (!usersLoaded) await loadLLDAPUsers();
+  renderGroupMembers();
+  openModal('group-members-modal');
+}
+
+function renderGroupMembers() {
+  const group = groups.find(g => String(g.id) === String(membersGroupId));
+  const title = document.getElementById('group-members-title');
+  const body = document.getElementById('group-members-body');
+  const select = document.getElementById('group-members-add-select');
+  const count = document.getElementById('group-members-count');
+  if (!group || !body || !select) return;
+
+  title.textContent = `Members · ${group.name}`;
+  const members = group.members || [];
+  count.textContent = `${members.length} member${members.length === 1 ? '' : 's'}`;
+
+  body.innerHTML = members.length
+    ? members.map(m => `
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.375rem 0; border-bottom:1px solid var(--border-subtle);">
+        <span>${escapeHtml(m.name)}<br><span style="font-size:0.75rem; color:var(--text-tertiary)">${escapeHtml(m.id)}</span></span>
+        <button class="btn btn-danger btn-sm" onclick="removeGroupMember('${escapeHtml(m.id)}')">Remove</button>
+      </div>
+    `).join('')
+    : `<div class="empty-state">No members in this group yet.</div>`;
+
+  const memberIds = new Set(members.map(m => String(m.id)));
+  const candidates = users
+    .filter(u => !memberIds.has(String(u.id)))
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  select.innerHTML = candidates.length
+    ? candidates.map(u => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)} (${escapeHtml(u.id)})</option>`).join('')
+    : `<option value="">Every user is already a member</option>`;
+}
+
+// Membership only lives in LLDAP, so both caches have to be re-read after a
+// change or the group table and user badges keep showing the old membership.
+async function refreshMembershipCaches() {
+  groupsLoaded = false;
+  usersLoaded = false;
+  await loadLLDAPGroups();
+  await loadLLDAPUsers();
+  renderGroups();
+  renderUsers();
+}
+
+async function addGroupMember() {
+  const userId = document.getElementById('group-members-add-select')?.value;
+  if (!membersGroupId || !userId) {
+    showToast('Pick a user to add.', 'info');
+    return;
+  }
+  const res = await apiAddUserToGroup(membersGroupId, userId);
+  if (res?.error) {
+    showToast(res.error, 'error');
+    return;
+  }
+  showToast(`Added ${userId} to group.`, 'success');
+  await refreshMembershipCaches();
+  renderGroupMembers();
+}
+
+async function removeGroupMember(userId) {
+  if (!membersGroupId || !userId) return;
+  const res = await apiRemoveUserFromGroup(membersGroupId, userId);
+  if (res?.error) {
+    showToast(res.error, 'error');
+    return;
+  }
+  showToast(`Removed ${userId} from group.`, 'success');
+  await refreshMembershipCaches();
+  renderGroupMembers();
 }
 
 async function deleteUser(id) {
@@ -922,6 +1035,7 @@ function renderGroups() {
       <td style="font-size:0.75rem; color:var(--text-tertiary)">${(g.users || []).slice(0,3).map(u => escapeHtml(u)).join(', ')}${g.memberCount > 3 ? '...' : ''}</td>
       <td>
         <div style="display:flex; gap:0.375rem;">
+          <button class="btn btn-secondary btn-sm" onclick="openGroupMembers('${g.id}')">Members</button>
           <button class="btn btn-secondary btn-sm" onclick="editGroup('${g.id}')">Edit</button>
           <button class="btn btn-danger btn-sm" onclick="deleteGroup('${g.id}')">Delete</button>
         </div>
