@@ -42,7 +42,7 @@ spec:
       - name: ghcr-credentials
       containers:
       - name: gateway
-        image: ghcr.io/yappingboy/becklab-landing@sha256:42bef44e494eaa04147931f397016a83b99b354029355dc896d0edea23d5ccf8
+        image: ghcr.io/yappingboy/becklab-landing@sha256:fc65ebc4cc4bfd8b846782923a420866ed50b49bc2578bba451c3baf46fa8daf
         securityContext:
           runAsGroup: 1000
           capabilities:
