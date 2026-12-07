@@ -23,7 +23,7 @@ spec:
     spec:
       containers:
       - name: nginx
-        image: ghcr.io/yappingboy/emdr@sha256:8a680d927ed71935435f2b45ae8bfd1f9beecfbf241461c7cbca556fcc9f63f6
+        image: ghcr.io/yappingboy/emdr@sha256:ff33fab7688ea8bf68b2852ac4fe42a490ae0ca214d8c308f6ef51c8eda0de8c
         imagePullPolicy: Always
         ports:
         - containerPort: 80
