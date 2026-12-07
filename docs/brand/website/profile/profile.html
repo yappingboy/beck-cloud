@@ -1286,7 +1286,68 @@
 
       .session-meta { flex-direction: column; gap: 0.25rem; }
       .session-item { flex-wrap: wrap; }
+
+      .al-time { white-space: normal; }
+      .al-item { padding: 0.75rem 1rem; }
     }
+
+    /* ============================================================
+       SECTION: Linked Accounts + Activity log (card fc6903fa)
+       ============================================================ */
+    .la-actions { display: flex; align-items: center; gap: 0.5rem; }
+    .la-unlink-btn { font-size: 0.75rem; }
+    .la-foot { font-size: 0.75rem; color: var(--text-tertiary); padding: 0.875rem 1.25rem; border-top: 1px solid var(--border-default); line-height: 1.5; }
+    .la-foot-warn { color: var(--status-warning); }
+
+    .al-list { list-style: none; margin: 0; padding: 0; }
+    .al-item {
+      display: flex;
+      gap: 0.875rem;
+      align-items: flex-start;
+      padding: 0.875rem 1.25rem;
+      border-bottom: 1px solid var(--border-default);
+    }
+    .al-list .al-item:last-child { border-bottom: none; }
+    .al-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: rgba(124, 92, 252, 0.12);
+      color: var(--brand-secondary);
+    }
+    .al-icon svg {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .al-icon-login { background: rgba(96, 165, 250, 0.12); color: var(--status-info); }
+    .al-icon-error { background: rgba(239, 68, 68, 0.12); color: var(--status-error); }
+    .al-icon-account { background: rgba(74, 222, 128, 0.12); color: var(--status-success); }
+    .al-body { flex: 1; min-width: 0; }
+    .al-label {
+      font-family: var(--font-heading);
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .al-detail { font-size: 0.75rem; color: var(--text-tertiary); margin-top: 0.125rem; word-break: break-word; }
+    .al-detail .al-reason { color: var(--status-error); }
+    .al-time {
+      text-align: right;
+      font-size: 0.75rem;
+      color: var(--text-tertiary);
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .al-time small { display: block; font-size: 0.6875rem; opacity: 0.75; margin-top: 0.125rem; }
   </style>
 </head>
 <body>
@@ -1339,6 +1400,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
           Active Sessions
         </a></li>
+        <li><a href="#tab-activity" data-tab="tab-activity">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          Activity
+        </a></li>
         <li><a href="#tab-security" data-tab="tab-security">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           Security
@@ -1353,7 +1418,7 @@
       <ul class="sidebar-nav">
         <li><a href="#tab-links" data-tab="tab-links">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-          Account Links
+          Linked Accounts
         </a></li>
         <li><a href="#tab-request" data-tab="tab-request">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -1393,8 +1458,9 @@
         <button class="tab-btn" data-tab="tab-security" role="tab" aria-selected="false">Security</button>
         <button class="tab-btn" data-tab="tab-groups" role="tab" aria-selected="false">Groups</button>
         <button class="tab-btn" data-tab="tab-sessions" role="tab" aria-selected="false">Sessions</button>
+        <button class="tab-btn" data-tab="tab-activity" role="tab" aria-selected="false">Activity</button>
         <button class="tab-btn" data-tab="tab-tickets" role="tab" aria-selected="false">Tickets</button>
-        <button class="tab-btn" data-tab="tab-links" role="tab" aria-selected="false">Links</button>
+        <button class="tab-btn" data-tab="tab-links" role="tab" aria-selected="false">Linked</button>
         <button class="tab-btn" data-tab="tab-notifications" role="tab" aria-selected="false">Notifications</button>
         <button class="tab-btn" data-tab="tab-request" role="tab" aria-selected="false">Request</button>
       </div>
@@ -1697,6 +1763,32 @@
       </div>
 
       <!-- =============================================
+           TAB: Activity log (live, Keycloak event store, card fc6903fa)
+           ============================================= -->
+      <div class="tab-panel" id="tab-activity">
+        <div class="page-header">
+          <h1>Activity</h1>
+          <p>Recent sign-ins and account changes on your BeckCloud account.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Recent Activity</h2>
+              <span class="card-subtitle" id="al-subtitle">Loading…</span>
+            </div>
+            <button class="btn-sm" id="al-refresh-btn">Refresh</button>
+          </div>
+          <div class="card-body" style="padding:0;">
+            <ul class="al-list" id="al-list">
+              <li><div class="empty-state"><p>Loading activity…</p></div></li>
+            </ul>
+          </div>
+          <div class="la-foot" id="al-note"></div>
+        </div>
+      </div>
+
+      <!-- =============================================
            TAB: Security (2FA + Login Audit)
            ============================================= -->
       <div class="tab-panel" id="tab-security">
@@ -1859,89 +1951,26 @@
       </div>
 
       <!-- =============================================
-           TAB: OAuth2/Keycloak Account Links
+           TAB: Linked Accounts (live, Keycloak federation + IdP links, card fc6903fa)
            ============================================= -->
       <div class="tab-panel" id="tab-links">
         <div class="page-header">
-          <h1>Account Links</h1>
-          <p>Connect external OAuth2/Keycloak accounts for seamless single sign-on.</p>
+          <h1>Linked Accounts</h1>
+          <p>External identities connected to your BeckCloud sign-in.</p>
         </div>
 
         <div class="card">
           <div class="card-header">
             <div>
-              <h2>Connected Accounts</h2>
-              <span class="card-subtitle">Manage OAuth2 and external identity providers</span>
+              <h2>Connected Identities</h2>
+              <span class="card-subtitle" id="la-subtitle">Loading…</span>
             </div>
+            <button class="btn-sm" id="la-refresh-btn">Refresh</button>
           </div>
-          <div class="card-body">
-
-            <div class="link-item">
-              <div class="link-icon connected">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.865 8.166 6.839 9.489.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.604-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.463-1.11-1.463-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.578 9.578 0 0 1 12 6.836c.85.004 1.705.114 2.504.336 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.578.688.48C19.138 20.161 22 16.416 22 12c0-5.523-4.477-10-10-10z"/></svg>
-              </div>
-              <div class="link-info">
-                <div class="link-name">GitHub</div>
-                <div class="link-desc">Used for repository access and OpenClaw AI integration</div>
-              </div>
-              <div class="link-action">
-                <span class="btn-connected">Connected</span>
-              </div>
-            </div>
-
-            <div class="link-item">
-              <div class="link-icon connected">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M22.675 0h-21.35C.6 0 0 .6 0 1.325v21.351C0 23.4.6 24 1.325 24H11.15v-9.274H8.076V11.15h3.074V8.53c0-3.04 1.832-4.717 4.558-4.717 1.3 0 2.655.232 2.655.232v2.923H16.65c-1.437 0-1.885.893-1.885 1.81V11.15h3.193l-.51 2.576h-2.683V24h4.573C23.4 24 24 23.4 24 22.675V1.325C24 .6 23.4 0 22.675 0z"/></svg>
-              </div>
-              <div class="link-info">
-                <div class="link-name">GitLab</div>
-                <div class="link-desc">CI/CD pipeline access and container registry</div>
-              </div>
-              <div class="link-action">
-                <span class="btn-connected">Connected</span>
-              </div>
-            </div>
-
-            <div class="link-item">
-              <div class="link-icon disconnected">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.956.556-2.01.96-3.127 1.184A4.92 4.92 0 0015.435 2c-2.742 0-4.963 2.22-4.963 4.96 0 .388.044.765.127 1.13C7.348 7.98 3.837 6.107 1.64 3.214a4.918 4.918 0 001.525 6.574 4.907 4.907 0 01-2.247-.622c-.056.212-.087.433-.087.656 0 2.397 1.716 4.39 4.078 4.84a5.064 5.064 0 01-2.234.084c.63 1.967 2.456 3.4 4.613 3.436A9.874 9.874 0 010 19.544a13.94 13.94 0 007.548 2.212c9.057 0 14.01-7.503 14.01-14.01 0-.213-.005-.425-.014-.636A9.935 9.935 0 0024 4.593l-.047-.023z"/></svg>
-              </div>
-              <div class="link-info">
-                <div class="link-name">Twitter / X</div>
-                <div class="link-desc">Social feed integration and notification forwarding</div>
-              </div>
-              <div class="link-action">
-                <button class="btn-connect">Connect</button>
-              </div>
-            </div>
-
-            <div class="link-item">
-              <div class="link-icon disconnected">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
-              </div>
-              <div class="link-info">
-                <div class="link-name">LinkedIn</div>
-                <div class="link-desc">Professional profile and networking</div>
-              </div>
-              <div class="link-action">
-                <button class="btn-connect">Connect</button>
-              </div>
-            </div>
-
-            <div class="link-item">
-              <div class="link-icon disconnected">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.374 0 0 5.373 0 12c0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23A11.509 11.509 0 0112 5.803c1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576C20.566 21.797 24 17.3 24 12c0-6.627-5.373-12-12-12z"/></svg>
-              </div>
-              <div class="link-info">
-                <div class="link-name">GitHub (OAuth2)</div>
-                <div class="link-desc">OAuth2 login via GitHub — separate from the API link above</div>
-              </div>
-              <div class="link-action">
-                <button class="btn-connect">Connect</button>
-              </div>
-            </div>
-
+          <div class="card-body" id="la-body" style="padding:0;">
+            <div class="empty-state"><p>Loading linked accounts…</p></div>
           </div>
+          <div class="la-foot" id="la-note"></div>
         </div>
       </div>
 
@@ -3389,6 +3418,221 @@
         if (tab) tab.click();
       });
       load();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  })();
+  </script>
+  <!-- ========== LINKED ACCOUNTS + ACTIVITY LOG (live, Keycloak, card fc6903fa) ========== -->
+  <script>
+  (function () {
+    'use strict';
+    // Replaces the old static Account Links mock with real data:
+    //   GET    /api/profile/linked-accounts   (LDAP federation + IdP links)
+    //   DELETE /api/profile/linked-accounts/:alias (unlink)
+    //   GET    /api/profile/activity          (Keycloak user + admin event store)
+    function $id(id) { return document.getElementById(id); }
+    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+
+    function emptyBox(msg, sub) {
+      return '<div class="empty-state"><p>' + msg + '</p>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
+    }
+
+    function relTime(iso) {
+      var t = Date.parse(iso);
+      if (isNaN(t)) return '';
+      var s = Math.max(0, (Date.now() - t) / 1000);
+      if (s < 60) return 'just now';
+      if (s < 3600) return Math.floor(s / 60) + ' min ago';
+      if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+      if (s < 86400 * 30) return Math.floor(s / 86400) + ' d ago';
+      return new Date(t).toISOString().slice(0, 10);
+    }
+
+    function absTime(iso) {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      return d.toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+    }
+
+    var SVG_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+    var ICONS = {
+      directory: SVG_OPEN + '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>',
+      idp: SVG_OPEN + '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+      login: SVG_OPEN + '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>',
+      security: SVG_OPEN + '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+      account: SVG_OPEN + '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+      error: SVG_OPEN + '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+    };
+
+    // ---------------- Linked accounts ----------------
+    function signedOutLinked() {
+      var b = $id('la-body');
+      if (b) b.innerHTML = emptyBox('Sign in to see your linked accounts', 'Portal login: <a href="/portal" style="color:var(--brand-secondary)">becklab.cloud/portal</a>');
+      var s = $id('la-subtitle'); if (s) s.textContent = 'Not signed in';
+    }
+
+    function linkRow(o) {
+      return '<div class="link-item">'
+        + '<div class="link-icon ' + (o.linked ? 'connected' : 'disconnected') + '">' + o.icon + '</div>'
+        + '<div class="link-info"><div class="link-name">' + o.name + '</div>'
+        + '<div class="link-desc">' + o.desc + '</div></div>'
+        + '<div class="link-action">' + o.action + '</div></div>';
+    }
+
+    function renderLinked(data) {
+      var body = $id('la-body');
+      if (!body) return;
+      var rows = '';
+      var dir = data.directory || {};
+      if (dir.linked) {
+        rows += linkRow({
+          linked: true,
+          icon: ICONS.directory,
+          name: esc(dir.name || 'Directory') + ' <span class="ga-src ga-src-lldap">directory</span>',
+          desc: esc(dir.description || 'Account directory federation.')
+            + (dir.externalId ? '<br><span style="font-family:monospace;font-size:0.6875rem;">id: ' + esc(dir.externalId) + '</span>' : ''),
+          action: '<span class="btn-connected">Linked</span>'
+        });
+      }
+      (data.providers || []).forEach(function (p) {
+        var action;
+        if (p.linked) {
+          action = '<span class="btn-connected">Linked</span> '
+            + '<button class="btn-revoke la-unlink-btn" data-alias="' + esc(p.alias) + '">Unlink</button>';
+        } else if (p.connectUrl) {
+          action = '<a class="btn-connect" href="' + esc(p.connectUrl) + '">Link</a>';
+        } else {
+          action = '<span class="card-subtitle">Disabled</span>';
+        }
+        rows += linkRow({
+          linked: p.linked,
+          icon: ICONS.idp,
+          name: esc(p.name),
+          desc: (p.linked
+            ? 'Linked as <strong>' + esc(p.externalUsername || p.alias) + '</strong>'
+            : 'Sign in with ' + esc(p.name) + ' once to link it to this account.'),
+          action: action
+        });
+      });
+      body.innerHTML = rows || emptyBox('No linked identities found', 'Your account exists, but no directory or provider link could be read.');
+
+      var sub = $id('la-subtitle');
+      var nLinked = (dir.linked ? 1 : 0) + (data.providers || []).filter(function (p) { return p.linked; }).length;
+      if (sub) sub.textContent = nLinked === 1 ? '1 connected identity' : nLinked + ' connected identities';
+
+      var note = $id('la-note');
+      if (note) {
+        var bits = [];
+        if (data.sources && data.sources.federation && data.sources.federation !== 'ok') bits.push('Directory status unavailable \u2014 ' + esc(data.sources.federation));
+        if (!(data.providers || []).length) bits.push('No external sign-in providers are configured on this SSO realm yet \u2014 when one is added (Google, GitHub, any OIDC/SAML IdP) it will appear here for you to link.');
+        bits.push('External identities are managed by Keycloak; your username, email and password stay in the LLDAP directory.');
+        note.textContent = bits.join(' ');
+        note.className = 'la-foot' + (data.sources && data.sources.federation && data.sources.federation !== 'ok' ? ' la-foot-warn' : '');
+      }
+
+      body.querySelectorAll('.la-unlink-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () { unlink(btn.getAttribute('data-alias'), btn); });
+      });
+    }
+
+    async function unlink(alias, btn) {
+      if (!window.confirm('Unlink ' + alias + ' from your account? You will not be able to sign in with it until you link it again.')) return;
+      if (btn) { btn.disabled = true; btn.textContent = 'Unlinking…'; }
+      try {
+        var res = await fetch('/api/profile/linked-accounts/' + encodeURIComponent(alias), { method: 'DELETE', credentials: 'same-origin' });
+        if (res.ok) { loadLinked(); return; }
+        var payload = {};
+        try { payload = await res.json(); } catch (e) { /* ignore */ }
+        if (btn) { btn.disabled = false; btn.textContent = 'Unlink'; }
+        alert(payload.error || ('Unlink failed (HTTP ' + res.status + ')'));
+      } catch (e) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Unlink'; }
+        alert('Unlink failed: ' + e.message);
+      }
+    }
+
+    async function loadLinked() {
+      var body = $id('la-body');
+      if (!body) return;
+      var res;
+      try {
+        res = await fetch('/api/profile/linked-accounts', { credentials: 'same-origin' });
+      } catch (e) { signedOutLinked(); return; }
+      if (res.status === 401) { signedOutLinked(); return; }
+      var payload = {};
+      try { payload = await res.json(); } catch (e) { payload = {}; }
+      if (!res.ok || !payload.result) {
+        body.innerHTML = emptyBox('Linked accounts temporarily unavailable', esc(payload.error || ('HTTP ' + res.status)));
+        return;
+      }
+      renderLinked(payload.result);
+    }
+
+    // ---------------- Activity log ----------------
+    function renderActivity(data) {
+      var box = $id('al-list');
+      if (!box) return;
+      var events = data.events || [];
+      var sub = $id('al-subtitle');
+      if (sub) sub.textContent = events.length === 1 ? '1 recent event' : events.length + ' recent events';
+      if (!events.length) {
+        box.innerHTML = '<li>' + emptyBox('No recent activity', 'Sign-ins, failed sign-ins and account changes appear here. Try signing out and back in to see your first entry.') + '</li>';
+      } else {
+        box.innerHTML = events.map(function (e) {
+          var kind = e.kind === 'login' ? 'login' : e.kind === 'account' ? 'account' : e.kind === 'error' ? 'error' : 'security';
+          var parts = [];
+          if (e.client) parts.push(esc(e.client));
+          if (e.source === 'keycloak-admin-events') parts.push('administrator action');
+          if (e.ip) parts.push(esc(e.ip));
+          var detail = parts.join(' · ');
+          if (e.reason) detail += ' <span class="al-reason">\u00b7 ' + esc(e.reason) + '</span>';
+          return '<li class="al-item">'
+            + '<div class="al-icon al-icon-' + kind + '">' + (ICONS[kind] || ICONS.security) + '</div>'
+            + '<div class="al-body"><div class="al-label">' + esc(e.label) + '</div>'
+            + (detail ? '<div class="al-detail">' + detail + '</div>' : '') + '</div>'
+            + '<div class="al-time">' + relTime(e.at) + '<small>' + absTime(e.at) + '</small></div>'
+            + '</li>';
+        }).join('');
+      }
+      var note = $id('al-note');
+      if (note) {
+        var src = data.sources || {};
+        var head = [];
+        if (src.events && src.events !== 'ok') head.push('Sign-in events unavailable \u2014 ' + esc(src.events));
+        if (src.adminEvents && src.adminEvents !== 'ok') head.push('Change events unavailable \u2014 ' + esc(src.adminEvents));
+        var tail = 'Keycloak event store \u00b7 retained ' + (data.retentionDays || 90) + ' days \u00b7 portal sign-ins are recorded at the gateway, so their source IP may reflect the gateway rather than your device.';
+        note.innerHTML = (head.length ? '<span class="la-foot-warn">' + head.join(' ') + '</span> ' : '') + esc(tail);
+      }
+    }
+
+    function signedOutActivity() {
+      var box = $id('al-list');
+      if (box) box.innerHTML = '<li>' + emptyBox('Sign in to see your activity log', 'Portal login: <a href="/portal" style="color:var(--brand-secondary)">becklab.cloud/portal</a>') + '</li>';
+      var sub = $id('al-subtitle'); if (sub) sub.textContent = 'Not signed in';
+    }
+
+    async function loadActivity() {
+      var box = $id('al-list');
+      if (!box) return;
+      var res;
+      try {
+        res = await fetch('/api/profile/activity?limit=25', { credentials: 'same-origin' });
+      } catch (e) { signedOutActivity(); return; }
+      if (res.status === 401) { signedOutActivity(); return; }
+      var payload = {};
+      try { payload = await res.json(); } catch (e) { payload = {}; }
+      if (!res.ok || !payload.result) {
+        box.innerHTML = '<li>' + emptyBox('Activity log temporarily unavailable', esc(payload.error || ('HTTP ' + res.status))) + '</li>';
+        return;
+      }
+      renderActivity(payload.result);
+    }
+
+    function init() {
+      var lr = $id('la-refresh-btn'); if (lr) lr.addEventListener('click', loadLinked);
+      var ar = $id('al-refresh-btn'); if (ar) ar.addEventListener('click', loadActivity);
+      loadLinked();
+      loadActivity();
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   })();

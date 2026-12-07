@@ -594,6 +594,7 @@ app.post('/api/auth/login', async (req, res) => {
         return res.status(401).json({ error: 'User not found' });
       }
       req.session.user = sessionUser;
+      appendAuditLine(`auth.login user=${username} ip=${req.ip || 'unknown'} at=${new Date().toISOString()}`);
 
       return res.json({
         status: 'success',
@@ -634,6 +635,7 @@ app.post('/api/auth/login', async (req, res) => {
       // Never lock anyone out over a factor-listing hiccup, but say so loudly.
       console.error(`MFA factor check failed for ${username}: ${err.message}`);
     }
+    appendAuditLine(`auth.login_failed user=${username} ip=${req.ip || 'unknown'} at=${new Date().toISOString()}`);
     return res.status(401).json({ error: 'Invalid credentials' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -695,6 +697,7 @@ app.get('/api/auth/callback', async (req, res) => {
 });
 
 app.post('/api/auth/logout', requireAuth, (req, res) => {
+  appendAuditLine(`auth.logout user=${req.session.user.username} ip=${req.ip || 'unknown'} at=${new Date().toISOString()}`);
   req.session.destroy((err) => {
     if (err) return res.status(500).json({ error: 'Logout failed' });
     res.json({ status: 'success' });
@@ -1692,6 +1695,306 @@ app.delete('/api/profile/mfa/:credentialId', requireAuth, async (req, res) => {
     await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/users/${userId}/credentials/${cid}`, 'DELETE');
     appendAuditLine(`profile.mfa_remove user=${username} credential=${cid} at=${new Date().toISOString()}`);
     res.json({ status: 'success', result: { removed: true } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// API Routes — Linked accounts + activity log (card fc6903fa)
+//
+// Linked accounts: external identities attached to the Keycloak user —
+//   * identity-provider links: GET admin users/{id}/federated-identity
+//     (live-proven on KC 26.0: the SINGULAR path answers; the documented
+//     plural one 404s on this build),
+//   * configured external providers: GET admin identity-provider/instances
+//     (26.x instance path; /identity-providers 404s here too),
+//   * the LDAP federation (LLDAP) backing every homelab account: the user's
+//     federationLink resolved against the realm's UserStorageProvider.
+// Activity log: the Keycloak event store,
+//   * user events   GET admin/realms/{r}/events?user={id}&type=…
+//     (LOGIN / LOGIN_ERROR / LOGOUT / …; verified live: ROPC sign-ins DO emit
+//     LOGIN, failed ones LOGIN_ERROR with an `error` field),
+//   * admin events  GET admin/realms/{r}/admin-events?resource={id}
+//     (UPDATE on users/{id}; ACTION on users/{id}/reset-password → password
+//     changes; representation carries resourceType "USER", not a URN).
+// The homelab realm ships with events DISABLED, so a one-time, idempotent
+// realm PUT enables them with a 90-day retention before the first read.
+// ---------------------------------------------------------------------------
+let kcEventsEnabledCache = false;
+
+async function ensureRealmEventsEnabled() {
+  if (kcEventsEnabledCache) return;
+  const realm = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}`);
+  if (!realm) return;
+  if (realm.eventsEnabled && realm.adminEventsEnabled && realm.adminEventsDetailsEnabled) {
+    kcEventsEnabledCache = true;
+    return;
+  }
+  await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}`, 'PUT', {
+    ...realm,
+    eventsEnabled: true,
+    adminEventsEnabled: true,
+    adminEventsDetailsEnabled: true,
+    eventsExpiration: realm.eventsExpiration && realm.eventsExpiration > 0 ? realm.eventsExpiration : 90 * 86400,
+  });
+  kcEventsEnabledCache = true;
+  appendAuditLine(`events.enabled realm=${KEYCLOAK_REALM} at=${new Date().toISOString()}`);
+}
+
+// clientId → display name (for showing "signed in to <app>"); 60s cache.
+let kcClientNames = { at: 0, map: {} };
+async function clientDisplayName(clientId) {
+  if (!clientId) return null;
+  if (!Object.keys(kcClientNames.map).length || Date.now() - kcClientNames.at > 60000) {
+    try {
+      const clients = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/clients?first=0&max=1000`);
+      const map = {};
+      for (const c of clients || []) map[c.clientId] = c.name || c.clientId;
+      kcClientNames = { at: Date.now(), map };
+    } catch { /* fall back to raw client ids */ }
+  }
+  return kcClientNames.map[clientId] || clientId;
+}
+
+// --- Activity log -----------------------------------------------------------
+// Whitelisted user-event types (raw store also carries CODE_TO_TOKEN /
+// REFRESH_TOKEN / identity-broker noise nobody wants on a personal log).
+// Verified live: repeated type= params filter server-side; every type here
+// must be a real EventType enum in KC 26.0 or the endpoint 500s (proven).
+const ACTIVITY_USER_EVENT_TYPES = [
+  'LOGIN', 'LOGIN_ERROR', 'LOGOUT', 'REGISTER',
+  'RESET_PASSWORD', 'UPDATE_PASSWORD',
+  'UPDATE_EMAIL', 'VERIFY_EMAIL',
+  'REMOVE_TOTP', 'UPDATE_TOTP',
+  'GRANT_CONSENT', 'REVOKE_GRANT',
+  'SEND_RESET_PASSWORD', 'UPDATE_CONSENT',
+];
+const USER_EVENT_LABELS = {
+  LOGIN: { label: 'Signed in', kind: 'login' },
+  LOGOUT: { label: 'Signed out', kind: 'login' },
+  LOGIN_ERROR: { label: 'Failed sign-in attempt', kind: 'error' },
+  REGISTER: { label: 'Account registered', kind: 'account' },
+  RESET_PASSWORD: { label: 'Password reset', kind: 'security' },
+  UPDATE_PASSWORD: { label: 'Password changed', kind: 'security' },
+  UPDATE_EMAIL: { label: 'Email address changed', kind: 'security' },
+  VERIFY_EMAIL: { label: 'Email address verified', kind: 'security' },
+  REMOVE_TOTP: { label: 'MFA credential removed', kind: 'security' },
+  UPDATE_TOTP: { label: 'MFA credential updated', kind: 'security' },
+  GRANT_CONSENT: { label: 'App access granted', kind: 'security' },
+  REVOKE_GRANT: { label: 'App access revoked', kind: 'security' },
+  SEND_RESET_PASSWORD: { label: 'Password reset email sent', kind: 'security' },
+  UPDATE_CONSENT: { label: 'App access updated', kind: 'security' },
+};
+const KC_ERROR_REASONS = {
+  invalid_user_credentials: 'invalid username or password',
+  invalid_grant: 'sign-in attempt expired or was already used',
+  invalid_code: 'invalid sign-in code',
+  invalid_client: 'untrusted app credentials',
+  revoked: 'session revoked',
+};
+
+function describeAdminEvent(e) {
+  const path = String(e.resourcePath || '');
+  const op = String(e.operationType || '');
+  if (/\/reset-password$/.test(path)) return { label: 'Password changed', kind: 'security' };
+  if (/\/credentials/.test(path)) return { label: 'Credential change (MFA / password)', kind: 'security' };
+  if (e.resourceType === 'GROUP' || /\/groups/.test(path)) return { label: 'Group membership changed', kind: 'account' };
+  if (e.resourceType === 'USER') {
+    if (op === 'DELETE') return { label: 'Account deleted by administrator', kind: 'security' };
+    if (op === 'CREATE') return { label: 'Account created by administrator', kind: 'account' };
+    if (op === 'UPDATE') return { label: 'Account updated by administrator', kind: 'security' };
+    return { label: `Administrator action (${op})`, kind: 'security' };
+  }
+  return { label: `${op} ${String(e.resourceType || 'resource').toLowerCase()} (administrator)`, kind: 'account' };
+}
+
+async function userActivityEvents(userId, limit) {
+  const q = [`user=${encodeURIComponent(userId)}`]
+    .concat(ACTIVITY_USER_EVENT_TYPES.map((t) => `type=${encodeURIComponent(t)}`))
+    .concat([`first=0`, `max=${limit}`]).join('&');
+  const rows = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/events?${q}`);
+  const out = [];
+  for (const e of Array.isArray(rows) ? rows : []) {
+    const meta = USER_EVENT_LABELS[e.type] || { label: String(e.type || 'Event').replace(/_/g, ' ').toLowerCase(), kind: 'account' };
+    out.push({
+      at: e.time ? new Date(e.time).toISOString() : null,
+      label: meta.label,
+      kind: meta.kind,
+      client: await clientDisplayName(e.clientId),
+      ip: e.ipAddress || null,
+      reason: e.error ? (KC_ERROR_REASONS[e.error] || e.error) : null,
+      source: 'keycloak-events',
+    });
+  }
+  return out;
+}
+
+async function adminActivityEvents(userId, limit) {
+  // resource= matches USER events exactly (users/{id}[/reset-password]).
+  // Group-membership admin events land under the GROUP resource id and are
+  // out of scope — in this deployment memberships change in LLDAP, not via
+  // the Keycloak admin API.
+  const rows = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/admin-events?resource=${encodeURIComponent(userId)}&first=0&max=${limit}`);
+  const out = [];
+  for (const e of Array.isArray(rows) ? rows : []) {
+    const meta = describeAdminEvent(e);
+    out.push({
+      at: e.time ? new Date(e.time).toISOString() : null,
+      label: meta.label,
+      kind: meta.kind,
+      client: null,
+      ip: (e.authDetails && e.authDetails.ipAddress) || null,
+      reason: e.error || null,
+      source: 'keycloak-admin-events',
+    });
+  }
+  return out;
+}
+
+app.get('/api/profile/activity', requireAuth, async (req, res) => {
+  try {
+    const limit = Math.min(50, Math.max(5, parseInt(req.query.limit || '25', 10) || 25));
+    const username = req.session.user.username;
+
+    // Self-heal the realm setting once per process; failures must not block
+    // reads of whatever is already stored.
+    try { await ensureRealmEventsEnabled(); } catch (err) { console.error(`event-store enable failed: ${err.message}`); }
+
+    const userId = await keycloakUserIdByUsername(username);
+    const sources = { events: 'ok', adminEvents: 'ok' };
+    let events = [];
+    try { events = events.concat(await userActivityEvents(userId, limit)); } catch (err) { sources.events = `error: ${err.message}`; }
+    try { events = events.concat(await adminActivityEvents(userId, limit)); } catch (err) { sources.adminEvents = `error: ${err.message}`; }
+    if (sources.events !== 'ok' && sources.adminEvents !== 'ok') {
+      return res.status(502).json({ error: 'Event store unavailable', sources });
+    }
+    events.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+    res.json({
+      status: 'success',
+      result: {
+        username,
+        events: events.slice(0, limit),
+        sources,
+        retentionDays: 90,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Linked accounts ---------------------------------------------------------
+const IDP_PROVIDER_LABELS = {
+  google: 'Google', github: 'GitHub', gitlab: 'GitLab', bitbucket: 'Bitbucket',
+  microsoft: 'Microsoft', apple: 'Apple', facebook: 'Facebook', linkedin: 'LinkedIn',
+  paypal: 'PayPal', amazon: 'Amazon', stackoverflow: 'Stack Overflow',
+  oidc: 'External OIDC provider', saml: 'SAML 2.0',
+  keycloak_oidc: 'External Keycloak (OIDC)', keycloak_saml: 'External Keycloak (SAML)',
+};
+
+function idpConnectUrl(req, alias) {
+  // First browser sign-in through the provider links it to the account
+  // (Keycloak creates the federated identity on the brokered login).
+  const params = new URLSearchParams({
+    client_id: 'beckcloud-web',
+    redirect_uri: `${appOrigin(req)}/profile`,
+    response_type: 'code',
+    scope: 'openid',
+    state: crypto.randomBytes(16).toString('hex'),
+    kc_idp_hint: alias,
+  });
+  return `${KEYCLOAK_PUBLIC_URL}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/auth?${params}`;
+}
+
+app.get('/api/profile/linked-accounts', requireAuth, async (req, res) => {
+  try {
+    const username = req.session.user.username;
+    const userId = await keycloakUserIdByUsername(username);
+    const sources = { keycloak: 'ok', federation: 'ok' };
+
+    let links = [];
+    let instances = [];
+    try {
+      links = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/users/${userId}/federated-identity`);
+      instances = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/identity-provider/instances`);
+    } catch (err) {
+      sources.keycloak = `error: ${err.message}`;
+    }
+
+    let directory = { linked: false };
+    try {
+      const full = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/users/${userId}`);
+      if (full && full.federationLink) {
+        const comps = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/components?type=org.keycloak.storage.UserStorageProvider`);
+        const provider = (comps || []).find((c) => c.id === full.federationLink) || null;
+        const attrs = full.attributes || {};
+        directory = {
+          linked: true,
+          kind: 'directory',
+          source: 'LDAP federation',
+          name: provider && provider.name === 'ldap' ? 'LLDAP directory' : (provider ? provider.name : 'External directory'),
+          providerId: provider ? provider.providerId : 'unknown',
+          externalId: (attrs.LDAP_ID && attrs.LDAP_ID[0]) || null,
+          externalUsername: username,
+          description: 'Primary account directory — your username, name, email and password live here and sync into SSO over LDAP.',
+        };
+      }
+    } catch (err) {
+      sources.federation = `error: ${err.message}`;
+    }
+
+    if (sources.keycloak !== 'ok') {
+      return res.status(502).json({ error: 'Identity provider service unavailable', sources });
+    }
+
+    const linkedByAlias = {};
+    for (const l of Array.isArray(links) ? links : []) linkedByAlias[l.identityProvider] = l;
+    const providers = (Array.isArray(instances) ? instances : [])
+      .filter((i) => i.enabled !== false || linkedByAlias[i.alias])
+      .map((i) => ({
+        alias: i.alias,
+        name: i.displayName || IDP_PROVIDER_LABELS[i.providerId] || i.alias,
+        providerId: i.providerId,
+        linked: Boolean(linkedByAlias[i.alias]),
+        externalUsername: linkedByAlias[i.alias] ? (linkedByAlias[i.alias].userName || linkedByAlias[i.alias].userId || null) : null,
+        connectUrl: i.enabled !== false ? idpConnectUrl(req, i.alias) : null,
+      }));
+    // Links whose provider instance was removed/disabled: still real links.
+    for (const alias of Object.keys(linkedByAlias)) {
+      if (!providers.some((p) => p.alias === alias)) {
+        providers.push({
+          alias,
+          name: IDP_PROVIDER_LABELS[alias] || alias,
+          providerId: 'unknown',
+          linked: true,
+          externalUsername: linkedByAlias[alias].userName || linkedByAlias[alias].userId || null,
+          connectUrl: null,
+        });
+      }
+    }
+    providers.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+
+    res.json({ status: 'success', result: { username, directory, providers, sources } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Unlink an external identity from the signed-in user only (ownership check:
+// the alias must appear in this user's own federated-identity list).
+app.delete('/api/profile/linked-accounts/:alias', requireAuth, async (req, res) => {
+  try {
+    const alias = String(req.params.alias || '').slice(0, 255);
+    const username = req.session.user.username;
+    const userId = await keycloakUserIdByUsername(username);
+    const links = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/users/${userId}/federated-identity`);
+    if (!(Array.isArray(links) ? links : []).some((l) => l.identityProvider === alias)) {
+      return res.status(404).json({ error: 'Link not found' });
+    }
+    await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/users/${userId}/federated-identity/${encodeURIComponent(alias)}`, 'DELETE');
+    appendAuditLine(`profile.unlink user=${username} provider=${alias} at=${new Date().toISOString()}`);
+    res.json({ status: 'success', result: { unlinked: true } });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

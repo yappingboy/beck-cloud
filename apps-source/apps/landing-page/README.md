@@ -113,6 +113,29 @@ UI: profile portal `#tab-request` ("Request Access") and admin panel
 "Access Requests" section. Env: `ACCESS_NOTIFY_EMAIL`, `ACCESS_NOTIFY_WEBHOOK`,
 `ACCESS_REQUESTABLE_GROUPS` (see `.env.example`).
 
+### Linked Accounts + Activity Log (card fc6903fa)
+
+Self-service "Linked Accounts" and "Activity" tabs on `/profile`, sourced from
+the Keycloak event store and identity federation — no new env vars.
+
+| Method | Endpoint | Purpose | Auth |
+|--------|----------|---------|------|
+| GET | `/api/profile/linked-accounts` | Directory (LLDAP) link + external IdP links/instances | Session |
+| DELETE | `/api/profile/linked-accounts/:alias` | Unlink own IdP identity | Session |
+| GET | `/api/profile/activity?limit=25` | Recent sign-ins + account changes (5–50) | Session |
+
+Keycloak 26.0 facts (live-proven on homelab): the homelab realm shipped with
+events disabled — the gateway self-heals `eventsEnabled`/`adminEventsEnabled`/
+`adminEventsDetailsEnabled` + 90-day `eventsExpiration` with one idempotent
+realm PUT per process. Admin REST paths that differ from the docs on this
+build: `users/{id}/federated-identity` (singular; plural 404s),
+`identity-provider/instances` (`identity-providers` 404s). Admin-event
+representations carry `resourceType: "USER"` (no URN) and distinguish password
+changes via `resourcePath` ending in `/reset-password` (`operationType:
+ACTION`). `GET events?user=` + repeated `type=` params filter server-side; a
+type name outside the 26.0 `EventType` enum (e.g. `PUSH_REVOKED_NOT_BEFORE`)
+makes the endpoint 500.
+
 ## Environment Variables
 
 See `.env.example` for the full list. Key variables:
