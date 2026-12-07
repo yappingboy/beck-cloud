@@ -20,6 +20,7 @@ All documentation for the BeckCloud homelab infrastructure.
 
 ### Runbooks & Procedures
 - [Deployment Runbook](runbooks/deployment-runbook.md) — Bare-metal to running system
+- [New Service Runbook](runbooks/new-service-runbook.md) — Add a micro-namespace service end to end
 - [Deploy Preview & Dry-Run](runbooks/deploy-preview.md) — Validate build+deploy changes before they hit the cluster
 - [Image Digest Bump Pipeline](runbooks/image-digest-bump.md) — GHCR → Flux digest flow
 - [Procedures & Runbook](runbooks/procedures-runbook.md) — Common ops tasks, troubleshooting, post-deploy checklist
