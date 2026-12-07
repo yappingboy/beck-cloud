@@ -76,7 +76,7 @@ spec:
       enabled: true
       type: NodePort
       spec:
-        externalTrafficPolicy: Cluster
+        externalTrafficPolicy: Local
     ingressRoute:
       dashboard:
         enabled: false
