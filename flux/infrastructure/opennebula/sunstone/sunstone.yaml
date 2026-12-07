@@ -55,4 +55,4 @@ spec:
         - name: opennebula-sunstone
           port: 2616
   tls:
-    secretName: one-tls
+    secretName: opennebula-tls

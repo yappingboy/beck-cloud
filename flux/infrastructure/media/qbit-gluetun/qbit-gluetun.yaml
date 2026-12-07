@@ -182,4 +182,4 @@ spec:
     - name: sso-admin-chain
       namespace: identity
   tls:
-    secretName: qbit-gluetun-tls
+    secretName: qbit-tls
