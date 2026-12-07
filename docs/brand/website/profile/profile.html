@@ -1715,64 +1715,33 @@
             <span class="badge-active" id="twofa-status-badge">Disabled</span>
           </div>
           <div class="card-body">
-            <div class="twofa-setup" id="twofa-setup">
-              <div class="twofa-options">
-                <div class="twofa-option active">
-                  <div class="twofa-option-icon">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-                  </div>
-                  <div>
-                    <div class="twofa-option-title">Authenticator App</div>
-                    <div class="twofa-option-desc">Use Google Authenticator, Authy, or similar TOTP app</div>
-                  </div>
+            <div style="font-size:0.9375rem;color:var(--text-secondary);margin-bottom:1.25rem;">
+              Factors are enrolled on Keycloak's secure screens (QR code + verified code, or a hardware key). Once a factor is enrolled, signing in always asks for it.
+            </div>
+            <div id="mfa-factor-list" style="margin-bottom:1.25rem;">
+              <div style="padding:0.875rem 1rem;border:1px dashed var(--border-default);border-radius:10px;font-size:0.875rem;color:var(--text-tertiary);">Loading factors&hellip;</div>
+            </div>
+            <div class="twofa-options">
+              <div class="twofa-option" data-mfa-enroll="totp" role="button" tabindex="0">
+                <div class="twofa-option-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
                 </div>
-                <div class="twofa-option">
-                  <div class="twofa-option-icon">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                  </div>
-                  <div>
-                    <div class="twofa-option-title">SMS</div>
-                    <div class="twofa-option-desc">Receive codes via text message</div>
-                  </div>
+                <div>
+                  <div class="twofa-option-title">Authenticator App</div>
+                  <div class="twofa-option-desc">TOTP via Google Authenticator, Authy, Bitwarden, or similar</div>
                 </div>
               </div>
-              <div class="twofa-qr" id="twofa-qr" style="display:none;">
-                <div class="qr-placeholder">
-                  <svg viewBox="0 0 100 100" fill="none" stroke="var(--text-primary)" stroke-width="2">
-                        <rect x="10" y="10" width="30" height="30" rx="2"/>
-                        <rect x="15" y="15" width="20" height="20" rx="1" fill="var(--text-primary)" stroke="none"/>
-                        <rect x="60" y="10" width="30" height="30" rx="2"/>
-                        <rect x="65" y="15" width="20" height="20" rx="1" fill="var(--text-primary)" stroke="none"/>
-                        <rect x="10" y="60" width="30" height="30" rx="2"/>
-                        <rect x="15" y="65" width="20" height="20" rx="1" fill="var(--text-primary)" stroke="none"/>
-                        <rect x="50" y="50" width="5" height="5" fill="var(--text-primary)" stroke="none"/>
-                        <rect x="60" y="50" width="5" height="5" fill="var(--text-primary)" stroke="none"/>
-                        <rect x="70" y="50" width="5" height="5" fill="var(--text-primary)" stroke="none"/>
-                        <rect x="80" y="50" width="5" height="5" fill="var(--text-primary)" stroke="none"/>
-                        <rect x="50" y="60" width="5" height="5" fill="var(--text-primary)" stroke="none"/>
-                        <rect x="50" y="70" width="5" height="5" fill="var(--text-primary)" stroke="none"/>
-                        <rect x="50" y="80" width="5" height="5" fill="var(--text-primary)" stroke="none"/>
-                      </svg>
-                    <p style="margin-top:1rem;font-size:0.875rem;color:var(--text-tertiary);">Scan with your authenticator app</p>
-                  </div>
-                <div class="form-field" style="margin-top:1.5rem;">
-                  <label for="twofa-code">Verification code</label>
-                  <input type="text" id="twofa-code" placeholder="Enter 6-digit code" maxlength="6" style="font-family:var(--font-heading);letter-spacing:0.2em;text-align:center;font-size:1.25rem;">
+              <div class="twofa-option" data-mfa-enroll="webauthn" role="button" tabindex="0">
+                <div class="twofa-option-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m10.85 12.15 7.65-7.65"/><path d="m18 5 2 2"/><path d="m15 8 2 2"/></svg>
                 </div>
-              </div>
-              <div class="form-actions">
-                <button type="button" class="btn btn-primary" id="enable-2fa-btn">Enable 2FA</button>
-                <button type="button" class="btn btn-secondary" id="disable-2fa-btn" style="display:none;">Disable 2FA</button>
+                <div>
+                  <div class="twofa-option-title">Security Key</div>
+                  <div class="twofa-option-desc">WebAuthn / passkey (YubiKey, Touch ID, platform authenticator)</div>
+                </div>
               </div>
             </div>
-            <div class="twofa-recovery" id="twofa-recovery" style="display:none;">
-              <p style="font-size:0.9375rem;color:var(--text-secondary);margin-bottom:0.75rem;">Recovery codes — use these if you lose your device:</p>
-              <div class="recovery-codes-grid" id="recovery-codes-grid"></div>
-              <div class="form-actions" style="margin-top:1rem;">
-                <button type="button" class="btn btn-secondary" id="download-recovery-btn">Download Codes</button>
-                <button type="button" class="btn btn-secondary" id="regenerate-2fa-btn">Regenerate</button>
-              </div>
-            </div>
+            <p style="margin-top:1rem;font-size:0.8125rem;color:var(--text-tertiary);">Enrollment continues at keycloak.becklab.cloud &mdash; you will sign in once there to confirm it is you.</p>
           </div>
         </div>
 
@@ -2549,20 +2518,14 @@
       },
       // --- Stubs until their cards ship (MFA, sessions revoke, OAuth links,
       // notifications, danger zone) — these currently 404 on the gateway. ---
-      async enable2FA(method) {
-        return apiRequest(`${this.BASE}/auth/2fa`, { method: 'POST', body: JSON.stringify({ method }) });
+      async getMfaFactors() {
+        return apiRequest(`${this.BASE}/profile/mfa`);
       },
-      async verify2FA(code) {
-        return apiRequest(`${this.BASE}/auth/2fa/verify`, { method: 'POST', body: JSON.stringify({ code }) });
+      async mfaEnrollStart(kind) {
+        return apiRequest(`${this.BASE}/profile/mfa/enroll`, { method: 'POST', body: JSON.stringify({ kind }) });
       },
-      async disable2FA() {
-        return apiRequest(`${this.BASE}/auth/2fa`, { method: 'DELETE' });
-      },
-      async getRecoveryCodes() {
-        return apiRequest(`${this.BASE}/auth/2fa/codes`);
-      },
-      async regenerateRecoveryCodes() {
-        return apiRequest(`${this.BASE}/auth/2fa/codes/regenerate`, { method: 'POST' });
+      async mfaRemove(credentialId) {
+        return apiRequest(`${this.BASE}/profile/mfa/${'$'}{encodeURIComponent(credentialId)}`, { method: 'DELETE' });
       },
       async revokeSession(sessionId) {
         return apiRequest(`${this.BASE}/sessions/${sessionId}`, { method: 'DELETE' });
@@ -2594,133 +2557,87 @@
     };
 
     // ============================================================
-    // 2FA Setup
+    // Two-Factor Authentication (Keycloak; card 99ba8835)
+    //
+    // Enroll = server hands the browser to Keycloak's hosted required-action
+    // screens (kc_action=CONFIGURE_TOTP / webauthn-register); QR, code check
+    // and the WebAuthn ceremony are Keycloak-native. List/remove go through
+    // the gateway's /api/profile/mfa endpoints (Keycloak Admin credentials).
     // ============================================================
-    const twofaOptions = document.querySelectorAll('.twofa-option');
-    const enable2faBtn = document.getElementById('enable-2fa-btn');
-    const disable2faBtn = document.getElementById('disable-2fa-btn');
-    const twofaQr = document.getElementById('twofa-qr');
-    const twofaRecovery = document.getElementById('twofa-recovery');
-    const twofaStatusBadge = document.getElementById('twofa-status-badge');
+    const mfaTypeLabel = { otp: 'Authenticator app', webauthn: 'Security key', 'webauthn-passwordless': 'Passkey' };
 
-    twofaOptions.forEach(opt => {
-      opt.addEventListener('click', () => {
-        twofaOptions.forEach(o => o.classList.remove('active'));
-        opt.classList.add('active');
+    async function loadMfaFactors() {
+      const list = document.getElementById('mfa-factor-list');
+      const badge = document.getElementById('twofa-status-badge');
+      const res = await API.getMfaFactors();
+      if (!list) return;
+      if (!res || res.status !== 'success') {
+        list.innerHTML = '<div style="padding:0.875rem 1rem;border:1px solid rgba(239,68,68,0.3);border-radius:10px;font-size:0.875rem;color:var(--status-error);">Could not load factors. Reload the page to retry.</div>';
+        return;
+      }
+      const factors = (res.result && res.result.factors) || [];
+      if (badge) {
+        badge.textContent = factors.length ? 'Enabled' : 'Disabled';
+        if (factors.length) {
+          badge.style.background = 'rgba(34,197,94,0.12)';
+          badge.style.color = 'var(--status-success, #22c55e)';
+          badge.style.borderColor = 'rgba(34,197,94,0.25)';
+        } else {
+          badge.style.background = 'rgba(239,68,68,0.12)';
+          badge.style.color = 'var(--status-error)';
+          badge.style.borderColor = 'rgba(239,68,68,0.25)';
+        }
+      }
+      if (!factors.length) {
+        list.innerHTML = '<div style="padding:0.875rem 1rem;border:1px dashed var(--border-default);border-radius:10px;font-size:0.875rem;color:var(--text-tertiary);">No factors yet &mdash; password-only sign-in. Pick a method below to harden the account.</div>';
+        return;
+      }
+      list.innerHTML = '';
+      factors.forEach(f => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:0.875rem 1rem;border:1px solid var(--border-default);border-radius:10px;margin-bottom:0.5rem;';
+        const info = document.createElement('div');
+        const when = f.createdAt ? new Date(f.createdAt).toLocaleString() : '';
+        info.innerHTML = '<div style="font-size:0.9375rem;font-weight:600;color:var(--text-primary);">' + (f.label || mfaTypeLabel[f.type] || f.type) + '</div>'
+          + '<div style="font-size:0.75rem;color:var(--text-tertiary);">' + (mfaTypeLabel[f.type] || f.type) + (when ? ' &middot; added ' + when : '') + '</div>';
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'btn btn-secondary';
+        rm.textContent = 'Remove';
+        rm.style.cssText = 'padding:0.375rem 0.875rem;font-size:0.8125rem;';
+        rm.addEventListener('click', async () => {
+          if (!confirm('Remove this authentication factor? If it is the last one, 2FA will be disabled for your account.')) return;
+          const r = await API.mfaRemove(f.id);
+          if (r && r.status === 'success') { showToast('Factor removed.', 'success'); loadMfaFactors(); }
+          else showToast('Failed to remove factor.', 'error');
+        });
+        row.appendChild(info); row.appendChild(rm);
+        list.appendChild(row);
       });
+    }
+
+    document.querySelectorAll('[data-mfa-enroll]').forEach(opt => {
+      const go = async () => {
+        const kind = opt.getAttribute('data-mfa-enroll');
+        const r = await API.mfaEnrollStart(kind);
+        if (r && r.status === 'success' && r.result && r.result.url) {
+          showToast('Continuing at Keycloak — scan the QR or register your key there.', 'success');
+          window.location.href = r.result.url;
+        } else {
+          showToast('Could not start enrollment.', 'error');
+        }
+      };
+      opt.addEventListener('click', go);
+      opt.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
     });
 
-    if (enable2faBtn) {
-      enable2faBtn.addEventListener('click', async () => {
-        const activeOption = document.querySelector('.twofa-option.active');
-        if (!activeOption) { showToast('Select a 2FA method.', 'error'); return; }
-        const method = activeOption.querySelector('.twofa-option-title').textContent.toLowerCase();
-        try {
-          const result = await API.enable2FA(method);
-          if (result.qr) {
-            twofaQr.style.display = 'block';
-            showToast('Scan the QR code with your authenticator app.', 'success');
-          }
-        } catch (err) {
-          showToast('Failed to enable 2FA: ' + err.message, 'error');
-        }
-      });
+    // Coming back from Keycloak enrollment (browser flow returns an auth code
+    // to /profile) — clean the URL and show the fresh factor list.
+    if (/[?&]code=/.test(window.location.search)) {
+      history.replaceState(null, '', '/profile');
+      showToast('Factor enrollment finished.', 'success');
     }
-
-    const twofaCodeInput = document.getElementById('twofa-code');
-    if (twofaCodeInput) {
-      twofaCodeInput.addEventListener('change', async () => {
-        const code = twofaCodeInput.value.replace(/\D/g, '');
-        if (code.length !== 6) { showToast('Enter a 6-digit code.', 'error'); return; }
-        try {
-          const result = await API.verify2FA(code);
-          if (result.success) {
-            twofaStatusBadge.textContent = 'Enabled';
-            twofaStatusBadge.className = 'badge-active';
-            disable2faBtn.style.display = 'inline-block';
-            enable2faBtn.style.display = 'none';
-            twofaQr.style.display = 'none';
-            twofaRecovery.style.display = 'block';
-
-            // Generate mock recovery codes
-            const codesGrid = document.getElementById('recovery-codes-grid');
-            if (codesGrid) {
-              codesGrid.innerHTML = '';
-              const codes = Array.from({length: 8}, () =>
-                Math.random().toString(36).substring(2, 6).toUpperCase() + '-' +
-                Math.random().toString(36).substring(2, 6).toUpperCase()
-              );
-              codes.forEach(c => {
-                const div = document.createElement('div');
-                div.className = 'recovery-code';
-                div.textContent = c;
-                codesGrid.appendChild(div);
-              });
-            }
-            showToast('2FA enabled! Save your recovery codes.', 'success');
-          }
-        } catch (err) {
-          showToast('Invalid code. Try again.', 'error');
-        }
-      });
-    }
-
-    if (disable2faBtn) {
-      disable2faBtn.addEventListener('click', async () => {
-        if (!confirm('Disable 2FA on your account?')) return;
-        try {
-          await API.disable2FA();
-          twofaStatusBadge.textContent = 'Disabled';
-          twofaStatusBadge.className = 'badge-active';
-          twofaStatusBadge.style.background = 'rgba(239, 68, 68, 0.12)';
-          twofaStatusBadge.style.color = 'var(--status-error)';
-          twofaStatusBadge.style.borderColor = 'rgba(239, 68, 68, 0.25)';
-          disable2faBtn.style.display = 'none';
-          enable2faBtn.style.display = 'inline-block';
-          twofaRecovery.style.display = 'none';
-          showToast('2FA disabled.', 'success');
-        } catch (err) {
-          showToast('Failed to disable 2FA.', 'error');
-        }
-      });
-    }
-
-    if (document.getElementById('download-recovery-btn')) {
-      document.getElementById('download-recovery-btn').addEventListener('click', () => {
-        const codes = document.querySelectorAll('.recovery-code');
-        const text = Array.from(codes).map(c => c.textContent).join('\n');
-        const blob = new Blob([text], { type: 'text/plain' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = 'becklab-recovery-codes.txt';
-        a.click(); URL.revokeObjectURL(url);
-        showToast('Recovery codes downloaded.', 'success');
-      });
-    }
-
-    if (document.getElementById('regenerate-2fa-btn')) {
-      document.getElementById('regenerate-2fa-btn').addEventListener('click', async () => {
-        if (!confirm('Regenerate all recovery codes? Old codes will be invalid.')) return;
-        try {
-          await API.regenerateRecoveryCodes();
-          const codesGrid = document.getElementById('recovery-codes-grid');
-          codesGrid.innerHTML = '';
-          const codes = Array.from({length: 8}, () =>
-            Math.random().toString(36).substring(2, 6).toUpperCase() + '-' +
-            Math.random().toString(36).substring(2, 6).toUpperCase()
-          );
-          codes.forEach(c => {
-            const div = document.createElement('div');
-            div.className = 'recovery-code';
-            div.textContent = c;
-            codesGrid.appendChild(div);
-          });
-          showToast('Recovery codes regenerated.', 'success');
-        } catch (err) {
-          showToast('Failed to regenerate codes.', 'error');
-        }
-      });
-    }
+    loadMfaFactors();
 
     // ============================================================
     // Password Change (Keycloak; card 3a00ff0b)

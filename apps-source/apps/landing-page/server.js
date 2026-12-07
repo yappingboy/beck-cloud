@@ -13,6 +13,7 @@ const express = require('express');
 const session = require('express-session');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const nodemailer = require('nodemailer');
 
 // ---------------------------------------------------------------------------
@@ -24,6 +25,11 @@ const KEYCLOAK_REALM = process.env.KEYCLOAK_REALM || 'homelab';
 const KEYCLOAK_ADMIN_CLIENT_ID = process.env.KEYCLOAK_ADMIN_CLIENT_ID || 'admin-cli';
 const KEYCLOAK_ADMIN_USERNAME = process.env.KEYCLOAK_ADMIN_USERNAME || 'admin';
 const KEYCLOAK_ADMIN_PASSWORD = process.env.KEYCLOAK_ADMIN_PASSWORD || 'suCNJ5CtDdHEdy3Zhy6azwgG';
+// Browser-facing Keycloak origin (in-cluster KEYCLOAK_URL has no TLS/host for redirects)
+const KEYCLOAK_PUBLIC_URL = process.env.KEYCLOAK_PUBLIC_URL || 'https://keycloak.becklab.cloud';
+// Public origin of this gateway; used as base for OIDC redirect URIs. Falls
+// back to the request origin (trust proxy is on), so dev/tests need no env.
+const WEB_PUBLIC_ORIGIN = process.env.WEB_PUBLIC_ORIGIN || '';
 const LLDAP_URL = process.env.LLDAP_URL || 'http://lldap.identity.svc.cluster.local:17170';
 const LLDAP_ADMIN_USERNAME = process.env.LLDAP_ADMIN_USERNAME || 'admin';
 const LLDAP_ADMIN_PASSWORD = process.env.LLDAP_ADMIN_PASSWORD || '0VFdWI9LXWugx8H0LpV5hePG';
@@ -278,6 +284,134 @@ async function keycloakUserIdByUsername(username) {
   return users[0].id;
 }
 
+// ---------------------------------------------------------------------------
+// id_token verification (RS256 against realm JWKS) — used by the MFA step-up
+// callback so a forged/forgotten code cannot mint a session.
+// ---------------------------------------------------------------------------
+let jwksCache = { at: 0, keys: null };
+async function getKeycloakJwks() {
+  if (jwksCache.keys && Date.now() - jwksCache.at < 300000) return jwksCache.keys;
+  const resp = await fetch(`${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/certs`);
+  if (!resp.ok) throw new Error(`JWKS fetch failed: ${resp.status}`);
+  const data = await resp.json();
+  jwksCache = { at: Date.now(), keys: data.keys || [] };
+  return jwksCache.keys;
+}
+
+function b64urlJson(part) {
+  return JSON.parse(Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+}
+
+function verifyIdToken(idToken, jwks) {
+  const [h64, p64, sig64] = String(idToken).split('.');
+  if (!h64 || !p64 || !sig64) return null;
+  const header = b64urlJson(h64);
+  const jwk = (jwks || []).find((k) => k.kid === header.kid && k.kty === 'RSA');
+  if (!jwk) return null;
+  const pub = crypto.createPublicKey({ key: { kty: 'RSA', n: jwk.n, e: jwk.e }, format: 'jwk' });
+  const sig = Buffer.from(sig64.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+  const ok = crypto.verify('RSA-SHA256', Buffer.from(`${h64}.${p64}`), pub, sig);
+  if (!ok) return null;
+  const claims = b64urlJson(p64);
+  const now = Math.floor(Date.now() / 1000);
+  if (claims.exp && claims.exp < now) return null;
+  // Signature (realm JWKS) proves authenticity; iss only needs to be this
+  // realm. The issuer host follows the exchange request (in-cluster URL in
+  // production, public URL when proxied), so match the realm path only.
+  if (typeof claims.iss !== 'string' || !claims.iss.endsWith(`/realms/${KEYCLOAK_REALM}`)) return null;
+  const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (!aud.includes('beckcloud-web')) return null;
+  return claims;
+}
+
+// ---------------------------------------------------------------------------
+// MFA helpers (card 99ba8835 — self-service TOTP/WebAuthn via Keycloak)
+//
+// Keycloak 26 removed the legacy Account REST API (verified live: /realms/*/
+// account/* 401s with a valid user token), so self-service factors go through
+// Keycloak's *hosted* required-action screens (kc_action=CONFIGURE_TOTP /
+// webauthn-register on the browser login) — QR display, code verification and
+// WebAuthn ceremony are all Keycloak-native. Listing/removal uses the Admin
+// REST credentials API, the supported server-side equivalent.
+// The realm's browser flow (Browser - Conditional OTP → OTP Form REQUIRED)
+// then prompts enrolled factors at login without further configuration.
+// ---------------------------------------------------------------------------
+const MFA_FACTOR_TYPES = ['otp', 'webauthn', 'webauthn-passwordless'];
+const MFA_FACTOR_LABELS = { otp: 'Authenticator app (TOTP)', webauthn: 'Security key (WebAuthn)', 'webauthn-passwordless': 'Passkey' };
+
+function appOrigin(req) {
+  return WEB_PUBLIC_ORIGIN || `${req.protocol}://${req.get('host')}`;
+}
+
+// Keycloak credentials list may include secretData; never pass objects through
+// to the browser — map to the allow-listed public fields only.
+function publicFactor(c) {
+  return {
+    id: c.id,
+    type: c.type,
+    label: c.userLabel || MFA_FACTOR_LABELS[c.type] || c.type,
+    createdAt: c.createdDate ? new Date(c.createdDate).toISOString() : null,
+  };
+}
+
+async function listMfaFactors(username) {
+  const userId = await keycloakUserIdByUsername(username);
+  const creds = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/users/${userId}/credentials`);
+  const factors = (Array.isArray(creds) ? creds : [])
+    .filter((c) => MFA_FACTOR_TYPES.includes(c.type))
+    .map(publicFactor);
+  return { userId, factors };
+}
+
+// Browser-flow auth request that triggers a Keycloak required action
+// (enrollment screens) and lands back at the profile page when done.
+function mfaEnrollUrl(req, kind) {
+  const kcAction = kind === 'webauthn' ? 'webauthn-register' : 'CONFIGURE_TOTP';
+  const params = new URLSearchParams({
+    client_id: 'beckcloud-web',
+    redirect_uri: `${appOrigin(req)}/profile`,
+    response_type: 'code',
+    scope: 'openid',
+    state: crypto.randomBytes(16).toString('hex'),
+    kc_action: kcAction,
+  });
+  return `${KEYCLOAK_PUBLIC_URL}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/auth?${params}`;
+}
+
+// Resolve the session user (shared by ROPC login and the MFA OIDC callback).
+// Keycloak's user-list endpoint returns a brief representation with empty
+// realm_access for LDAP-federated users, so resolve real roles explicitly.
+async function resolveSessionUser(username) {
+  const admTok = await getKeycloakAdminToken();
+  const userResp = await fetch(`${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users?username=${encodeURIComponent(username)}`, {
+    headers: { Authorization: `Bearer ${admTok}` },
+  });
+  if (!userResp.ok) {
+    const body = await userResp.text().catch(() => '');
+    console.error(`admin user lookup HTTP ${userResp.status}: ${body.slice(0, 160)}`);
+    throw new Error('User lookup failed');
+  }
+  const users = await userResp.json();
+  if (!Array.isArray(users) || !users.length) return null;
+  const user = users[0];
+  let realmRoles = (user.realm_access && user.realm_access.roles) || [];
+  try {
+    const rm = await fetch(`${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${user.id}/role-mappings/realm`, {
+      headers: { Authorization: `Bearer ${admTok}` },
+    });
+    if (rm.ok) realmRoles = (await rm.json()).map((r) => r.name);
+  } catch { /* fall back to brief rep roles */ }
+  return {
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    realm_access: { ...(user.realm_access || {}), roles: realmRoles },
+    resource_access: user.resource_access || {},
+  };
+}
+
 // Verify a user's current password without changing anything: ROPC against the
 // beckcloud-web client, same grant portal login uses.
 async function verifyUserPassword(username, password) {
@@ -449,53 +583,114 @@ app.post('/api/auth/login', async (req, res) => {
       }),
     });
 
-    if (!resp.ok) {
-      return res.status(401).json({ error: 'Invalid credentials' });
-    }
+    if (resp.ok) {
+      // Password-only account: ROPC succeeds, because the realm's direct
+      // grant flow prompts for OTP once a credential is enrolled (verified
+      // live on KC 26: enrolling TOTP makes ROPC without otp return
+      // invalid_grant). Session proceeds with no factor prompt needed.
+      const data = await resp.json();
+      const sessionUser = await resolveSessionUser(username);
+      if (!sessionUser) {
+        return res.status(401).json({ error: 'User not found' });
+      }
+      req.session.user = sessionUser;
 
-    const data = await resp.json();
-
-    // Fetch user details and realm access
-    const userResp = await fetch(`${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users?username=${encodeURIComponent(username)}`, {
-      headers: { Authorization: `Bearer ${await getKeycloakAdminToken()}` },
-    });
-    const users = await userResp.json();
-
-    if (users.length === 0) {
-      return res.status(401).json({ error: 'User not found' });
-    }
-
-    const user = users[0];
-    // Keycloak's user-list endpoint returns a brief representation with empty
-    // realm_access for LDAP-federated users, so resolve real roles explicitly.
-    let realmRoles = (user.realm_access && user.realm_access.roles) || [];
-    try {
-      const admTok = await getKeycloakAdminToken();
-      const rm = await fetch(`${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${user.id}/role-mappings/realm`, {
-        headers: { Authorization: `Bearer ${admTok}` },
+      return res.json({
+        status: 'success',
+        result: {
+          token: data.access_token,
+          refresh_token: data.refresh_token,
+          expires_in: data.expires_in,
+        },
       });
-      if (rm.ok) realmRoles = (await rm.json()).map(r => r.name);
-    } catch { /* fall back to brief rep roles */ }
-    req.session.user = {
-      id: user.id,
-      username: user.username,
-      email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      realm_access: { ...(user.realm_access || {}), roles: realmRoles },
-      resource_access: user.resource_access || {},
-    };
+    }
 
-    res.json({
-      status: 'success',
-      result: {
-        token: data.access_token,
-        refresh_token: data.refresh_token,
-        expires_in: data.expires_in,
-      },
-    });
+    // ROPC failed. Either the password is wrong or a factor is enrolled and
+    // was missing from the grant. Distinguish the two: enrolled users get
+    // handed to Keycloak's hosted login (Browser - Conditional OTP /
+    // WebAuthn prompts for the enrolled factor); the auth code returns to
+    // /api/auth/callback. Wrong passwords keep failing — inside Keycloak,
+    // where the attempt is validated.
+    try {
+      const { factors } = await listMfaFactors(username);
+      if (factors.length > 0) {
+        const state = crypto.randomBytes(16).toString('hex');
+        req.session.mfaOidc = { state, redirectUri: `${appOrigin(req)}/api/auth/callback`, at: Date.now() };
+        const params = new URLSearchParams({
+          client_id: 'beckcloud-web',
+          redirect_uri: req.session.mfaOidc.redirectUri,
+          response_type: 'code',
+          scope: 'openid',
+          state,
+        });
+        appendAuditLine(`auth.mfa_stepup user=${username} at=${new Date().toISOString()}`);
+        return res.status(401).json({
+          error: 'mfa_required',
+          mfa: true,
+          loginUrl: `${KEYCLOAK_PUBLIC_URL}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/auth?${params}`,
+        });
+      }
+    } catch (err) {
+      // Never lock anyone out over a factor-listing hiccup, but say so loudly.
+      console.error(`MFA factor check failed for ${username}: ${err.message}`);
+    }
+    return res.status(401).json({ error: 'Invalid credentials' });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+
+// ---------------------------------------------------------------------------
+// OIDC callback for MFA step-up logins (card 99ba8835)
+//
+// beckcloud-web is a public client (no secret, PKCE not enforced — verified
+// live on KC 26.0). Code exchange + userinfo validate the tokens server-side
+// before the app session is created, so a forged callback cannot mint one.
+// ---------------------------------------------------------------------------
+app.get('/api/auth/callback', async (req, res) => {
+  try {
+    const pending = req.session && req.session.mfaOidc;
+    if (!pending || !req.query.code || req.query.state !== pending.state) {
+      return res.status(400).send('Sign-in session expired or state mismatch. <a href="/portal">Back to sign-in</a>');
+    }
+    delete req.session.mfaOidc;
+
+    const tokResp = await fetch(`${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: 'beckcloud-web',
+        code: String(req.query.code),
+        redirect_uri: pending.redirectUri,
+      }),
+    });
+    if (!tokResp.ok) return res.status(401).send('Token exchange failed. <a href="/portal">Back to sign-in</a>');
+    const tokens = await tokResp.json();
+
+    // Verify the id_token properly: RS256 signature against realm JWKS,
+    // plus iss/aud/exp. (The realm's userinfo endpoint 401s for this public
+    // client, so signature verification is the validation path.)
+    const idTok = tokens.id_token;
+    if (!idTok) return res.status(401).send('No id_token. <a href="/portal">Back to sign-in</a>');
+    let claims = null;
+    try {
+      claims = verifyIdToken(idTok, await getKeycloakJwks());
+    } catch (err) {
+      console.error(`id_token verification failed: ${err.message}`);
+    }
+    if (!claims) return res.status(401).send('Session validation failed. <a href="/portal">Back to sign-in</a>');
+    const username = claims.preferred_username || null;
+    if (!username) return res.status(401).send('No user in session. <a href="/portal">Back to sign-in</a>');
+
+    const sessionUser = await resolveSessionUser(username);
+    if (!sessionUser) return res.status(401).send('User not found. <a href="/portal">Back to sign-in</a>');
+    req.session.user = sessionUser;
+    appendAuditLine(`auth.mfa_login user=${username} at=${new Date().toISOString()}`);
+    res.redirect('/portal?mfa=1');
+  } catch (err) {
+    res.status(500).send('Sign-in failed. <a href="/portal">Back to sign-in</a>');
   }
 });
 
@@ -1431,23 +1626,74 @@ app.get('/api/profile/sessions', requireAuth, (req, res) => {
 
 // ---------------------------------------------------------------------------
 // API Routes — Security (for profile page)
+//
+// twoFactorEnabled comes from the credential list (KC26); the user-list `totp`
+// flag is never set for federated users and silently reported false.
 // ---------------------------------------------------------------------------
 app.get('/api/profile/security', requireAuth, async (req, res) => {
   try {
     const kcUsers = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/users?username=${encodeURIComponent(req.session.user.username)}`);
     const kcUser = kcUsers[0];
-    const totp = kcUser?.totp || false;
+    const { factors } = await listMfaFactors(req.session.user.username);
 
     res.json({
       status: 'success',
       result: {
-        twoFactorEnabled: totp,
+        twoFactorEnabled: factors.length > 0,
         passwordLastChanged: kcUser?.lastPasswordReset || null,
         loginFailureCount: kcUser?.failureCount || 0,
       },
     });
   } catch (err) {
     res.json({ status: 'success', result: { twoFactorEnabled: false, passwordLastChanged: null, loginFailureCount: 0 } });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// API Routes — MFA factors (card 99ba8835)
+//
+// Enroll = redirect the browser to Keycloak's hosted required-action screens
+// (QR + verified code / WebAuthn ceremony, all Keycloak-native). List/remove
+// = Admin REST credentials API. Keycloak 26 has no Account REST API.
+// ---------------------------------------------------------------------------
+app.get('/api/profile/mfa', requireAuth, async (req, res) => {
+  try {
+    const { factors } = await listMfaFactors(req.session.user.username);
+    res.json({ status: 'success', result: { factors } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Start enrollment: respond with the Keycloak login URL carrying kc_action.
+// The browser navigates there; the user re-authenticates (identity step-up)
+// and Keycloak handles the entire ceremony, then returns to /profile.
+app.post('/api/profile/mfa/enroll', requireAuth, (req, res) => {
+  const kind = String((req.body || {}).kind || 'totp');
+  if (!['totp', 'webauthn'].includes(kind)) {
+    return res.status(400).json({ error: "kind must be 'totp' or 'webauthn'" });
+  }
+  appendAuditLine(`profile.mfa_enroll_start user=${req.session.user.username} kind=${kind} at=${new Date().toISOString()}`);
+  res.json({ status: 'success', result: { url: mfaEnrollUrl(req, kind) } });
+});
+
+app.delete('/api/profile/mfa/:credentialId', requireAuth, async (req, res) => {
+  try {
+    const cid = String(req.params.credentialId || '');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cid)) {
+      return res.status(400).json({ error: 'Invalid credential id' });
+    }
+    const username = req.session.user.username;
+    const { userId, factors } = await listMfaFactors(username);
+    // Ownership + type check: users may only remove their own MFA factors.
+    if (!factors.some((f) => f.id === cid)) {
+      return res.status(404).json({ error: 'Factor not found' });
+    }
+    await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/users/${userId}/credentials/${cid}`, 'DELETE');
+    appendAuditLine(`profile.mfa_remove user=${username} credential=${cid} at=${new Date().toISOString()}`);
+    res.json({ status: 'success', result: { removed: true } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 

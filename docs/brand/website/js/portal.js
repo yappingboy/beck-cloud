@@ -168,7 +168,18 @@
       body: JSON.stringify({ username: email, password: password }),
     })
       .then(function (res) {
-        if (!res.ok) { throw new Error(res.status === 401 ? "Invalid credentials." : "Sign-in failed (HTTP " + res.status + ")."); }
+        if (!res.ok) {
+          // Multi-factor enrolled: the gateway hands the browser to Keycloak's
+          // hosted login (conditional OTP / WebAuthn). Follow the hand-off.
+          return res.json().catch(function () { return null; }).then(function (body) {
+            if (res.status === 401 && body && body.mfa && body.loginUrl) {
+              loginError.textContent = "Multi-factor is on for this account — finishing at Keycloak\u2026";
+              window.location.href = body.loginUrl;
+              return new Promise(function () {}); // stay on the redirect
+            }
+            throw new Error(res.status === 401 ? "Invalid credentials." : "Sign-in failed (HTTP " + res.status + ").");
+          });
+        }
         return fetch("/api/auth/me", { credentials: "same-origin" }).then(function (r) { return r.json(); });
       })
       .then(function (data) {
