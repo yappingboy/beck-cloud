@@ -557,14 +557,11 @@ function renderUsers() {
 
   let filtered = users;
   if (search) {
-    filtered = filtered.filter(u =>
-      u.name.toLowerCase().includes(search) ||
-      u.email.toLowerCase().includes(search)
-    );
+    filtered = filtered.filter(u => matchUser(u, search));
   }
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5"><div class="empty-state">No users found.</div></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5"><div class="empty-state">No users found. Searching Keycloak…</div></td></tr>`;
     return;
   }
 
@@ -590,6 +587,7 @@ function renderUsers() {
         <td style="color:var(--text-secondary); font-size:0.8125rem;">${lastLogin}</td>
         <td>
           <div style="display:flex; gap:0.375rem;">
+            <button class="btn btn-secondary btn-sm" onclick="openUserDetail('email','${encodeURIComponent(user.email)}')">Detail</button>
             <button class="btn btn-secondary btn-sm" onclick="editUser('${user.id}')">Edit</button>
             <button class="btn btn-danger btn-sm" onclick="deleteUser('${user.id}')">Delete</button>
           </div>
@@ -599,8 +597,107 @@ function renderUsers() {
   }).join('');
 }
 
-function filterUsers() {
+// Name / email / group membership match for the users table search box.
+function matchUser(u, q) {
+  return (
+    u.name.toLowerCase().includes(q) ||
+    u.email.toLowerCase().includes(q) ||
+    (u.groups || []).some(g => String(g).toLowerCase().includes(q))
+  );
+}
+
+// Client-side filter first; when a 2+ char query matches nobody in LLDAP,
+// fall back to the server-side Keycloak search (group-name matches, KC-only
+// users). Card 7cf9973c.
+async function filterUsers() {
   renderUsers();
+  const search = (document.getElementById('user-search')?.value || '').trim().toLowerCase();
+  if (!search || search.length < 2) return;
+  if (users.some(u => matchUser(u, search))) return;
+
+  const tbody = document.getElementById('users-table-body');
+  if (tbody.dataset.kcSearching === '1') return;
+  tbody.dataset.kcSearching = '1';
+  const res = await apiFetch('/users/search?q=' + encodeURIComponent(search));
+  tbody.dataset.kcSearching = '';
+
+  // Bail if the user kept typing while we were away.
+  const current = (document.getElementById('user-search')?.value || '').trim().toLowerCase();
+  if (current !== search) return;
+  if (res && Array.isArray(res.results) && res.results.length) {
+    renderKcSearchRows(res.results);
+  }
+}
+
+function renderKcSearchRows(hits) {
+  const tbody = document.getElementById('users-table-body');
+  tbody.innerHTML = `
+    <tr><td colspan="5" style="padding:0.5rem 0.75rem; color:var(--text-secondary); font-size:0.75rem;">No LLDAP match — Keycloak (homelab realm) results:</td></tr>
+  ` + hits.map(hit => {
+    const name = [hit.firstName, hit.lastName].filter(Boolean).join(' ') || hit.username;
+    const initials = name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+    return `
+      <tr>
+        <td>
+          <div class="user-cell">
+            <div class="user-cell-avatar">${initials}</div>
+            <div class="user-cell-info">
+              <div class="user-cell-name">${escapeHtml(name)}</div>
+              <div class="user-cell-email">${escapeHtml(hit.email || '')}</div>
+            </div>
+          </div>
+        </td>
+        <td><span class="badge badge-user">${escapeHtml(hit.matchedBy)}</span></td>
+        <td>${getStatusBadge(hit.enabled ? 'active' : 'inactive')}</td>
+        <td style="color:var(--text-secondary); font-size:0.8125rem;">${hit.createdTimestamp ? new Date(hit.createdTimestamp).toLocaleDateString() : '—'}</td>
+        <td>
+          <div style="display:flex; gap:0.375rem;">
+            <button class="btn btn-secondary btn-sm" onclick="openUserDetail('id','${encodeURIComponent(hit.id)}')">Detail</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+// Full user detail from the Keycloak Admin API (backend endpoint
+// /api/users/detail). kind is 'id' (Keycloak UUID) or 'email'.
+async function openUserDetail(kind, value) {
+  const decoded = decodeURIComponent(value);
+  openModal('user-detail-modal');
+  const body = document.getElementById('user-detail-body');
+  const title = document.getElementById('user-detail-title');
+  title.textContent = 'User Detail';
+  body.innerHTML = '<p style="color:var(--text-secondary);">Loading from Keycloak…</p>';
+
+  const qs = kind === 'id' ? 'id=' + encodeURIComponent(decoded) : 'email=' + encodeURIComponent(decoded);
+  const res = await apiFetch('/users/detail?' + qs);
+  if (!res || res.error || !res.id) {
+    body.innerHTML = `<p>Could not load detail: ${escapeHtml((res && res.error) || 'unexpected response')}</p>`;
+    return;
+  }
+
+  title.textContent = res.username || res.email || 'User';
+  const created = res.createdTimestamp ? new Date(res.createdTimestamp).toLocaleString() : '—';
+  const lastLogin = res.lastLoginMs
+    ? formatRelativeTime(new Date(res.lastLoginMs).toISOString()) + (res.lastLoginSource === 'login-event' ? ' (login event)' : '')
+    : 'Unknown — no active session, login events empty or expired';
+  const groupsHtml = (res.groups && res.groups.length)
+    ? res.groups.map(g => `<span class="badge badge-user">${escapeHtml(g)}</span>`).join(' ')
+    : '<span style="color:var(--text-secondary)">No groups</span>';
+  const servicesHtml = (res.services && res.services.length)
+    ? '<ul style="margin:0; padding-left:1.1rem;">' + res.services.map(s => `<li>${s.url ? `<a href="${s.url}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.label)}</a>` : escapeHtml(s.label)} <span style="color:var(--text-secondary); font-size:0.75rem;">via ${escapeHtml(s.group)}</span></li>`).join('') + '</ul>'
+    : '<span style="color:var(--text-secondary)">No group-granted services</span>';
+
+  body.innerHTML = `
+    <div class="form-group"><div class="form-label">Name</div>${escapeHtml([res.firstName, res.lastName].filter(Boolean).join(' ') || res.username)}</div>
+    <div class="form-group"><div class="form-label">Email</div>${escapeHtml(res.email || '—')} ${res.emailVerified ? '<span class="badge badge-active">verified</span>' : ''}</div>
+    <div class="form-group"><div class="form-label">Status / Account Source</div>${getStatusBadge(res.enabled ? 'active' : 'inactive')} <span class="badge badge-user">${escapeHtml(res.source)}</span></div>
+    <div class="form-group"><div class="form-label">Created</div>${escapeHtml(created)}</div>
+    <div class="form-group"><div class="form-label">Last Login</div>${escapeHtml(lastLogin)}</div>
+    <div class="form-group"><div class="form-label">Groups</div>${groupsHtml}</div>
+    <div class="form-group"><div class="form-label">Assigned Services</div>${servicesHtml}</div>
+    <div class="form-hint">Via Keycloak Admin API (homelab realm). Services derive from SSO group membership.</div>`;
 }
 
 function getRoleBadge(groups) {

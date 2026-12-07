@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -1006,63 +1007,383 @@ func handleCerts(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(certs)
 }
 
+// handleKeycloakUsers returns the full homelab-realm user list via the
+// Keycloak Admin API. It used to auth with client_credentials, but the
+// nova-monitoring client is not enabled for service accounts, so every call
+// answered 401; it now uses the same master-realm admin-cli password grant
+// the landing-page backend uses (see getKeycloakAdminToken there).
 func handleKeycloakUsers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "GET" {
 		w.WriteHeader(405)
 		return
 	}
 
-	url := cfg.keycloakURL + "/admin/realms/homelab/users?max=200"
-
-	clientID := os.Getenv("KC_CLIENT_ID")
-	clientSecret := os.Getenv("KC_CLIENT_SECRET")
-
-	tokenURL := cfg.keycloakURL + "/realms/homelab/protocol/openid-connect/token"
-	tokenPayload := fmt.Sprintf("grant_type=client_credentials&client_id=%s&client_secret=%s", clientID, clientSecret)
-
-	tokenResp, err := http.Post(tokenURL, "application/x-www-form-urlencoded", strings.NewReader(tokenPayload))
+	body, err := kcAdminGet(fmt.Sprintf("/admin/realms/%s/users?max=200", kcRealmName))
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(500)
+		w.WriteHeader(502)
 		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
-	defer tokenResp.Body.Close()
 
-	var kcToken struct {
-		AccessToken string `json:"access_token"`
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(body)
+}
+
+// ---- Keycloak Admin API (master realm admin-cli password grant) ----
+
+const kcRealmName = "homelab"
+
+// kcAdminToken fetches a fresh master-realm admin token. Keycloak access
+// tokens are short-lived (5 min in the homelab realm), so we fetch per call
+// like the landing-page backend instead of caching.
+// KC_ADMIN_PASSWORD must come from the admin-panel-secrets Secret; there is
+// deliberately no hardcoded fallback (card 7cf9973c: no plaintext secrets).
+func kcAdminToken() (string, error) {
+	adminPass := getEnv("KC_ADMIN_PASSWORD", "")
+	if adminPass == "" {
+		return "", fmt.Errorf("keycloak admin auth: KC_ADMIN_PASSWORD not configured")
 	}
-	json.NewDecoder(tokenResp.Body).Decode(&kcToken)
-
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(500)
-		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
-		return
+	form := url.Values{
+		"grant_type": {"password"},
+		"client_id":  {getEnv("KC_ADMIN_CLIENT_ID", "admin-cli")},
+		"username":   {getEnv("KC_ADMIN_USERNAME", "admin")},
+		"password":   {adminPass},
 	}
-	req.Header.Set("Authorization", "Bearer "+kcToken.AccessToken)
 
-	resp, err := http.DefaultClient.Do(req)
+	tokenURL := cfg.keycloakURL + "/realms/master/protocol/openid-connect/token"
+	resp, err := http.PostForm(tokenURL, form)
 	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(500)
-		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
-		return
+		return "", err
 	}
 	defer resp.Body.Close()
 
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("keycloak admin auth: %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+
+	var tok struct {
+		AccessToken string `json:"access_token"`
+	}
+	if err := json.Unmarshal(body, &tok); err != nil || tok.AccessToken == "" {
+		return "", fmt.Errorf("keycloak admin auth: no access_token in response")
+	}
+	return tok.AccessToken, nil
+}
+
+func kcAdminGet(path string) ([]byte, error) {
+	token, err := kcAdminToken()
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", cfg.keycloakURL+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode >= 400 {
-		respBody, _ := io.ReadAll(resp.Body)
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(resp.StatusCode)
-		w.Write(respBody)
+		return nil, fmt.Errorf("keycloak admin %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	return body, nil
+}
+
+func writeKcError(w http.ResponseWriter, code int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
+type kcUserBrief struct {
+	ID               string              `json:"id"`
+	Username         string              `json:"username"`
+	FirstName        string              `json:"firstName"`
+	LastName         string              `json:"lastName"`
+	Email            string              `json:"email"`
+	Enabled          bool                `json:"enabled"`
+	CreatedTimestamp int64               `json:"createdTimestamp"`
+	EmailVerified    bool                `json:"emailVerified"`
+	FederationLink   string              `json:"federationLink"`
+	Origin           string              `json:"origin"`
+	Attributes       map[string][]string `json:"attributes"`
+}
+
+// Group-gated service catalog. Kept in sync with ACCESS_SERVICE_CATALOG in
+// apps-source/apps/landing-page/server.js: a user "has" a service when a
+// catalog entry's SSO group appears in the user's Keycloak groups. Services
+// with a null group (manual provisioning) are intentionally absent.
+type kcService struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	URL   string `json:"url,omitempty"`
+	Group string `json:"group"`
+}
+
+var serviceCatalog = []kcService{
+	{"jellyfin", "Jellyfin", "https://services.becklab.cloud", "media"},
+	{"jellyseerr", "Requests (Jellyseerr)", "", "media"},
+	{"swiparr", "Swiparr", "", "media"},
+	{"calibre", "Books (Calibre-Web)", "", "media"},
+	{"audiobooks", "Audio Books", "", "media"},
+	{"homebox", "Homebox", "https://services.becklab.cloud", "media"},
+	{"qbittorrent", "qBittorrent", "", "download"},
+	{"spotweb", "Spotweb", "", "download"},
+	{"crafty", "Crafty (Minecraft)", "https://crafty.becklab.cloud", "gaming"},
+	{"grafana", "Grafana", "https://grafana.becklab.cloud", "admins"},
+	{"hubble", "Hubble UI", "https://hubble.becklab.cloud", "admins"},
+	{"traefik", "Traefik Dashboard", "https://traefik.becklab.cloud", "admins"},
+	{"affine", "Affine Wiki", "https://affine.becklab.cloud", "admins"},
+	{"one", "OpenNebula", "https://one.becklab.cloud", "oneadmin"},
+}
+
+func servicesForGroups(groupNames []string) []kcService {
+	member := map[string]bool{}
+	for _, g := range groupNames {
+		member[strings.ToLower(g)] = true
+	}
+	out := []kcService{}
+	for _, s := range serviceCatalog {
+		if member[s.Group] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// handleUserSearch GET /api/users/search?q=<term>
+// Matches username, email, first name, last name, and group membership
+// (e.g. "media" lists everyone in the media group). Keycloak's own search
+// query parameter is broken with this realm's LLDAP federation (HTTP 400
+// "Cannot parse the JSON", verified live 2026-12-07), so we pull the full
+// list and filter here; the user base is small enough to stay cheap.
+func handleUserSearch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "GET" {
+		w.WriteHeader(405)
 		return
 	}
 
-	respBody, _ := io.ReadAll(resp.Body)
+	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+	if q == "" {
+		writeKcError(w, 400, "q parameter required")
+		return
+	}
+
+	type searchHit struct {
+		ID               string `json:"id"`
+		Username         string `json:"username"`
+		Email            string `json:"email"`
+		FirstName        string `json:"firstName"`
+		LastName         string `json:"lastName"`
+		Enabled          bool   `json:"enabled"`
+		CreatedTimestamp int64  `json:"createdTimestamp"`
+		MatchedBy        string `json:"matchedBy"`
+	}
+
+	hits := []searchHit{}
+	seen := map[string]bool{}
+
+	add := func(u kcUserBrief, matchedBy string) {
+		if seen[u.ID] {
+			return
+		}
+		seen[u.ID] = true
+		hits = append(hits, searchHit{
+			ID:               u.ID,
+			Username:         u.Username,
+			Email:            u.Email,
+			FirstName:        u.FirstName,
+			LastName:         u.LastName,
+			Enabled:          u.Enabled,
+			CreatedTimestamp: u.CreatedTimestamp,
+			MatchedBy:        matchedBy,
+		})
+	}
+
+	usersBody, err := kcAdminGet(fmt.Sprintf("/admin/realms/%s/users?max=500", kcRealmName))
+	if err != nil {
+		writeKcError(w, 502, err.Error())
+		return
+	}
+	var all []kcUserBrief
+	if err := json.Unmarshal(usersBody, &all); err != nil {
+		writeKcError(w, 502, "failed to parse keycloak user list: "+err.Error())
+		return
+	}
+	for _, u := range all {
+		fields := strings.ToLower(strings.Join([]string{u.Username, u.Email, u.FirstName, u.LastName}, " "))
+		if strings.Contains(fields, q) {
+			add(u, "profile")
+		}
+	}
+
+	// Group-name matches: a hit on the group name pulls in its members.
+	groupsBody, err := kcAdminGet(fmt.Sprintf("/admin/realms/%s/groups?max=200", kcRealmName))
+	if err == nil {
+		var gs []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		}
+		json.Unmarshal(groupsBody, &gs)
+		for _, g := range gs {
+			if !strings.Contains(strings.ToLower(g.Name), q) {
+				continue
+			}
+			membersBody, err := kcAdminGet(fmt.Sprintf("/admin/realms/%s/groups/%s/members?max=200", kcRealmName, g.ID))
+			if err != nil {
+				continue
+			}
+			var members []kcUserBrief
+			json.Unmarshal(membersBody, &members)
+			for _, u := range members {
+				add(u, "group:"+g.Name)
+			}
+			if len(hits) >= 100 {
+				break
+			}
+		}
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	w.Write(respBody)
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"query":   q,
+		"count":   len(hits),
+		"results": hits,
+	})
+}
+
+// handleUserDetail GET /api/users/detail/<kcUserId> or
+// GET /api/users/detail?id=... | ?email=... | ?username=...
+// Full detail via Keycloak Admin API: created date, last login (active
+// sessions, falling back to the LOGIN event stream), groups, and the
+// group-derived service catalog entries.
+func handleUserDetail(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "GET" {
+		w.WriteHeader(405)
+		return
+	}
+
+	id := strings.TrimSpace(r.URL.Query().Get("id"))
+	if id == "" {
+		if rest := strings.TrimPrefix(r.URL.Path, "/api/users/detail/"); rest != r.URL.Path {
+			id = strings.TrimSpace(rest)
+		}
+	}
+
+	if id == "" {
+		email := strings.TrimSpace(r.URL.Query().Get("email"))
+		username := strings.TrimSpace(r.URL.Query().Get("username"))
+		var lookup string
+		switch {
+		case email != "":
+			lookup = "email=" + url.QueryEscape(email) + "&exact=true"
+		case username != "":
+			lookup = "username=" + url.QueryEscape(username) + "&exact=true"
+		default:
+			writeKcError(w, 400, "id, email, or username parameter required")
+			return
+		}
+		foundBody, err := kcAdminGet(fmt.Sprintf("/admin/realms/%s/users?%s&max=1", kcRealmName, lookup))
+		if err != nil {
+			writeKcError(w, 502, err.Error())
+			return
+		}
+		var found []kcUserBrief
+		json.Unmarshal(foundBody, &found)
+		if len(found) == 0 {
+			writeKcError(w, 404, "no keycloak user matches that email or username")
+			return
+		}
+		id = found[0].ID
+	}
+
+	userBody, err := kcAdminGet(fmt.Sprintf("/admin/realms/%s/users/%s", kcRealmName, url.PathEscape(id)))
+	if err != nil {
+		if strings.Contains(err.Error(), "404") {
+			writeKcError(w, 404, "user not found")
+		} else {
+			writeKcError(w, 502, err.Error())
+		}
+		return
+	}
+	var user kcUserBrief
+	if err := json.Unmarshal(userBody, &user); err != nil {
+		writeKcError(w, 502, "failed to parse keycloak user: "+err.Error())
+		return
+	}
+
+	groups := []string{}
+	if groupsBody, err := kcAdminGet(fmt.Sprintf("/admin/realms/%s/users/%s/groups?max=200", kcRealmName, url.PathEscape(id))); err == nil {
+		var gs []struct {
+			Name string `json:"name"`
+		}
+		json.Unmarshal(groupsBody, &gs)
+		for _, g := range gs {
+			groups = append(groups, g.Name)
+		}
+	}
+
+	// Last login: active sessions carry lastAccess (seconds). Users with no
+	// active session fall back to the most recent LOGIN event; when events
+	// are expired or disabled the frontend shows "unknown".
+	var lastLoginMs int64
+	lastLoginSource := "none"
+	if sessBody, err := kcAdminGet(fmt.Sprintf("/admin/realms/%s/users/%s/sessions?max=100", kcRealmName, url.PathEscape(id))); err == nil {
+		var sess []struct {
+			LastAccess int64 `json:"lastAccess"`
+		}
+		json.Unmarshal(sessBody, &sess)
+		for _, s := range sess {
+			if s.LastAccess*1000 > lastLoginMs {
+				lastLoginMs = s.LastAccess * 1000
+				lastLoginSource = "session"
+			}
+		}
+	}
+	if lastLoginMs == 0 {
+		if evBody, err := kcAdminGet(fmt.Sprintf("/admin/realms/%s/events?type=LOGIN&user=%s&max=1", kcRealmName, url.QueryEscape(id))); err == nil {
+			var ev []struct {
+				Time int64 `json:"time"`
+			}
+			json.Unmarshal(evBody, &ev)
+			if len(ev) > 0 && ev[0].Time > 0 {
+				lastLoginMs = ev[0].Time
+				lastLoginSource = "login-event"
+			}
+		}
+	}
+
+	source := "keycloak"
+	if user.FederationLink != "" || strings.EqualFold(user.Origin, "ldap") {
+		source = "ldap"
+	}
+
+	detail := struct {
+		kcUserBrief
+		Source          string      `json:"source"`
+		LastLoginMs     int64       `json:"lastLoginMs"`
+		LastLoginSource string      `json:"lastLoginSource"`
+		Groups          []string    `json:"groups"`
+		Services        []kcService `json:"services"`
+	}{
+		kcUserBrief:     user,
+		Source:          source,
+		LastLoginMs:     lastLoginMs,
+		LastLoginSource: lastLoginSource,
+		Groups:          groups,
+		Services:        servicesForGroups(groups),
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(detail)
 }
 
 // ---- Router ----
@@ -1117,6 +1438,14 @@ func router(w http.ResponseWriter, r *http.Request) {
 		// Keycloak users
 		case apiPath == "users/keycloak":
 			handleKeycloakUsers(w, r)
+			return
+
+		// User search + full detail (Keycloak Admin API)
+		case apiPath == "users/search" && r.Method == "GET":
+			handleUserSearch(w, r)
+			return
+		case strings.HasPrefix(apiPath, "users/detail") && r.Method == "GET":
+			handleUserDetail(w, r)
 			return
 
 		// Tickets

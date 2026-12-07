@@ -126,6 +126,14 @@ spec:
               value: "yappingboy"
             - name: KC_PASSWORD
               value: "y4pp1ngb0y"
+            # Keycloak Admin API creds for user search + detail (card 7cf9973c).
+            # master-realm admin-cli password grant; client/username default in
+            # main.go (KC_ADMIN_CLIENT_ID / KC_ADMIN_USERNAME overrides).
+            - name: KC_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: admin-panel-secrets
+                  key: kc-admin-password
             - name: K8S_API
               value: "https://172.16.0.20:6443"
             - name: REDIS_HOST
@@ -174,23 +182,24 @@ metadata:
         app: admin-panel
 type: Opaque
 stringData:
-    directus-password: ENC[AES256_GCM,data:VVhgeKINmu/KrORHDx6OdNh+K38n9CVD,iv:jeuRyWspp9K0bT+8iCsfRlE+9naEDGU5+iKo/AbPkCg=,tag:vl2Xa6HMrBu7iYg9qBGwaw==,type:str]
-    kc-client-secret: ENC[AES256_GCM,data:7+GS0D0tyiSTRmJswuFvKUqGGZfnELtpffswSLlpCxQ=,iv:EM2pvrwSP8l9HXeXZ96T7vc80Myl/pJliwUwtIKvdyQ=,tag:ZXypoXLXutKBdBEFQDODxQ==,type:str]
-    lldap-admin-password: ENC[AES256_GCM,data:Q47xn4EivgfSCw==,iv:QvM9rhJH8OxPEJzHUqmCmh6OBNz/xcoF1jHXZ4iUeEE=,tag:ltHBRH4coZ/00Twi9rJzdg==,type:str]
+    directus-password: ENC[AES256_GCM,data:83Na15i+AVxH9q7EN/FpSoTl6jb0zZmn,iv:AIzD24WGQHXQY6ClKe5T3pcnkRElOq9JIj2uzPvy+7g=,tag:kzL/Sx4JxtMD5QSLDES1jQ==,type:str]
+    kc-client-secret: ENC[AES256_GCM,data:EmwlYXDZmbdnkcrllHUu+Xnmeb1GRpDu3VSLegR1D/M=,iv:TJQtU5RGbxI3n+aygt9jPoVCryGhh8tv9R4KomWThkM=,tag:6C1rAHwcpELOvI12o2gfCw==,type:str]
+    lldap-admin-password: ENC[AES256_GCM,data:Ui3wpqWjsBZdqw==,iv:EJj78bi4gPCcP1ms5WC/dHYzbYDGMKM8BBGRi333GKU=,tag:qZ/WsYT2tE+Qh0Y5RMV2Fw==,type:str]
+    kc-admin-password: ENC[AES256_GCM,data:G1B1VLb57kKQgbGNz6q6M5yX6VrQ+TlI,iv:ZsAcOMKWfpex4dxvexqB9H+HmyLpPe92peUqQ+U18M0=,tag:5h6V6kLsBhGcM0isTR8d0Q==,type:str]
 sops:
     age:
         - enc: |
             -----BEGIN AGE ENCRYPTED FILE-----
-            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBvUENuYUgzVXlHb0ljUlEr
-            VWpUQWJPLy9HKytaYnhoeEI4VVRXMkRObVRnCklscXRva01xNElkckNEVFp0ZmYv
-            NkdzYjdSQnpUdzdtQzBKTGE0bW9GcEEKLS0tIE03ZS9kL2lzK3pkL1NjYmE5Qjdi
-            NXNGTnFtQ21YaWg2NDdldmFiejRQSGMKXeMmtDwAZZCsrkj/VOF+Bp3uM1UgyVLX
-            fHdsBF8UomlGrQiEJf3mk+XJIHjlNg3sEfcqmvD+N6H29sD6nYipsg==
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSB1MjlCOFJIN01tMzIwaHJu
+            Q2hXSkkxdlF2UVpwOE1ST2hCUWZKZzJoS0ZzCmprSDJ6NUdaWE50ejdZZnRldlkv
+            dnE2M05BQW5RYzUzZWE2QXErUU9tS2sKLS0tIHhnWlAxQ3NxS2xaR0lCbmlzS2dR
+            NER6bkN1Rkx3dTJiTDRYSXN6NWZEOXMKXQmUTbs44k2XBmRCqID63HH4QCCIb9yZ
+            7PhZBMGelhSjMeoUNb7bb1U+QenLhIvaDodzkwfpzI+lqv3reRESzg==
             -----END AGE ENCRYPTED FILE-----
           recipient: age1yhl457qt9vxad0zvwuyweqz4vdhfm372y9cypkvrsqnx028cyqvqrq4u8w
     encrypted_regex: ^(data|stringData)$
-    lastmodified: "2026-11-29T16:42:53Z"
-    mac: ENC[AES256_GCM,data:7WK4QoqwyFY/gIExqpDjzZHopFFIbzzvrs1ZobBEzKOFk9yjj8luFeSFT1d1WMvT/jOkzsdgGIvgh6Zpz6GIZqMAUoFGUz78eI5+cWB2pXuJWmHHv0lNOy/E+tkQkLIbbSHnJNZyiYdpa+6T7Ch+ug3ZPijUAs9p+monL6dWYLg=,iv:qLHotHrROZlme50wP32KavtKiPQRqF/XFaRKuv6aQEY=,tag:qZcgHlXuI67Eezf5SI783w==,type:str]
+    lastmodified: "2026-12-07T06:46:54Z"
+    mac: ENC[AES256_GCM,data:RMxHn3DTy7ZSgETs/qm4mcVOVxPy1JlZroFk/dtypYmaBsFyCRtYbRXyKWerO/QIN4ZmmfqM92pLunfkVLzvaWOV6Ot+MMK6o0ngsvJUuE+AatnGnFnUBxdZ0FrS3Tob8xkHaFdR6rn5jKM33VgE710gfeaUheakakys/U/nIBE=,iv:eSIT6oL0Lkx6rLLnrHWzf7cwMzBXEtTxdxB+N1821EU=,tag:fe2jJ5esbgpcTWm4bLGlQQ==,type:str]
     version: 3.13.2
 ---
 # ─── ServiceAccount ──────────────────────────────────────────
