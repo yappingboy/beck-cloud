@@ -1,0 +1,117 @@
+# Prototype: one catalog sandbox service (Jupyter) per test user (memo R2/R5).
+# Alice = full test user with persistence; bob = neighbor tenant for proofs.
+# S1 runtimes here; the gVisor RuntimeClass flip is item 1 of the pass/fail list
+# and lands in 40-runtimeclass + a patch once runsc is on the worker.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jupyter
+  namespace: user-alice
+  labels: { app: jupyter }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: jupyter } }
+  template:
+    metadata: { labels: { app: jupyter } }
+    spec:
+      serviceAccountName: user-alice
+      enableServiceLinks: false  # service env-injection (JUPYTER_PORT=tcp://…) crashes jupyter
+      containers:
+        - name: jupyter
+          image: jupyter/base-notebook:latest
+          args:
+            - start-notebook.py
+            - --ServerApp.ip=0.0.0.0
+            - --ServerApp.token=
+            - --ServerApp.password_required=False
+            - --ServerApp.allow_remote_access=True
+          ports: [{ containerPort: 8888 }]
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { cpu: "1", memory: 2Gi }
+          readinessProbe:
+            httpGet: { path: /lab, port: 8888 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          volumeMounts:
+            - { name: work, mountPath: /home/jovyan/work }
+      volumes:
+        - name: work
+          persistentVolumeClaim: { claimName: jupyter-work }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jupyter-work
+  namespace: user-alice
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 10Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jupyter
+  namespace: user-alice
+spec:
+  selector: { app: jupyter }
+  ports: [{ port: 8888, targetPort: 8888 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jupyter
+  namespace: user-bob
+  labels: { app: jupyter }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: jupyter } }
+  template:
+    metadata: { labels: { app: jupyter } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: jupyter
+          image: jupyter/base-notebook:latest
+          args:
+            - start-notebook.py
+            - --ServerApp.ip=0.0.0.0
+            - --ServerApp.token=
+            - --ServerApp.password_required=False
+            - --ServerApp.allow_remote_access=True
+          ports: [{ containerPort: 8888 }]
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 250m, memory: 448Mi }
+---
+# Intentionally internal-only plain-HTTP service in bob's sandbox: used to prove
+# a neighbor sandbox cannot be reached even on :80/:443 (egress world-only).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: user-bob
+  labels: { app: web }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: web } }
+  template:
+    metadata: { labels: { app: web } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: web
+          image: nginx:alpine
+          ports: [{ containerPort: 80 }]
+          resources:
+            limits: { cpu: 100m, memory: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: user-bob
+spec:
+  selector: { app: web }
+  ports: [{ port: 80, targetPort: 80 }]

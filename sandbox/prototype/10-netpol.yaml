@@ -1,0 +1,96 @@
+# Prototype: sandbox network baseline (memo R4) — CiliumNetworkPolicy.
+# Engine note: k3s ships kube-router's stock-NetworkPolicy controller enabled by
+# default (k3s server runs with no --disable flags), and Cilium runs with
+# enable-policy=default and L7 proxy on. We enforce with CNP (the only engine
+# that can express "world-only" egress without also allowing cluster-internal
+# :80/:443) and prove enforcement empirically on live pods, not on the CRD.
+#
+# Semantics: endpointSelector {} selects every pod in the namespace, so both
+# ingress and egress become default-deny; only the listed allows pass.
+#
+# Allowed egress: same-sandbox pods, cluster DNS, and :80/:443 to the *internet*
+# only (toEntities world = outside the cluster; pod CIDR 10.42/16, Service CIDR
+# 10.43/16, node networks 172.16/12 + 192.168.100/24, kube API 6443, kubelets,
+# and NodePorts are therefore all unreachable from a sandbox).
+# Allowed ingress: same-sandbox pods, plus Traefik pods reaching the service port.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: sandbox-baseline
+  namespace: user-alice
+spec:
+  endpointSelector: {}
+  ingress:
+    # NOTE: a bare `- {}` ingress rule would be an allow-ALL wildcard.
+    # Same-namespace is expressed as an empty selector INSIDE fromEndpoints.
+    - fromEndpoints:
+        - {}
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: traefik
+            app.kubernetes.io/name: traefik
+      toPorts:
+        - ports:
+            - port: "8888"  # sandbox service port(s)
+              protocol: TCP
+            - port: "8080"  # edge->pod for HTTP-01 cert issuance (cert-manager solver listens on 8080)
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - {}
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+            - port: "443"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: sandbox-baseline
+  namespace: user-bob
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEndpoints:
+        - {}
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: traefik
+            app.kubernetes.io/name: traefik
+      toPorts:
+        - ports:
+            - port: "8888"  # sandbox service port(s)
+              protocol: TCP
+            - port: "8080"  # edge->pod for HTTP-01 cert issuance (cert-manager solver listens on 8080)
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - {}
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+            - port: "443"
+              protocol: TCP

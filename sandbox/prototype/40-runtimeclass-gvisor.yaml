@@ -1,0 +1,14 @@
+# Tier S2 runtime: gVisor (runsc) on the worker.
+# runsc release-20261130.0 installed on ip-192-168-100-11 at /usr/local/bin/{runsc,containerd-shim-runsc-v1};
+# handler registered in the k3s containerd config.toml.tmpl (generated config.toml copied + runsc section;
+# original generated config backup on node: /root/containerd-config.toml.orig-*).
+# Scheduler must only place gVisor pods on the worker (runsc exists there only).
+# Productize as an Ansible role per memo §5.3 before adding a second gVisor node.
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: gvisor
+handler: runsc
+scheduling:
+  nodeSelector:
+    kubernetes.io/hostname: ip-192-168-100-11

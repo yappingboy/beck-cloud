@@ -1,0 +1,30 @@
+# Prototype: SSO-fronted ingress for a sandbox (memo R4 inbound rule).
+# alice-sbx.becklab.cloud rides the existing oauth2-proxy forwardAuth chain
+# (identity/sso-dev-chain = "any authenticated Keycloak user").
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: alice-sbx
+  namespace: user-alice
+spec:
+  dnsNames: [alice-sbx.becklab.cloud]
+  issuerRef: { kind: ClusterIssuer, name: letsencrypt-prod }
+  secretName: alice-sbx-tls
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: alice-sbx
+  namespace: user-alice
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`alice-sbx.becklab.cloud`)
+      kind: Rule
+      middlewares:
+        - { name: security-headers, namespace: traefik }
+        - { name: sso-dev-chain, namespace: identity }
+      services:
+        - name: jupyter
+          port: 8888
+  tls: { secretName: alice-sbx-tls }

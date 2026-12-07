@@ -1,0 +1,121 @@
+# Prototype: per-user sandbox namespaces (Tier S1 baseline)
+# From docs/research/user-sandbox-isolation.md §5.1. Static YAML for two test
+# users (alice = primary test user, bob = neighbor used for cross-tenant proofs).
+# Prototype only — productized flow comes from the pattern-doc/self-service cards.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: user-alice
+  labels:
+    app.kubernetes.io/part-of: user-sandbox
+    sandbox.beckcloud.io/user: alice
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: sandbox-quota
+  namespace: user-alice
+spec:
+  hard:
+    pods: "5"
+    services: "2"
+    persistentvolumeclaims: "2"
+    requests.storage: 10Gi
+    requests.cpu: "2"
+    requests.memory: 4Gi
+    limits.cpu: "2"
+    limits.memory: 4Gi
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: sandbox-limits
+  namespace: user-alice
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 100m
+        memory: 128Mi
+      default:
+        cpu: "1"
+        memory: 1Gi
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: user-alice
+  namespace: user-alice
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: user-alice-admin
+  namespace: user-alice
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: admin
+subjects:
+  - kind: ServiceAccount
+    name: user-alice
+    namespace: user-alice
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: user-bob
+  labels:
+    app.kubernetes.io/part-of: user-sandbox
+    sandbox.beckcloud.io/user: bob
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: sandbox-quota
+  namespace: user-bob
+spec:
+  hard:
+    pods: "3"
+    services: "2"
+    persistentvolumeclaims: "2"
+    requests.storage: 5Gi
+    requests.cpu: 500m
+    requests.memory: 512Mi
+    limits.cpu: "1"
+    limits.memory: 1Gi
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: sandbox-limits
+  namespace: user-bob
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
+      default:
+        cpu: 250m
+        memory: 256Mi
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: user-bob
+  namespace: user-bob
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: user-bob-admin
+  namespace: user-bob
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: admin
+subjects:
+  - kind: ServiceAccount
+    name: user-bob
+    namespace: user-bob
