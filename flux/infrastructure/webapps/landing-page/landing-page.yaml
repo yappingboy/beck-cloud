@@ -54,7 +54,7 @@ spec:
       - name: ghcr-credentials
       initContainers:
       - name: fix-permissions
-        image: ghcr.io/yappingboy/becklab-landing@sha256:51755eaadcc87fbb8a52debf84ec8d303c2621f4e50340b65b08ed12927be952
+        image: ghcr.io/yappingboy/becklab-landing@sha256:cff6a95ebcab276f7f5543586c8f1b794ebc4759df505eafb64b2b88b279ef0f
         command:
         - sh
         - -c
@@ -78,7 +78,7 @@ spec:
             cpu: 100m
       containers:
       - name: landing
-        image: ghcr.io/yappingboy/becklab-landing@sha256:51755eaadcc87fbb8a52debf84ec8d303c2621f4e50340b65b08ed12927be952
+        image: ghcr.io/yappingboy/becklab-landing@sha256:cff6a95ebcab276f7f5543586c8f1b794ebc4759df505eafb64b2b88b279ef0f
         ports:
         - containerPort: 8080
           name: http
