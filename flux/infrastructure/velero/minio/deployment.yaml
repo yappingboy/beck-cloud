@@ -38,6 +38,19 @@ spec:
           name: api
         - containerPort: 9001
           name: console
+        # Explicit sizing: without this the ns LimitRange (velero-limits) defaulted MinIO to
+        # 512Mi, and MinIO's own cgroup OOM-killed it 14 times — always inside a backup window
+        # (e.g. "Memory cgroup out of memory: Killed process (minio) ... anon-rss:438392kB").
+        # Object count (~2T bucket / 100k+ objects) is what pushes MinIO past half a gig.
+        # Fits velero-quota: limits.memory 8Gi (used 5632Mi -> 7168Mi), requests.memory 3Gi
+        # (used 1216Mi -> 2176Mi).
+        resources:
+          requests:
+            cpu: 100m
+            memory: 1Gi
+          limits:
+            cpu: "1"
+            memory: 2Gi
         env:
         - name: MINIO_ROOT_USER
           valueFrom:
