@@ -927,6 +927,87 @@ app.get('/api/profile/groups', requireAuth, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// API Routes — Self-service group membership + accessible-services view
+// (card b04d2a26). READ-ONLY roll-up of:
+//   * LLDAP groups — source of truth for membership,
+//   * Keycloak groups — what the SSO chain actually enforces after LDAP sync,
+//   * the services each group unlocks — derived from the access-request
+//     catalog so this view and the request forms can never disagree.
+// ---------------------------------------------------------------------------
+function servicesByGroupFromCatalog() {
+  const map = {};
+  for (const svc of ACCESS_SERVICE_CATALOG) {
+    if (!svc.group) continue; // manual-provisioning services are not group-granted
+    (map[svc.group] = map[svc.group] || []).push(svc);
+  }
+  return map;
+}
+
+app.get('/api/profile/access', requireAuth, async (req, res) => {
+  try {
+    const username = req.session.user.username;
+    const sources = { lldap: 'ok', keycloak: 'ok' };
+
+    // LLDAP: deployed fork has no users(filter:) arg — list users, match
+    // client-side (same approach as /profile/groups above).
+    let lldapNames = [];
+    try {
+      const data = await lldapGQL('{ users { id groups { id displayName } } }');
+      const user = (data?.users || []).find((u) => u.id === username);
+      lldapNames = [...new Set((user?.groups || []).map((g) => g.displayName).filter(Boolean))];
+    } catch (err) {
+      sources.lldap = `error: ${err.message}`;
+    }
+
+    // Keycloak: federated LDAP groups appear here once the LDAP group mapper
+    // has synced; KC-only manual groups are included too.
+    let kcNames = [];
+    try {
+      const userId = await keycloakUserIdByUsername(username);
+      const rows = await keycloakAdminAPI(`/admin/realms/${KEYCLOAK_REALM}/users/${userId}/groups?first=0&max=500`);
+      kcNames = [...new Set((Array.isArray(rows) ? rows : []).map((g) => g.name).filter(Boolean))];
+    } catch (err) {
+      sources.keycloak = `error: ${err.message}`;
+    }
+
+    if (sources.lldap !== 'ok' && sources.keycloak !== 'ok') {
+      return res.status(502).json({ error: 'Group directory unavailable', sources });
+    }
+
+    const byGroup = servicesByGroupFromCatalog();
+    const lldapSet = new Set(lldapNames);
+    const kcSet = new Set(kcNames);
+    const names = [...new Set([...lldapNames, ...kcNames])].sort((a, b) => a.localeCompare(b));
+
+    const viaGroups = {};
+    const groups = names.map((name) => {
+      const services = (byGroup[name] || []).map((svc) => {
+        (viaGroups[svc.key] = viaGroups[svc.key] || []).push(name);
+        return { key: svc.key, label: svc.label, url: svc.url || null, description: svc.description || '' };
+      });
+      return {
+        name,
+        description: ACCESS_GROUP_DESCRIPTIONS[name] || null,
+        inLldap: lldapSet.has(name),
+        inKeycloak: kcSet.has(name),
+        services,
+      };
+    });
+
+    const services = Object.keys(viaGroups)
+      .map((key) => {
+        const svc = ACCESS_SERVICE_CATALOG.find((s) => s.key === key);
+        return { key, label: svc.label, url: svc.url || null, description: svc.description || '', viaGroups: viaGroups[key] };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label));
+
+    res.json({ status: 'success', result: { username, groups, services, sources } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Ticket Engine — Directus-backed (Trouble Ticket System, card 27045f44)
 // ---------------------------------------------------------------------------
 const TK = 'beckcloud_tickets';

@@ -595,6 +595,50 @@
       border: 1px solid rgba(251, 191, 36, 0.25);
     }
 
+    /* Groups & Access live view (card b04d2a26) */
+    .ga-src {
+      display: inline-block;
+      font-family: var(--font-heading);
+      font-size: 0.625rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 0.15rem 0.5rem;
+      border-radius: 100px;
+      margin-left: 0.375rem;
+      vertical-align: middle;
+    }
+    .ga-src-lldap { background: rgba(96, 165, 250, 0.12); color: var(--status-info); border: 1px solid rgba(96, 165, 250, 0.25); }
+    .ga-src-keycloak { background: rgba(124, 92, 252, 0.12); color: var(--brand-secondary); border: 1px solid rgba(124, 92, 252, 0.25); }
+    .ga-src-out-of-sync { background: rgba(251, 191, 36, 0.12); color: var(--status-warning); border: 1px solid rgba(251, 191, 36, 0.25); }
+    .ga-group-code { font-family: monospace; font-size: 0.75rem; color: var(--text-tertiary); }
+    .ga-svc-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: 0.5rem; }
+    .ga-svc-chip {
+      font-size: 0.6875rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 100px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-default);
+      color: var(--text-secondary);
+    }
+    .ga-service-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0.75rem; }
+    .ga-service-item {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      padding: 0.875rem 1rem;
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+    .ga-service-item:hover { border-color: var(--border-subtle); background: var(--bg-secondary); }
+    .ga-service-link { color: var(--text-primary); font-weight: 600; font-size: 0.875rem; text-decoration: none; }
+    .ga-service-link:hover { color: var(--brand-secondary); }
+    .ga-service-label { color: var(--text-primary); font-weight: 600; font-size: 0.875rem; }
+    .ga-service-via { font-size: 0.6875rem; color: var(--text-tertiary); }
+    .ga-note { font-size: 0.8125rem; color: var(--text-tertiary); margin: 1rem 0 0; }
+    .ga-source-note { font-size: 0.75rem; color: var(--status-warning); margin-top: 0.75rem; }
+
     .empty-state {
       text-align: center;
       padding: 2rem 1rem;
@@ -1529,59 +1573,37 @@
       <div class="tab-panel" id="tab-groups">
         <div class="page-header">
           <h1>Group Memberships</h1>
-          <p>Access groups control what you can see and do across all services.</p>
+          <p>Access groups control what you can see and do across all services. Live from LLDAP (directory) and Keycloak (SSO).</p>
         </div>
 
         <div class="card">
           <div class="card-header">
             <div>
               <h2>Your Groups</h2>
-              <span class="card-subtitle">4 active memberships</span>
+              <span class="card-subtitle" id="ga-groups-subtitle">Loading live memberships&hellip;</span>
+            </div>
+            <button type="button" class="btn btn-secondary" id="ga-refresh-btn">Refresh</button>
+          </div>
+          <div class="card-body">
+            <ul class="group-list" id="ga-group-list">
+              <li class="group-item"><div class="group-info"><div class="group-desc">Loading your groups from the directory&hellip;</div></div></li>
+            </ul>
+            <div id="ga-groups-note"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Accessible Services</h2>
+              <span class="card-subtitle" id="ga-services-subtitle">Everything your groups unlock</span>
             </div>
           </div>
           <div class="card-body">
-            <ul class="group-list">
-              <li class="group-item">
-                <div class="group-icon admin">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                </div>
-                <div class="group-info">
-                  <div class="group-name">Admin</div>
-                  <div class="group-desc">Full access to all services, admin panels, and infrastructure</div>
-                </div>
-                <span class="group-badge badge-active">Active</span>
-              </li>
-              <li class="group-item">
-                <div class="group-icon media">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
-                </div>
-                <div class="group-info">
-                  <div class="group-name">Media</div>
-                  <div class="group-desc">Jellyfin, Swiparr, Sonarr, Radarr, Bazarr, Tdarr</div>
-                </div>
-                <span class="group-badge badge-active">Active</span>
-              </li>
-              <li class="group-item">
-                <div class="group-icon dev">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-                </div>
-                <div class="group-info">
-                  <div class="group-name">Development</div>
-                  <div class="group-desc">Wiki, CMS, Silex, Affine, OpenClaw, and dev tools</div>
-                </div>
-                <span class="group-badge badge-active">Active</span>
-              </li>
-              <li class="group-item">
-                <div class="group-icon reporting">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
-                </div>
-                <div class="group-info">
-                  <div class="group-name">Reporting</div>
-                  <div class="group-desc">Grafana dashboards, alertmanager, and log analysis</div>
-                </div>
-                <span class="group-badge badge-active">Active</span>
-              </li>
-            </ul>
+            <div class="ga-service-grid" id="ga-service-grid">
+              <div class="group-desc">Loading accessible services&hellip;</div>
+            </div>
+            <p class="ga-note">Missing something? Head to the <a href="#tab-request" id="ga-goto-request" style="color:var(--brand-secondary)">Request</a> tab to ask for access &mdash; approvals add the group and this view updates.</p>
           </div>
         </div>
       </div>
@@ -3308,6 +3330,148 @@
       if (rb) rb.addEventListener('click', function () { loadMine(); loadCatalog(); });
       loadMine();
       loadCatalog();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  })();
+  </script>
+  <!-- ========== GROUPS & ACCESS (live, LLDAP + Keycloak via gateway API, card b04d2a26) ========== -->
+  <script>
+  (function () {
+    'use strict';
+    // Groups & Access live data layer — replaces the old static mock in the
+    // Groups tab. Read-only: GET /api/profile/access (LLDAP + Keycloak
+    // membership; services derived from the access-request catalog).
+    function $id(id) { return document.getElementById(id); }
+    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+
+    var ICONS = {
+      shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+      play: '<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
+      code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+      chart: '<path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/>',
+      users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'
+    };
+    // group name → [icon-variant class, icon]
+    var GROUP_STYLE = {
+      admins: ['admin', 'shield'], security: ['admin', 'shield'], oneadmin: ['admin', 'shield'],
+      media: ['media', 'play'], download: ['media', 'play'], cms: ['media', 'play'], gaming: ['media', 'play'],
+      dev: ['dev', 'code'], '3dp': ['dev', 'code'], service: ['dev', 'code'],
+      monitor: ['reporting', 'chart'], auditors: ['reporting', 'chart'], infrastructure: ['reporting', 'chart']
+    };
+
+    function iconFor(name) {
+      var s = GROUP_STYLE[name] || ['', 'users'];
+      return '<div class="group-icon ' + s[0] + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[s[1]] || ICONS.users) + '</svg></div>';
+    }
+
+    function emptyBox(msg, sub) {
+      return '<div class="empty-state"><p>' + msg + '</p>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
+    }
+
+    function renderGroups(data) {
+      var box = $id('ga-group-list');
+      if (!box) return;
+      var gsub = $id('ga-groups-subtitle');
+      if (gsub) gsub.textContent = data.groups.length === 1 ? '1 active membership' : data.groups.length + ' active memberships';
+      if (!data.groups.length) {
+        box.innerHTML = '<li>' + emptyBox('You are not a member of any group yet', 'Use the Request tab to ask for access — groups are added on approval.') + '</li>';
+      } else {
+        box.innerHTML = data.groups.map(function (g) {
+          var chips = (g.services || []).map(function (s) { return '<span class="ga-svc-chip">' + esc(s.label) + '</span>'; }).join('');
+          var badges = '';
+          if (g.inLldap) badges += '<span class="ga-src ga-src-lldap" title="Member in LLDAP (directory source of truth)">LLDAP</span>';
+          if (g.inKeycloak) badges += '<span class="ga-src ga-src-keycloak" title="Present in Keycloak (SSO runtime)">Keycloak</span>';
+          var syncNote = '';
+          if (g.inLldap && !g.inKeycloak) {
+            badges += '<span class="ga-src ga-src-out-of-sync" title="In the directory but not yet visible to SSO — waits for the next Keycloak LDAP sync">sync pending</span>';
+            syncNote = ' <span style="color:var(--status-warning)">\u00b7 SSO access may lag until the next sync</span>';
+          } else if (!g.inLldap && g.inKeycloak) {
+            syncNote = ' <span style="color:var(--text-tertiary)">\u00b7 Keycloak-only membership (not in the directory)</span>';
+          }
+          var desc = esc(g.description || 'No description \u2014 directory group without a service mapping.');
+          return '<li class="group-item">'
+            + iconFor(g.name)
+            + '<div class="group-info">'
+            + '<div class="group-name">' + esc(g.name) + ' <span class="ga-group-code">/' + esc(g.name) + '</span>' + badges + '</div>'
+            + '<div class="group-desc">' + desc + syncNote + '</div>'
+            + (chips ? '<div class="ga-svc-chips">' + chips + '</div>' : '')
+            + '</div>'
+            + '<span class="group-badge badge-active">Member</span>'
+            + '</li>';
+        }).join('');
+      }
+      var note = $id('ga-groups-note');
+      if (note) {
+        var problems = [];
+        if (data.sources && data.sources.lldap !== 'ok') problems.push('LLDAP: ' + data.sources.lldap);
+        if (data.sources && data.sources.keycloak !== 'ok') problems.push('Keycloak: ' + data.sources.keycloak);
+        note.innerHTML = problems.length ? '<div class="ga-source-note">Directory partially unavailable \u2014 ' + esc(problems.join(' \u00b7 ')) + '</div>' : '';
+      }
+    }
+
+    function renderServices(data) {
+      var box = $id('ga-service-grid');
+      if (!box) return;
+      var ssub = $id('ga-services-subtitle');
+      if (ssub) ssub.textContent = data.services.length === 1 ? '1 service unlocked by your groups' : data.services.length + ' services unlocked by your groups';
+      if (!data.services.length) {
+        box.innerHTML = emptyBox('No services unlocked yet', 'Groups that grant SSO access (media, admins, 3dp, download, gaming\u2026) list their services here.');
+        return;
+      }
+      box.innerHTML = data.services.map(function (s) {
+        var label = s.url
+          ? '<a class="ga-service-link" href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + esc(s.label) + ' \u2197</a>'
+          : '<span class="ga-service-label">' + esc(s.label) + '</span>';
+        return '<div class="ga-service-item">'
+          + label
+          + '<span class="ga-service-via">via ' + s.viaGroups.map(function (g) { return '/' + esc(g); }).join(', ') + '</span>'
+          + '<span class="group-desc">' + esc(s.description) + '</span>'
+          + '</div>';
+      }).join('');
+    }
+
+    function signedOut() {
+      var box = $id('ga-group-list');
+      if (box) box.innerHTML = '<li>' + emptyBox('Sign in to see your groups and accessible services', 'Portal login: <a href="/portal" style="color:var(--brand-secondary)">becklab.cloud/portal</a>') + '</li>';
+      var svc = $id('ga-service-grid');
+      if (svc) svc.innerHTML = '';
+    }
+
+    async function load() {
+      var res;
+      try {
+        res = await fetch('/api/profile/access', { credentials: 'same-origin' });
+      } catch (e) {
+        signedOut();
+        var net = $id('ga-groups-note');
+        if (net) net.innerHTML = '<div class="ga-source-note">Groups service unreachable: ' + esc(e.message) + '</div>';
+        return;
+      }
+      if (res.status === 401) { signedOut(); return; }
+      var payload = {};
+      try { payload = await res.json(); } catch (e) { payload = {}; }
+      var data = payload.result || {};
+      if (!res.ok || !Array.isArray(data.groups)) {
+        var box = $id('ga-group-list');
+        if (box) box.innerHTML = '<li>' + emptyBox('Groups temporarily unavailable', esc(payload.error || ('HTTP ' + res.status))) + '</li>';
+        return;
+      }
+      if (!Array.isArray(data.services)) data.services = [];
+      if (!data.sources) data.sources = { lldap: 'ok', keycloak: 'ok' };
+      renderGroups(data);
+      renderServices(data);
+    }
+
+    function init() {
+      var rb = $id('ga-refresh-btn');
+      if (rb) rb.addEventListener('click', load);
+      var gr = $id('ga-goto-request');
+      if (gr) gr.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        var tab = document.querySelector('.tab-btn[data-tab="tab-request"]');
+        if (tab) tab.click();
+      });
+      load();
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   })();
