@@ -8,12 +8,18 @@
 ## Network Architecture
 
 ```
-Internet → becklab.cloud DNS → Bare Metal IP (172.16.0.20)
+Internet → becklab.cloud DNS → 162.231.160.227:443 (public)
+                                      │
+                          ┌───────────┴───────────┐
+                          │   Router DNAT          │
+                          │  → k3s node :30443     │
+                          └───────────┬───────────┘
                                       │
                           ┌───────────┴───────────┐
                           │   Traefik NodePort    │
                           │  :80 (:30080 host)     │
                           │  :443 (:30443 host)    │
+                          │  ETP: Local            │
                           └───────────┬───────────┘
                                       │
                         ┌─────────────┼─────────────┐
@@ -29,6 +35,26 @@ Internet → becklab.cloud DNS → Bare Metal IP (172.16.0.20)
 - **Version:** v3.4.3 (Helm chart 36.3.0)
 - **Entry points:** `web` (:80), `websecure` (:443), `traefik` (:9000 internal)
 - **NodePort mapping:** :80→:30080, :443→:30443 on host nodes
+
+### Client IP Preservation (2026-12-07, workboard card 155d11be)
+
+All DNS for `*.becklab.cloud` (LAN included) resolves to `162.231.160.227`; the router DNATs
+:443 to a k3s node's NodePort :30443. To stop kube-proxy/cilium SNAT from collapsing every
+client into one address (which made rate limits one shared bucket per route and made
+`micro-ip-whitelist` 403 everyone):
+
+- The `traefik` NodePort service runs `spec.externalTrafficPolicy: Local` — no source-IP masquerade.
+- Traefik runs **2 replicas with required podAntiAffinity** (one pod per node) so every node
+  that can receive DNAT'd NodePort traffic has a local pod. **If a node is added to the cluster,
+  NodePort traffic to it is dropped unless a Traefik pod runs there** — keep replicas >= nodes
+  or re-evaluate placement.
+- Hairpinned LAN traffic arrives as the router address `172.16.0.1` (the router NATs LAN→public
+  flows); real WAN clients arrive with their true IP.
+- With real source IPs, Traefik v3.4's default rateLimit grouping (by remote address) yields
+  **per-client token buckets** — verified live 2026-12-07: one client drained its bucket into
+  429s while a second client saw 5/5 200s one second later.
+- `micro-ip-whitelist` (auth.tools admin route) is effective again: LAN source passes, foreign
+  sources 403.
 
 ### Traefik Global Middlewares
 
