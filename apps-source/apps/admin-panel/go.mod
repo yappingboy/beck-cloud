@@ -14,3 +14,5 @@ require (
 	github.com/pmezard/go-difflib v1.0.0 // indirect
 	github.com/redis/go-redis/v9 v9.7.0 // indirect
 )
+
+// go.mod stays comment-only in-repo: CI matrix builds the whole context dir.
