@@ -704,7 +704,65 @@ async function openUserDetail(kind, value) {
     <div class="form-group"><div class="form-label">Last Login</div>${escapeHtml(lastLogin)}</div>
     <div class="form-group"><div class="form-label">Groups</div>${groupsHtml}</div>
     <div class="form-group"><div class="form-label">Assigned Services</div>${servicesHtml}</div>
+    <div class="form-group"><div class="form-label">Account Actions</div>
+      <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <button class="btn btn-secondary btn-sm" onclick="kcSetPassword('${res.id}')">Set Password</button>
+        <button class="btn btn-secondary btn-sm" ${res.email ? '' : 'disabled title="No email on file — use Set Password"'} onclick="kcSendResetEmail('${res.id}')">Send Reset Email</button>
+        <button class="btn ${res.enabled ? 'btn-danger' : 'btn-secondary'} btn-sm" onclick="kcToggleEnabled('${res.id}', ${res.enabled ? 'false' : 'true'})">${res.enabled ? 'Disable Account' : 'Enable Account'}</button>
+      </div>
+      <div class="form-hint" id="kc-action-result"></div>
+    </div>
     <div class="form-hint">Via Keycloak Admin API (homelab realm). Services derive from SSO group membership.</div>`;
+}
+
+// ===== KC USER MUTATIONS (card 8201fe97) =====
+// Backed by POST /api/users/keycloak/<id>/password, POST .../reset-email and
+// PATCH .../enabled. Actions live in the user detail modal so LLDAP users,
+// KC-only search rows, and deep links all get them.
+
+function genTempPassword(len = 14) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
+  const buf = new Uint32Array(len);
+  crypto.getRandomValues(buf);
+  return Array.from(buf, v => chars[v % chars.length]).join('');
+}
+
+function kcActionResult(msg, isError) {
+  const el = document.getElementById('kc-action-result');
+  if (el) { el.textContent = msg; el.style.color = isError ? 'var(--danger, #f87171)' : 'var(--success, #34d399)'; }
+}
+
+async function kcSetPassword(id) {
+  const pw = window.prompt('New temporary password — user must change it on next login. Copy it now; it is not stored:', genTempPassword());
+  if (pw === null) return;
+  if (pw.length < 8) { kcActionResult('Password must be at least 8 characters', true); return; }
+  const res = await apiFetch(`/users/keycloak/${encodeURIComponent(id)}/password`, {
+    method: 'POST', body: JSON.stringify({ password: pw, temporary: true })
+  });
+  if (res && res.ok) kcActionResult('Temporary password set — hand it over securely; a temporary password blocks API logins until changed.', false);
+  else kcActionResult('Password set failed: ' + ((res && res.error) || 'unknown error'), true);
+}
+
+async function kcSendResetEmail(id) {
+  const res = await apiFetch(`/users/keycloak/${encodeURIComponent(id)}/reset-email`, {
+    method: 'POST', body: JSON.stringify({})
+  });
+  if (res && res.ok) kcActionResult('Keycloak sent the UPDATE_PASSWORD reset email (relay: postfix → Mailgun).', false);
+  else kcActionResult('Reset email failed: ' + ((res && res.error) || 'unknown error'), true);
+}
+
+async function kcToggleEnabled(id, enable) {
+  if (!enable && !confirm('Disable this account? The user cannot log in to any SSO service until re-enabled.')) return;
+  const res = await apiFetch(`/users/keycloak/${encodeURIComponent(id)}/enabled`, {
+    method: 'PATCH', body: JSON.stringify({ enabled: enable })
+  });
+  if (res && res.ok) {
+    kcActionResult(enable ? 'Account enabled.' : 'Account disabled — logins rejected with "Account disabled".', false);
+    showToast(enable ? 'Account enabled' : 'Account disabled', 'success');
+    openUserDetail('id', id);
+  } else {
+    kcActionResult('Toggle failed: ' + ((res && res.error) || 'unknown error'), true);
+  }
 }
 
 function getRoleBadge(groups) {

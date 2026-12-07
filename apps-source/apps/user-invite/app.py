@@ -45,7 +45,7 @@ LLDAP_URL = os.environ.get("LLDAP_URL", "http://lldap.identity.svc.cluster.local
 LLDAP_ADMIN_USER = os.environ.get("LLDAP_ADMIN_USER", "admin")
 LLDAP_ADMIN_PASS = os.environ.get("LLDAP_ADMIN_PASS", "")
 
-SMTP_HOST = os.environ.get("SMTP_HOST", "smtp-relay.email.svc.cluster.local")
+SMTP_HOST = os.environ.get("SMTP_HOST", "smtp-relay.identity.svc.cluster.local")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "25"))
 FROM_EMAIL = os.environ.get("FROM_EMAIL", "invites@becklab.cloud")
 KEYCLOAK_URL = os.environ.get("KEYCLOAK_URL", "http://keycloak.identity.svc.cluster.local:8080")

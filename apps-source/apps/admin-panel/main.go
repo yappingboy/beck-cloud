@@ -1073,16 +1073,36 @@ func kcAdminToken() (string, error) {
 }
 
 func kcAdminGet(path string) ([]byte, error) {
+	return kcAdminSend("GET", path, nil)
+}
+
+// kcAdminSend performs an authenticated Keycloak Admin API call. payload is
+// nil for bodyless requests; otherwise it must be JSON bytes (Content-Type
+// is set). Returns the raw response body for 2xx.
+//
+// KC 26.0.8 gotchas (verified live 2026-12-07, card 8201fe97):
+//   - execute-actions-email is PUT, not POST (older docs say POST; resteasy-
+//     reactive 404s method mismatches under /users/{id}/ instead of 405)
+//   - the user resource only accepts PUT (full representation) — PATCH 405s
+//   - PUT /users/{id}/reset-password takes {type,value,temporary}, 204 on ok
+func kcAdminSend(method, path string, payload []byte) ([]byte, error) {
 	token, err := kcAdminToken()
 	if err != nil {
 		return nil, err
 	}
 
-	req, err := http.NewRequest("GET", cfg.keycloakURL+path, nil)
+	var reqBody io.Reader
+	if payload != nil {
+		reqBody = bytes.NewReader(payload)
+	}
+	req, err := http.NewRequest(method, cfg.keycloakURL+path, reqBody)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -1092,9 +1112,137 @@ func kcAdminGet(path string) ([]byte, error) {
 
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("keycloak admin %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		msg := strings.TrimSpace(string(body))
+		// KC error bodies are {"errorMessage":...} or {"error":...}; unwrap so
+		// the panel shows the reason, not raw JSON.
+		var e struct {
+			ErrorMessage string `json:"errorMessage"`
+			Error        string `json:"error"`
+		}
+		if json.Unmarshal(body, &e) == nil {
+			if e.ErrorMessage != "" {
+				msg = e.ErrorMessage
+			} else if e.Error != "" {
+				msg = e.Error
+			}
+		}
+		return nil, fmt.Errorf("keycloak admin %d: %s", resp.StatusCode, msg)
 	}
 	return body, nil
+}
+
+// kcUserActionID splits users/keycloak/<id>/<action> into its parts.
+// Empty strings mean the path did not match the shape.
+func kcUserActionID(apiPath string) (string, string) {
+	rest := strings.TrimPrefix(apiPath, "users/keycloak/")
+	idx := strings.LastIndex(rest, "/")
+	if idx <= 0 || idx == len(rest)-1 {
+		return "", ""
+	}
+	if strings.Contains(rest[:idx], "/") {
+		return "", ""
+	}
+	return rest[:idx], rest[idx+1:]
+}
+
+// handleKCUserPassword POST /api/users/keycloak/<id>/password {password, temporary}
+// Sets a direct (admin-chosen) password. With temporary:true the user is
+// forced through KEYCLOAK_UPDATE_PASSWORD on next login. The password itself
+// is never logged or audited.
+func handleKCUserPassword(w http.ResponseWriter, r *http.Request, userID string) {
+	var body struct {
+		Password  string `json:"password"`
+		Temporary bool   `json:"temporary"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&body); err != nil {
+		writeKcError(w, 400, "invalid JSON body: "+err.Error())
+		return
+	}
+	if len(body.Password) < 8 {
+		writeKcError(w, 400, "password must be at least 8 characters")
+		return
+	}
+	payload, _ := json.Marshal(map[string]interface{}{
+		"type": "password", "value": body.Password, "temporary": body.Temporary,
+	})
+	_, err := kcAdminSend("PUT", fmt.Sprintf("/admin/realms/%s/users/%s/reset-password", kcRealmName, url.PathEscape(userID)), payload)
+	if err != nil {
+		writeKcError(w, 502, err.Error())
+		return
+	}
+	logAudit(w, "kc-user", "password-set", userID)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{"ok": true, "id": userID, "temporary": body.Temporary})
+}
+
+// handleKCUserResetEmail POST /api/users/keycloak/<id>/reset-email {redirect}
+// Sends the Keycloak UPDATE_PASSWORD email (reset link with action token).
+// Requires an email on the user; the send goes through the realm SMTP relay
+// (postfix-relay in identity -> Mailgun). Remember: KC26 wants PUT here.
+func handleKCUserResetEmail(w http.ResponseWriter, r *http.Request, userID string) {
+	var body struct {
+		Redirect string `json:"redirect"`
+	}
+	// Empty body is fine; only a broken body errors.
+	if err := json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&body); err != nil && err != io.EOF {
+		writeKcError(w, 400, "invalid JSON body: "+err.Error())
+		return
+	}
+	kcPath := fmt.Sprintf("/admin/realms/%s/users/%s/execute-actions-email", kcRealmName, url.PathEscape(userID))
+	if strings.TrimSpace(body.Redirect) != "" {
+		kcPath += "?redirect_uri=" + url.QueryEscape(strings.TrimSpace(body.Redirect))
+	}
+	_, err := kcAdminSend("PUT", kcPath, []byte(`["UPDATE_PASSWORD"]`))
+	if err != nil {
+		writeKcError(w, 502, err.Error())
+		return
+	}
+	logAudit(w, "kc-user", "reset-email", userID)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{"ok": true, "id": userID})
+}
+
+// handleKCUserEnabled PATCH /api/users/keycloak/<id>/enabled {enabled}
+// Activates/deactivates the account. KC26 has no PATCH on the user resource
+// and PUT replaces the whole representation, so this is fetch-modify-write
+// (keeps requiredActions, attributes, group-fed metadata intact).
+func handleKCUserEnabled(w http.ResponseWriter, r *http.Request, userID string) {
+	var body struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&body); err != nil {
+		writeKcError(w, 400, "invalid JSON body: "+err.Error())
+		return
+	}
+	if body.Enabled == nil {
+		writeKcError(w, 400, "enabled (boolean) is required")
+		return
+	}
+
+	kcPath := fmt.Sprintf("/admin/realms/%s/users/%s", kcRealmName, url.PathEscape(userID))
+	rep, err := kcAdminSend("GET", kcPath, nil)
+	if err != nil {
+		writeKcError(w, 502, err.Error())
+		return
+	}
+	var uMap map[string]interface{}
+	if err := json.Unmarshal(rep, &uMap); err != nil {
+		writeKcError(w, 502, "failed to parse keycloak user representation")
+		return
+	}
+	uMap["enabled"] = *body.Enabled
+	out, _ := json.Marshal(uMap)
+	if _, err := kcAdminSend("PUT", kcPath, out); err != nil {
+		writeKcError(w, 502, err.Error())
+		return
+	}
+	action := "disabled"
+	if *body.Enabled {
+		action = "enabled"
+	}
+	logAudit(w, "kc-user", action, userID)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{"ok": true, "id": userID, "enabled": *body.Enabled})
 }
 
 func writeKcError(w http.ResponseWriter, code int, msg string) {
@@ -1444,6 +1592,27 @@ func router(w http.ResponseWriter, r *http.Request) {
 		case apiPath == "users/search" && r.Method == "GET":
 			handleUserSearch(w, r)
 			return
+		// Keycloak user mutations: set password / send reset email /
+		// enable-disable (card 8201fe97). Guarded upstream by sso-admin-chain
+		// on the /api/ edge route — these are admin-only operations.
+		case strings.HasPrefix(apiPath, "users/keycloak/") && (r.Method == "POST" || r.Method == "PATCH"):
+			userID, action := kcUserActionID(apiPath)
+			if userID == "" {
+				writeKcError(w, 400, "expected /api/users/keycloak/<id>/<action>")
+				return
+			}
+			switch {
+				case action == "password" && r.Method == "POST":
+					handleKCUserPassword(w, r, userID)
+				case action == "reset-email" && r.Method == "POST":
+					handleKCUserResetEmail(w, r, userID)
+				case action == "enabled" && r.Method == "PATCH":
+					handleKCUserEnabled(w, r, userID)
+				default:
+					writeKcError(w, 404, "unknown keycloak user action: "+action)
+				}
+			return
+
 		case strings.HasPrefix(apiPath, "users/detail") && r.Method == "GET":
 			handleUserDetail(w, r)
 			return

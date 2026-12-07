@@ -11,11 +11,20 @@ spec:
     - web
     - websecure
   routes:
-    # API routes — bypass SSO, goes to backend
+    # API routes — SSO-protected like the SPA. The 2026-08 initial version
+    # "bypassed SSO" here for XHR convenience, which left every mutation
+    # endpoint (LLDAP user CRUD, velero backup/run, redis flush, keycloak
+    # password reset) readable/writable unauthenticated from the internet
+    # (proven: GET /api/health/pods -> 200 with no cookie). The SPA itself
+    # only loads behind sso-admin-chain, so its same-origin fetch() always
+    # carries the session cookie; XHR from a loaded panel is unaffected.
+    # Fixed under card 8201fe97, 2026-12-07.
     - kind: Rule
       middlewares:
         - name: security-headers
           namespace: traefik
+        - name: sso-admin-chain
+          namespace: identity
       match: Host(`admin.becklab.cloud`) && PathPrefix(`/api/`)
       priority: 10
       services:
