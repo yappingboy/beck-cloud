@@ -1,61 +1,27 @@
-# BeckLab Tools: Self-Hosted Micro-Services for Developers
+# Launch Blog Post — Venue Drafts
 
-**Draft for r/selfhosted, r/homelab, Hacker News**
+**Status: DRAFT — not published. Publishing requires Stephen's go-ahead.**
 
----
+Three venue-tailored launch post drafts for the BeckCloud Tools launch (card
+9b7a688e, parent d1547885 Phase 5). These supersede the single generic draft
+that lived in this file; the original text is preserved in git history
+(before commit adding `docs/launch/`).
 
-Hey everyone — I built BeckLab Tools, a suite of 10 self-hosted micro-services designed for developers who want reliable, fast APIs without the SaaS overhead.
+| Venue | Draft |
+|-------|-------|
+| r/selfhosted (flair: Project) | [launch/launch-reddit-selfhosted.md](launch/launch-reddit-selfhosted.md) |
+| r/homelab (flair: Discussion/Gallery) | [launch/launch-reddit-homelab.md](launch/launch-reddit-homelab.md) |
+| Hacker News (Show HN) | [launch/launch-hacker-news.md](launch/launch-hacker-news.md) |
 
-## What it is
+Each draft has an "open questions / pre-publish blockers" block at the bottom.
+Shared pre-publish blockers, tracked in each file:
 
-BeckLab Tools is a collection of lightweight, purpose-built services running on Kubernetes:
+1. Open-source stance — decide once, align all three posts.
+2. Status page showed Image Editor UI and Beckflow UI down at draft time
+   (2026-12-08) — get 20/20 green before posting anywhere.
+3. Screenshots (hub, status page, Grafana) materially improve Reddit traction.
 
-| Service | Endpoint | What it does |
-|---------|----------|--------------|
-| **Hash** | hash.tools.becklab.cloud | SHA-256, SHA-512, HMAC, MD5, Base64, Hex |
-| **URL Shortener** | short.tools.becklab.cloud | Create/redirect/tracked links with expiry |
-| **Converter** | convert.tools.becklab.cloud | Base64, URL, HTML, ROT13, UUID, random strings |
-| **Cron Jobs** | cron.tools.becklab.cloud | Schedule HTTP jobs with persistence |
-| **DNS Monitor** | dns.tools.becklab.cloud | DNS lookups, HTTP health checks, TLS cert inspection |
-| **Webhook Relay** | webhook.tools.becklab.cloud | Fan-out webhooks to multiple endpoints |
-| **YAML/JSON Tool** | fmt.tools.becklab.cloud | Format, convert, validate, diff JSON/YAML |
-| **QR Generator** | qr.tools.becklab.cloud | QR codes with WiFi, vCard, email templates |
-| **Image Editor** | editor.tools.becklab.cloud | Browser-based canvas editor + API |
-| **BeckFlow** | dashboard.tools.becklab.cloud | Multi-step workflow orchestration across all services |
-
-## Why I built it
-
-Every service is a single Go binary under 10MB. They run on a home lab K3s cluster with resource quotas, auto-scaling readiness, and Prometheus metrics. No bloat, no Node.js dependencies, no Docker-in-Docker nonsense.
-
-Each service:
-- Responds in <50ms
-- Exposes `/metrics` for Prometheus
-- Has liveness/readiness probes
-- Runs as non-root with security contexts
-- Costs pennies to run
-
-## Pricing
-
-Free tier available (10 req/min). Paid plans start at $3/mo for 60 req/min. Founding members (first 10) get 50% off locked in for life.
-
-## Tech stack
-
-- **Services:** Go 1.22, single binary, no CGO
-- **Orchestration:** K3s + Flux GitOps
-- **Ingress:** Traefik with rate limiting middleware
-- **TLS:** cert-manager + Let's Encrypt wildcard
-- **Monitoring:** Prometheus + Grafana
-- **Auth:** JWT + Redis API key system
-- **Registry:** GitHub Container Registry
-
-## Check it out
-
-- **API Reference:** tools.becklab.cloud/docs
-- **Status Page:** tools.becklab.cloud/status
-- **Pricing:** tools.becklab.cloud/pricing
-
-Happy to answer any questions about the architecture, the pricing model, or the self-hosting setup.
-
----
-
-*Cross-post friendly. I'm the solo dev behind this — no VC, no employees, just a homelab and too much free time.*
+All claims in the drafts were verified against the live status page, pricing
+service source, Traefik rate-limit manifests, and a keyless production API
+call on 2026-12-08. `tools.becklab.cloud/docs` 404s — do not link it; the
+OpenAPI specs live in [docs/openapi/](../openapi/) and are not yet hosted.
