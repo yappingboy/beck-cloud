@@ -1,6 +1,6 @@
 # BeckCloud — Private Cloud Platform
 
-A production-grade homelab running on bare-metal hardware, virtualized through OpenNebula, hosting K3s Kubernetes with ~40 services managed entirely via Flux CD GitOps.
+A production-grade homelab running on bare-metal hardware, virtualized through OpenNebula, hosting K3s Kubernetes with ~60 user-facing applications (84 app workloads, 73 public hostnames) managed entirely via Flux CD GitOps.
 
 **Built by one. Running for all.**
 
@@ -20,18 +20,25 @@ Bare Metal (AlmaLinux 9)
   → RAID6 (14× 6TB SAS, ~78TB) + LVM
     → OpenNebula 7.2 (KVM hypervisor)
       → K3s v1.32 + Cilium (2 VMs: 1 master, 1 worker)
-        → Flux CD GitOps → ~40 services across 15 namespaces
+        → Flux CD GitOps → 84 app workloads in 10 app namespaces (31 namespaces total)
 ```
 
 ## Key Numbers
 
+Measured against the live cluster on **2026-12-08**. These numbers drift every release — regenerate them with the commands in [System Overview](docs/reference/system-overview.md#key-numbers) rather than editing them from memory.
+
 | Metric | Value |
 |--------|-------|
-| Kubernetes | v1.32.0+k3s1 with Cilium CNI |
-| Deployments | ~40 across 15 namespaces |
-| HelmReleases | 11 (cert-manager, Traefik, Cilium, Prometheus, Velero, etc.) |
-| TLS Certificates | 44 via cert-manager + Let's Encrypt |
-| Backup Schedules | 5 (namespace-specific + weekly full-cluster) |
+| Kubernetes | v1.32.0+k3s1 with Cilium v1.17.0 CNI, 2 nodes (server + worker), Ubuntu 24.04.4 |
+| Namespaces | 31 total; 10 host applications, the rest platform/system or empty-and-pending-cleanup |
+| App workloads | 84 Deployments + StatefulSets in app namespaces |
+| Cluster workloads | 104 Deployments, 9 StatefulSets, 9 DaemonSets, 2 CronJobs |
+| Public hosts | 73 unique `*.becklab.cloud` hostnames over 97 IngressRoute rules |
+| HelmReleases | 12 (cert-manager, cilium, crowdsec, falco, kube-prometheus-stack, oauth2-proxy ×2, supabase, traefik, trivy-operator, velero, wazuh) |
+| Kustomizations | 4 (`flux-system`, `infrastructure`, `apps`, `cert-manager-config`) |
+| TLS Certificates | 56 via cert-manager + Let's Encrypt |
+| Backup Schedules | 4 Velero BackupSchedules (`velero-0` … `velero-3`) |
+| Ansible playbooks | 13 (`00-prereqs` … `11-opennebula-ldap`, plus `99-uninstall`) |
 
 ## Quick Links
 
@@ -50,11 +57,11 @@ Bare Metal (AlmaLinux 9)
 Bare-metal provisioning via Ansible, then GitOps via Flux CD:
 
 ```bash
-# Provision bare metal (12 playbooks, sequential)
+# Provision bare metal (13 playbooks, sequential)
 ansible-galaxy collection install -r ansible/requirements.yml
 ansible-playbook -i ansible/inventory/hosts.yml ansible/playbooks/00-prereqs.yml
 ansible-playbook -i ansible/inventory/hosts.yml ansible/playbooks/01-raid-storage.yml
-# ... through 09-backup-media-nfs.yml
+# ... through 11-opennebula-ldap.yml (99-uninstall.yml tears the stack down)
 # Full sequence: see docs/runbooks/deployment-runbook.md
 
 # Flux deploys everything else from flux/ directory automatically

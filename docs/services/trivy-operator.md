@@ -1,28 +1,23 @@
 # trivy-operator
 
-**Purpose:** Kubernetes-native vulnerability scanner for container images and cluster resources.
+**Status: NOT RUNNING.** The HelmRelease exists and reports Ready; no operator pod exists anywhere. Treat this page as a removal candidate, not a service doc. Kill-list item **A2** in `docs/research/service-removal-inventory.md`.
 
-**What it does:** Trivy Operator continuously scans workloads across the cluster for image vulnerabilities and misconfigurations. It creates Kubernetes-native `VulnerabilityReport` and `ConfigAuditReport` CRDs that other tools (e.g. Wazuh, Grafana) can consume. Installed via Helm chart v0.32.0 (aqua-charts repo) and managed by Flux HelmRelease in the `security` namespace.
+**Purpose (intended):** Kubernetes-native vulnerability scanner for container images and cluster resources, emitting `VulnerabilityReport` / `ConfigAuditReport` CRDs.
 
-**Resources:**
-| Type | Details |
-|------|---------|
-| CPU | 100m request / 1 limit |
-| RAM | 256Mi request / 1Gi limit |
-| Cache | Trivy cache volume (10 GiB) on node `ip-172-16-0-20`, tolerating control-plane NoSchedule taint |
+**Live ground truth (2026-12-08):**
+| Check | Result |
+|---|---|
+| `kubectl get helmrelease -A` | `security/trivy-operator` present, `Ready=True` (`Helm upgrade succeeded … v7 with chart trivy-operator@0.32.0`) |
+| `kubectl get deploy -A \| grep trivy` | no rows |
+| `kubectl get pods -A \| grep trivy` | no rows |
+| `kubectl get all -n trivy-system` | `No resources found` (namespace exists, empty) |
+| `kubectl get svc -n security` | `trivy-operator ClusterIP None 80/TCP 133d` — selectorless leftover, zero endpoints |
+| `kubectl get vulnerabilityreports -A` | nothing being produced (no scanner) |
 
-**Deployment topology:**
-- **Type:** Deployment — single replica (1 pod).
-- **Namespace:** `security` (cluster-wide RBAC, scans all namespaces not excluded).
+**Why "Ready" lies here:** Helm only reports that the release applied cleanly. The chart's operator Deployment is absent from the cluster, so the release reconciles to a state with no workload, and Flux marks it Ready. A green HelmRelease is not evidence of a running scanner.
 
-**Configuration (from HelmRelease values):**
-- `trivy.image` — `docker.io/aquasec/trivy:0.68.1`, `ignoreUnfixed: true`, `offlineScan: false`.
-- `operator.excludeNamespaces` — `kube-system`, `trivy-system`, `cert-manager`, `monitoring`, `cattle-system`.
-- `operator.scanInterval` — 12h.
-- `operator.metricsPort` — 8080.
-- `rbac.clusterWide` — true.
-- Flux `interval: 1m` on the HelmRelease.
+**Repo state:** `flux/` manifests for this release were last touched 2026-07-31 and are outside the 2026-12-03 `apps-source` consolidation. See `docs/reference/security-suite.md` for the corrected security-stack narrative.
 
-**Output:** Creates `VulnerabilityReport` and `ConfigAuditReport` CRDs per workload. These can be queried by other tools for dashboards, alerts, or compliance reporting.
+**Open question for the kill list (do not "fix" silently):** delete the HelmRelease + `trivy-system` namespace + `security/trivy-operator` Service, or reinstall the operator properly. Decision tracked on card `21807ae9` (service-removal sign-off).
 
-**Notes:** Trivy runs as a single Deployment since it's a control-plane operator — only one instance is needed to manage cluster-wide scans. The operator reconciles on the 12h scan interval and reports findings as native Kubernetes resources rather than external databases.
+**Previously documented (obsolete — kept for git blame):** single-replica Deployment in `security`, 100m/1CPU-1, 256Mi/1Gi, trivy image `0.68.1`, `operator.scanInterval: 12h`, 10 GiB cache volume on `ip-172-16-0-20`, HelmRelease `interval: 1m`. None of that matches the live cluster today.

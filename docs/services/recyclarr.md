@@ -1,25 +1,18 @@
 # recyclarr
 
-**Purpose:** Recyclarr — quality profile and rename rule sync for Radarr and Sonarr.
+**Status: NOT DEPLOYED.** There is no Recyclarr CronJob anywhere in the cluster. This page documents intent, not a running job.
 
-**What it does:** Recyclarr applies community quality profiles to Radarr, Sonarr, and Prowlarr. It runs as a CronJob in the `media` namespace. The job runs every 6 hours and syncs profile changes from the configured presets.
+**Purpose (if restored):** Recyclarr syncs community quality profiles and custom formats into Radarr, Sonarr, and Prowlarr.
 
-**Resources:**
-| Type | Details |
-|------|---------|
-| CPU | 50m request / 200m limit |
-| RAM | 64Mi request / 128Mi limit |
-| Schedule | `0 */6 * * *` (every 6 hours) |
+**Live ground truth (2026-12-08):**
+| Check | Result |
+|---|---|
+| `kubectl get cronjob -A` | exactly two CronJobs: `identity/audit-sync` (`*/5 * * * *`) and `media/nzbget-qs-watchdog` (`*/10 * * * *`) |
+| `flux/infrastructure/media/kustomization.yaml` | line 11: `# - recyclarr` — commented out, dir never applied |
+| `kubectl get cronjob -n media` | `No resources found` for recyclarr |
 
-**Image:** `ghcr.io/recyclarr/recyclarr:latest`
+**Previous text was wrong** because it stated "runs as a CronJob in `media` every 6 hours" (`0 */6 * * *`) with 50m/200m CPU and 64Mi/128Mi RAM as live configuration, and referenced a `secret-recyclarr`. None of it is in the cluster.
 
-**Ports:**
-- Internal only. No public hostname. The CronJob runs inside the cluster and talks directly to Radarr and Sonarr.
+**Profile sync today:** Radarr/Sonarr quality profiles are managed by hand in the UI. If drift becomes painful, restore by uncommenting line 11 of the kustomization (the manifests are still in `flux/infrastructure/media/recyclarr/`), then re-verify with `kubectl get cronjob -n media`.
 
-**Middleware / Ingress:**
-- No IngressRoute. No external exposure.
-
-**Secrets:**
-- `secret-recyclarr` holds API keys for Radarr, Sonarr, and Prowlarr.
-
-**Notes:** Recyclarr does not store data. It reads profiles, applies them to the arr stack, and exits. The CronJob creates a fresh pod on each run.
+Card `359df783` fix pass, 2026-12-08.

@@ -2,7 +2,7 @@
 
 **Purpose:** External-facing entry point for the BeckCloud public website.
 
-**What it does:** The `landing-page` deployment runs `ghcr.io/yappingboy/becklab-landing:latest` (Django plus Apache) on container port 8080. It serves site content from the shared `silex-hosting` PVC mounted at `/hosting`. A companion `landing-page-gateway` deployment (same image, Node/Express on 8080) adds API and session endpoints. Both are exposed via Traefik IngressRoutes at `becklab.cloud` and `www.becklab.cloud` with TLS.
+**What it does:** The `landing-page` deployment runs `ghcr.io/yappingboy/becklab-landing:latest` (Django plus Apache) on container port 8080. It serves site content from the shared `silex-hosting` PVC mounted at `/hosting`. A companion `landing-page-gateway` deployment (same image, Node/Express on 8080) adds API and session endpoints. **Only the gateway is exposed.** Every public route — `becklab.cloud`, `www.becklab.cloud`, `/admin`, `/profile`, `/api/*`, `/portal` — targets Service `landing-page-gateway:80`; the Django `landing-page` deployment has no route and is reached (if at all) as an internal upstream. Verified 2026-12-08 with `kubectl get ingressroute -n webapps -o jsonpath` — both IngressRoutes (`landing-page` and `landing-page-gateway`) list `svc=landing-page-gateway:80`.
 
 **Resources:**
 | Type | Details |
@@ -13,14 +13,14 @@
 
 **Ports:**
 - `8080` — container port for both deployments.
-- `80` — Service port for `landing-page` and `landing-page-gateway` (targetPort 8080).
+- `80` — Service port for `landing-page-gateway` (targetPort `8080`). Correct.
+- `80` — Service port for `landing-page` (targetPort **`80`**) ⚠ **mismatch**: the container listens on `8080`, so `landing-page:80` has no working backend. Anything inside the cluster that assumes `http://landing-page/` works is talking to a dead socket. Fix the Service targetPort to `8080` before relying on in-cluster access.
 
-**Middleware / Ingress:**
-- Route: `becklab.cloud` and `www.becklab.cloud` → Service `landing-page-gateway` (port 80).
-- The host-level rule uses `sso-admin-chain` (identity namespace).
-- Rules for `/admin`, `/profile`, `/api/` (regexp), and `/portal` carry no middleware.
-- A second IngressRoute maps `becklab.cloud` → `landing-page-gateway:80` with no middleware.
-- TLS secret: `landing-page-tls` (cert-manager, letsencrypt-prod).
+**Middleware / Ingress (live, 2026-12-08):**
+- `webapps/landing-page`: `Host(\`becklab.cloud\`)` → `landing-page-gateway:80`, middleware `security-headers` only.
+- `webapps/landing-page-gateway`: `Host(\`becklab.cloud\`) || Host(\`www.becklab.cloud\`)` → `landing-page-gateway:80`, plus narrower rules for `/admin`, `/profile`, `PathRegexp(^/api/$)`, `/portal`. All of them carry `security-headers` and nothing else.
+- **No SSO middleware on these routes.** The old text claimed `sso-admin-chain` on the host rule; the live route objects show only `security-headers`. The gateway does its own session handling (`/api/auth/*`), which is why the edge chain is empty.
+- TLS: `landing-page-tls` (cert-manager, letsencrypt-prod), issued with SANs for both `becklab.cloud` and `www.becklab.cloud` — external SNI on `www.` serves the Let's Encrypt cert (fixed 2026-12-08, cert reissued after the SAN was added).
 
 **Environment variables:** `PYTHONDONTWRITEBYTECODE` and `PYTHONUNBUFFERED` (`1`), `HOSTING_DIR` (`/hosting`), `REDIS_URL` in the landing-page container.
 
@@ -40,5 +40,9 @@
 - `GET /api/profile/security` derives `twoFactorEnabled` from the same credential list, so the profile badge cannot drift from Keycloak truth.
 - Env: `KEYCLOAK_PUBLIC_URL` (default `https://keycloak.becklab.cloud`) for redirects, `WEB_PUBLIC_ORIGIN` (default `https://www.becklab.cloud`) as the callback origin when no `Origin` header is present. Client `beckcloud-web` must list `https://www.becklab.cloud/api/auth/callback` (and in-cluster dev origins) as a valid redirect URI; it is a public client with the standard flow enabled.
 - Proof (2026-12-07, local gateway against live Keycloak): enroll via `kc_action` → `GET /api/profile/mfa` shows the `otp` factor → password login returns `401 mfa_required` → browser flow with credentials + computed TOTP lands on `/api/auth/callback` and redirects `/portal?mfa=1` → `DELETE` removes it → plain login works again. A wrong code is rejected at the OTP form.
+
+**Known faults (live, 2026-12-08):**
+- `kubectl logs -n webapps deploy/landing-page --tail=200` is **200/200 lines** of Redis `WRONGPASS` — the Django container cannot authenticate to Redis and is in a retry/log loop. Harmless while nothing routes to it, but it will start producing 500s the moment `landing-page` gets traffic. Either set the correct `REDIS_URL` password or scale the deployment to 0 until the gateway is the only entry point.
+- Because both IngressRoutes point at the gateway, the Django deployment is currently dead weight: 133 d old, 200m/128Mi, running a broken Redis loop.
 
 **Notes:** The landing page serves the public website. The catch-all SSO rule and the unauthenticated path rules coexist in the same IngressRoute, so behavior depends on Traefik rule priority. `lldap.becklab.cloud` sits behind oauth2-proxy; only in-cluster traffic can call LLDAP's API directly. The deployed LLDAP GraphQL is the fork schema (`updateUser` returns `Success`, no `users(filter:)`, `Group` has no `description`).

@@ -1,6 +1,7 @@
 # BeckCloud System Overview
 
-**Last audited:** 2026-07-20  
+**Last audited:** 2026-12-08 (workboard card `359df783` doc pass; every count below regenerated from the live cluster, not from memory)
+**Previous audit:** 2026-07-20  
 **Git repo:** `ssh://git@github.com/yappingboy/beck-cloud` (main branch)  
 **Docs author:** Nova (AI Sysadmin) — auto-generated from live cluster data
 
@@ -8,16 +9,36 @@
 
 ## Executive Summary
 
-BeckCloud is a self-hosted private cloud platform. It runs on bare metal hardware, virtualized through OpenNebula CE 7.2, hosting a K3s Kubernetes cluster managed via Flux CD GitOps. It provides SSO-authenticated access to ~45 services across media, monitoring, password vaulting, CMS, email, gaming, security, 3D printing, wiki, and home automation. All services are exposed through Traefik with Let's Encrypt TLS.
+BeckCloud is a self-hosted private cloud platform. It runs on bare metal hardware, virtualized through OpenNebula CE 7.2, hosting a K3s Kubernetes cluster managed via Flux CD GitOps. It provides SSO-authenticated access to roughly 60 user-facing applications — 84 Deployments/StatefulSets in the 10 app namespaces, published on 73 distinct `*.becklab.cloud` hostnames — covering media, monitoring, secrets, CMS, identity/mail, gaming, security, 3D printing, a `micro` tools platform, a self-hosted Supabase platform, storefront, and home automation. All services are exposed through Traefik with Let's Encrypt TLS.
 
 ### Key Numbers
-- **2 K3s nodes** (1 master + 1 worker) on Ubuntu 24.04
-- **Kubernetes v1.32.0+k3s1** with Cilium CNI
-- **~40 deployments**, ~10 StatefulSets, ~7 DaemonSets, all healthy
-- **11 HelmReleases** (cert-manager, Traefik, Cilium, Prometheus, Velero, oauth2-proxy ×2, Trivy Operator, Wazuh, Homepage, Crowdsec)
-- **5 Kustomizations** applying manifests from `flux/infrastructure` and `flux/apps`
-- **44 TLS certificates** managed by cert-manager via Let's Encrypt production
-- **5 Velero backup schedules** protecting identity, security, media namespaces + full weekly cluster backups
+- **2 K3s nodes** — server `ip-172-16-0-20`, worker `ip-192-168-100-11`, Ubuntu 24.04.4 LTS
+- **Kubernetes v1.32.0+k3s1** with Cilium v1.17.0 (+ cilium-envoy) CNI
+- **31 namespaces** — 10 app namespaces, the rest platform/system plus empty leftovers pending the kill list
+- **104 Deployments, 9 StatefulSets, 9 DaemonSets, 2 CronJobs** cluster-wide (124 workload objects); **84** Deployments+StatefulSets inside the 10 app namespaces
+- **12 HelmReleases** — cert-manager, cilium, crowdsec, falco, kube-prometheus-stack, oauth2-proxy, oauth2-proxy-media, supabase, traefik, trivy-operator, velero, wazuh. Two caveats: **there is no Homepage HelmRelease** (`home.becklab.cloud` is Dashy), and **`security/trivy-operator` reports Ready while running zero pods** (`docs/services/trivy-operator.md`)
+- **4 Flux Kustomizations** — `flux-system`, `infrastructure`, `apps`, `cert-manager-config`
+- **56 TLS certificates** via cert-manager + `letsencrypt-prod`
+- **4 Velero BackupSchedules** — `velero-0`, `velero-1`, `velero-2`, `velero-3`
+- **73 unique `*.becklab.cloud` hostnames** across 97 IngressRoute rules (0 plain Ingress objects)
+- **13 Ansible playbooks** — `00-prereqs` … `09-backup-media-nfs`, `10-sops-rotate`, `11-opennebula-ldap`, `99-uninstall`
+
+Regenerate these numbers instead of trusting this page — every figure above came from these commands on 2026-12-08:
+
+```bash
+kubectl get ns --no-headers | wc -l
+kubectl get deploy,sts,ds,cronjob -A --no-headers | wc -l
+kubectl get deploy,sts -A --no-headers | awk '$1=="3dprinting"||$1=="cadam"||$1=="gaming"||$1=="gridspace"||$1=="identity"||$1=="media"||$1=="micro"||$1=="shop"||$1=="supabase"||$1=="webapps"{c++} END{print c}'
+kubectl get helmrelease -A --no-headers
+kubectl get kustomization -A --no-headers
+kubectl get certificates.cert-manager.io -A --no-headers | wc -l
+kubectl get schedules.velero.io -A --no-headers
+kubectl get ingressroute -A -o json \
+  | jq -r '.items[] | .spec.routes[]?.match // empty' \
+  | grep -oE 'Host\([^)]*\)' | tr -d '`' | sed 's/Host(//;s/)//;s/ &&.*//' | sort -u | wc -l
+ls ansible/playbooks/*.yml | wc -l
+```
+
 
 ---
 
@@ -40,10 +61,12 @@ Traefik v3.4.3 (NodePort :80/:443) ← Cert-manager + Let's Encrypt
     K3s Cluster (v1.32.0+k3s1 / Cilium CNI v1.17.0)
       │
       ├── identity:     Keycloak 26.0, LLDAP, oauth2-proxy ×2, Redis, logout-page, sso-redirect, user-invite, Postfix relay
-      ├── webapps:      Affine, Bitwarden BSM, Directus, Home Assistant, Homepage, Landing page, Silex, OpenClaw
-      ├── media:        Jellyfin, Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent+Gluetun, Homebox, Tdarr, Jellyseerr, SABnzbd, nzbget, SpotWeb, MariaDB
-      ├── monitoring:   Prometheus + Grafana (kube-prometheus-stack v65.5.0)
-      ├── security:     Wazuh (SIEM), Trivy Operator (VAS), Suricata (IDS)
+      ├── webapps:      Affine, Bitwarden BSM, Dashy, Directus, Home Assistant, landing-page + gateway, SearXNG, services-page, Silex, Sudoku-Meals, ToolJet, admin-panel, EMDR (OpenClaw gateway is a Service → 172.16.0.22, no in-cluster pod)
+      ├── media:        Jellyfin, Sonarr, Radarr, Prowlarr, Bazarr (broken), qBittorrent+Gluetun, nzbget, Homebox, Tdarr, Swiparr, Jellyseerr, Audiobookshelf, Calibre-Web-Automated, MariaDB (orphan). No SABnzbd, no SpotWeb backend
+      ├── micro:        19 single-purpose tools on *.tools.becklab.cloud + tools-hub
+      ├── supabase:     10-component self-hosted Supabase behind Kong
+      ├── monitoring:   Prometheus + Grafana + Alertmanager (kube-prometheus-stack via HelmRelease)
+      ├── security:     Wazuh (SIEM), Falco (runtime), Suricata (IDS). Trivy Operator: HelmRelease only, no pods
       ├── crowdsec:     Crowdsec LAPI + Agents + Traefik Bouncer (WAF)
       ├── 3dprinting:   Manyfold, FDM Monster, Spoolman, OrcaSlicer, BumpMesh
       ├── gridspace:    Gridspace (custom 3D tool)
@@ -95,37 +118,37 @@ Traefik v3.4.3 (NodePort :80/:443) ← Cert-manager + Let's Encrypt
 
 | Namespace | Purpose | Key Services | Status |
 |-----------|---------|--------------|--------|
-| `3dprinting` | 3D printing management | Manyfold, FDM Monster, Spoolman, OrcaSlicer, BumpMesh | ✅ Active (new ~2026-07-16) |
-| `affine` | *(empty — migrated to `webapps`)* | — | ⚠️ Empty namespace |
-| `bitwarden` | *(empty — migrated to `webapps`)* | — | ⚠️ Empty namespace |
-| `cert-manager` | TLS certificate management | cert-manager v1.16.5 + cainjector + webhook | ✅ Active |
-| `cilium-secrets` | Cilium ambient mode secrets | — | ✅ Active |
-| `cms` | *(empty — migrated to `webapps`)* | — | ⚠️ Empty namespace |
-| `crowdsec` | WAF + IP reputation | Crowdsec LAPI, Crowdsec Agents, Traefik Bouncer middleware | ✅ Active (new 2026-07-20) |
-| `default` | Default namespace | — | ✅ Active |
-| `email` | *(empty — migrated to `identity`)* | — | ⚠️ Empty namespace |
-| `flux-system` | GitOps controller | Flux CD source/helm/kustomize/notification controllers | ✅ Active |
-| `gaming` | Game servers | Crafty Controller (Minecraft) — NodePort 25565:31337 | ✅ Active |
-| `gridspace` | 3D design platform | Gridspace custom app | ✅ Active (new ~2026-07-16) |
-| `homepage` | *(empty — migrated to `webapps`)* | — | ⚠️ Empty namespace |
-| `identity` | Authentication & SSO + email relay | Keycloak 26.0, LLDAP, oauth2-proxy ×2, Redis, logout-page, sso-redirect, user-invite, Postfix relay | ✅ Active — all healthy |
-| `kube-node-lease` | Kubernetes node leases | — | ✅ Active |
-| `kube-public` | Public K8s resources | — | ✅ Active |
-| `kube-system` | Core K8s + CNI | Cilium operator/envoy/relay/UI, CoreDNS, local-path-provisioner, metrics-server | ✅ Active |
-| `landing` | *(empty — migrated to `webapps`)* | — | ⚠️ Empty namespace |
-| `llm` | LLM inference | llama.cpp ExternalName → 172.16.0.7:8088, rho | ✅ Active |
-| `media` | Media stack + downloaders + NZB | Jellyfin, Sonarr, Radarr, Prowlarr, Bazarr, nzbget, SABnzbd, qBittorrent+Gluetun, Homebox, Tdarr, Jellyseerr, SpotWeb, MariaDB | ✅ Active |
-| `monitoring` | Observability | kube-prometheus-stack v65.5.0 (Prometheus + Grafana + Alertmanager) | ✅ Active |
-| `nvidia` | GPU support | NVIDIA Device Plugin | ✅ Active |
-| `opennebula` | Hypervisor UI proxy | OpenNebula Sunstone | ✅ Active |
-| `security` | Security monitoring | Wazuh (Manager, Indexer, Dashboard, Agents), Trivy Operator, Suricata (IDS) | ✅ Active |
-| `spotweb` | *(empty — migrated to `media`)* | — | ⚠️ Empty namespace |
-| `toolbox` | Build utilities | Kaniko build pods (user-invite builds) | ✅ Active |
-| `torrent` | *(empty — migrated to `media`)* | — | ⚠️ Empty namespace |
-| `traefik` | Ingress controller | Traefik v3.4.3 | ✅ Active |
-| `trivy-system` | *(empty — migrated to `security`)* | — | ⚠️ Empty namespace |
-| `velero` | Backup infrastructure | Velero v1.15.0, MinIO (200Gi local PV) | ✅ Active |
-| `webapps` | Consolidated web applications | Affine, Bitwarden BSM, Directus, Home Assistant, Homepage, Landing page, Silex, OpenClaw | ✅ Active (new ~2026-07-15) |
+| `3dprinting` | 3D printing stack | Manyfold + `manyfold-db` + `manyfold-redis`, FDM Monster, Spoolman, OrcaSlicer (**broken**, A4), BumpMesh | ✅ Active — `docs/namespaces/3dprinting.md` |
+| `cadam` | Browser CAD | `cadam` @ `cadam.becklab.cloud` | ✅ Active — page added 2026-12-08 |
+| `cert-manager` | TLS automation | cert-manager, cainjector, webhook | ✅ Active |
+| `cilium-secrets` | Cilium ambient-mode secrets | — | ✅ System |
+| `cms` | *(empty — Directus actually runs in `webapps`)* | — | ⚠️ Empty, kill-list B6 — `docs/namespaces/cms.md` |
+| `crowdsec` | WAF / IP reputation | crowdsec-lapi, crowdsec-agent (DS), Traefik bouncer middleware | ✅ Active |
+| `default` | K8s default | `kubernetes` API Service + stray endpoint-less `auth-micro` Service (B5) | ⚠️ Cleanup pending — `docs/namespaces/default.md` |
+| `flux-system` | GitOps | Flux controllers + the 4 Kustomizations | ✅ Active |
+| `gaming` | Minecraft | Crafty Controller, NodePort 31337→25565 | ✅ Active |
+| `gridspace` | Custom 3D tools | Deployment `gridspace` behind three routes: `kiri`/`mesh`/`void.becklab.cloud` | ✅ Active |
+| `identity` | SSO + mail relay | Keycloak 26, LLDAP, keycloak-postgresql, redis, oauth2-proxy ×2, logout-page, sso-redirect, user-invite, role-enforcer, postfix-relay | ✅ Active |
+| `kube-node-lease` | Lease objects | — | ✅ System |
+| `kube-public` | Public ConfigMap | — | ✅ System |
+| `kube-system` | Core + CNI + **GPU** | cilium, cilium-operator, cilium-envoy, hubble-relay, hubble-ui, coredns, local-path-provisioner, metrics-server, **nvidia-device-plugin-daemonset** | ✅ Active |
+| `llama-cpp` | Retired in-cluster LLM | 3 orphan PVCs (`llama-models` 5 TiB RWX, `unsloth-home`, `unsloth-storage`) | ⚠️ Remnants, kill-list B7 — `docs/namespaces/llama-cpp.md` |
+| `media` | Media stack | 13 Deployments + `mariadb` + `nzbget-qs-watchdog`; see `docs/namespaces/media.md` | ⚠️ Active, with dead parts (spotweb route, orphan DB, broken Bazarr) |
+| `micro` | Single-purpose tools | 19 Deployments, `*.tools.becklab.cloud`, hub at `tools.becklab.cloud` | ✅ Active — `docs/namespaces/micro.md` |
+| `monitoring` | Observability | kps-operator, Grafana, Prometheus + Alertmanager StatefulSets, kube-state-metrics, node-exporter | ✅ Active |
+| `nvidia` | *(empty — device plugin lives in `kube-system`)* | — | ⚠️ Empty, kill-list B6 — `docs/namespaces/nvidia.md` |
+| `opennebula` | Hypervisor UI proxy | IngressRoute + ClusterIP Service `opennebula-sunstone:2616`; Sunstone itself runs on `becklab`, not in-cluster | ✅ Active (no workload here) |
+| `sbx-probe` | Sandbox probe (Tier S1 prototype) | short-lived probe namespace | 🧪 Sandbox pattern, card `aba310a5` |
+| `security` | Detection stack | Wazuh manager master+worker, indexer, dashboard, agent DS; Falco DS; Suricata DS; `trivy-operator` HelmRelease with **no pods** | ⚠️ Active, Trivy dead — `docs/namespaces/security.md` |
+| `shop` | Storefront | `dopamine-shop` @ `shop.becklab.cloud` | ✅ Active — page added 2026-12-08 |
+| `supabase` | Self-hosted Supabase | 10 components via `HelmRelease supabase/supabase`, single edge through Kong at `supabase.becklab.cloud` | ✅ Active — `docs/namespaces/supabase.md` |
+| `toolbox` | *(empty — Kaniko never deployed)* | Unreferenced manifests in `flux/apps/toolbox/build-dashboard/` | ⚠️ Kill-list B1 — `docs/namespaces/toolbox.md` |
+| `traefik` | Edge | Traefik v3.4.3 | ✅ Active |
+| `trivy-system` | *(empty)* | — | ⚠️ Kill-list A2 — `docs/namespaces/trivy-system.md` |
+| `user-alice`, `user-bob` | Per-user sandbox namespaces (Tier S1: ResourceQuota, LimitRange, CiliumNetworkPolicy, RBAC, SSO) | Jupyter per user | 🧪 Sandbox pattern, card `aba310a5` |
+| `velero` | Backups | velero, node-agent DS, MinIO | ✅ Active |
+| `webapps` | Consolidated webapps | Affine (server/postgres/redis), bitwarden-secrets-manager, dashy, directus, home-assistant, landing-page + landing-page-gateway, searxng + valkey, services-page, silex, sudoku-meals, tooljet + postgres, admin-panel-api/frontend, emdr, openclaw-gateway (Service → `172.16.0.22`) | ✅ Active |
+
 
 ### Service Exposure Map
 
@@ -147,7 +170,17 @@ Currently exposed via Traefik IngressRoutes:
 | `traefik.becklab.cloud` | traefik | api@internal (Traefik dashboard) | Admin SSO |
 | `void.becklab.cloud` | gridspace | void-form | None |
 
-> **Note:** Media services (Jellyfin, Sonarr.) have no IngressRoutes — accessible only within the cluster network. Certificates exist for most but routes not yet deployed.
+> **This table was badly wrong until 2026-12-08 and is deliberately no longer exhaustive.** It used to claim "Media services (Jellyfin, Sonarr…) have no IngressRoutes — accessible only within the cluster network." False: every media app has its own hostname (`jellyfin`, `sonarr`, `radarr`, `prowlarr`, `bazarr`, `nzbget`, `qbittorrent`, `tdarr`, `swiparr`, `homebox`, `audio`, `requests`, `books`.becklab.cloud).
+>
+> The canonical 73-host list is generated, not hand-maintained:
+>
+> ```bash
+> kubectl get ingressroute -A -o json \
+>   | jq -r '.items[] | [.metadata.namespace, .metadata.name, .spec.routes[]?.match // "", ([.spec.routes[]?.services[]?.name] | join(","))] | @tsv' \
+>   | column -t -s $'\t'
+> ```
+>
+> Gridspace detail also drifted: `kiri`/`mesh`/`void.becklab.cloud` are three IngressRoutes (`kiri-moto`, `mesh-tool`, `void-form`) that all target the single Service `gridspace` — there are no `kiri-moto`/`mesh-tool`/`void-form` workloads. `nova.becklab.cloud` → Service `openclaw-gateway:18789`, whose only endpoint is `172.16.0.22` (the gateway host outside the cluster). `one.becklab.cloud` → Service `opennebula-sunstone:2616`, likewise proxying to the hypervisor.
 
 ### SSO Architecture
 
@@ -167,9 +200,15 @@ Two middleware chain families in `identity` namespace:
 
 Auth headers forwarded: `X-Auth-Request-User`, `X-Auth-Request-Email`, `X-Auth-Request-Access-Token`, `X-Auth-Request-Groups`, `Authorization`
 
-### TLS Certificates (44 via cert-manager)
+### TLS Certificates (56 via cert-manager)
 
-All managed by ClusterIssuer `letsencrypt-prod`. Notable certificates:
+All managed by ClusterIssuer `letsencrypt-prod`. List them live instead of trusting a curated table:
+
+```bash
+kubectl get certificates.cert-manager.io -A --no-headers | awk '{print $1"/"$2}' | sort
+```
+
+Known stale-but-live certificates (2026-12-08): `media/spotweb` (`spotweb-tls`) keeps renewing for a route with **no backend Deployment**, and `webapps/homepage-tls` renews for `home.becklab.cloud`, which Dashy now serves (the Homepage app is gone). Both are cleanup candidates alongside the kill list. `sabnzbd-tls` has already been removed.
 
 - **Infrastructure:** traefik-dashboard-tls, grafana-tls, hubble-tls, one-tls
 - **Identity:** keycloak-tls, lldap-tls, logout-tls, oauth2-proxy-tls, oauth2-proxy-media-tls, mail-becklab, user-invite-tls
@@ -187,14 +226,26 @@ All managed by ClusterIssuer `letsencrypt-prod`. Notable certificates:
 
 ### Persistent Volumes
 
-| Volume | Size | Access Mode | Namespace | Type | Purpose |
-|--------|------|-------------|-----------|------|---------|
-| `media-anime-lvm` | 45Ti | RWX | media | LVM PV | Anime library |
-| `media-downloads-lvm` | 5Ti | RWX | media | LVM PV | Download staging |
-| `media-movies-lvm` | 45Ti | RWX | media | LVM PV | Movie library |
-| `media-shows-lvm` | 45Ti | RWX | media | LVM PV | TV show library |
-| `minio-data` | 200Gi | RWO | velero | LVM PV | Velero backup storage |
-| `torrent-downloads-lvm` | 5Ti | RWX | *(released)* | LVM PV | Torrent downloads (released — torrent namespace empty) |
+The 12 hand-made LVM PVs (`RECLAIM POLICY: Retain`), live as of 2026-12-08:
+
+| Volume | Size | Mode | Claim | State |
+|--------|------|------|-------|-------|
+| `media-anime-lvm` | 45Ti | RWX | media/media-anime | ⚠️ **Terminating** |
+| `media-cache-lvm` | 45Ti | RWX | media/media-cache | Bound |
+| `media-movies-lvm` | 45Ti | RWX | media/media-movies | ⚠️ **Terminating** |
+| `media-shows-lvm` | 45Ti | RWX | media/media-shows | ⚠️ **Terminating** |
+| `media-downloads-lvm` | 5Ti | RWX | media/media-downloads | ⚠️ **Terminating** |
+| `media-audiobooks-lvm` | 5Ti | RWX | media/media-audiobooks | Bound |
+| `media-books-lvm` | 5Ti | RWX | media/media-books | Bound |
+| `media-youtube-lvm` | 5Ti | RWX | media/media-youtube | Bound |
+| `torrent-downloads-lvm` | 5Ti | RWX | media/torrent-downloads | Bound (qBit+Gluetun uses it; the old `torrent` namespace is long gone) |
+| `manyfold-libraries-lvm` | 5Ti | RWX | 3dprinting/manyfold-libraries | Bound |
+| `llama-models-lvm` | 5Ti | RWX | llama-cpp/llama-models | Bound, **no pod mounts it** — kill-list B7 |
+| `minio-data` | 200Gi | RWO | velero/minio-data | Bound — Velero backup target |
+
+⚠️ **Four 45/5 TiB media PVs sit in `Terminating` while their claims still show Bound** (`media-anime`, `media-downloads`, `media-movies`, `media-shows`). That is an in-flight storage change, not steady state — whoever started it should finish or cancel it, and `docs/reference/storage-backups.md` must be updated once it settles. Because these PVs are `Retain`, a half-finished deletion leaves 140 TiB of logical volumes allocated on the hypervisor.
+
+Everything else (62 PVs) is provisioned by `local-path`; enumerate with `kubectl get pv --no-headers | awk '$7=="local-path"'`.
 
 ### Persistent Volume Claims (local-path)
 
@@ -293,10 +344,12 @@ all:
 | Wazuh Dashboard | security | Web UI for alerts/correlation | ✅ Deployed (no IngressRoute yet) |
 | Wazuh Agents | security | Host monitoring agents (DaemonSet) | ✅ Active on both nodes |
 | Suricata | security | IDS — network traffic inspection (DaemonSet) | ✅ Deployed 2/2 running |
-| Trivy Operator | security | Continuous vulnerability scanning | ✅ Deployed (migrated from trivy-system) |
+| Trivy Operator | security | Continuous vulnerability scanning | ❌ **Not running** — HelmRelease says Ready, zero pods exist (`docs/services/trivy-operator.md`) |
 | Crowdsec | crowdsec | WAF — behavioral analysis + IP reputation, Traefik bouncer | ✅ Deployed (LAPI + agents + bouncer plugin) |
 
-> See [Security Suite Plan](security-suite.md) for the full planned architecture including Falco.
+Falco is deployed as a DaemonSet in `security` (`HelmRelease security/falco`) — no longer "planned", see `docs/reference/security-suite.md`.
+
+> See [Security Suite Plan](security-suite.md) for the wider architecture.
 
 ---
 
