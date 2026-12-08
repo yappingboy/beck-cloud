@@ -1293,8 +1293,8 @@ spec:
 ---
 # sandbox-portal — self-service per-user sandbox UI/API (card 0f305290).
 # Needs rbac-sandbox-portal.yaml in the same kustomization (SA + scoped
-# ClusterRole + VAP fences). Image starts on :latest; CI digest-bump rewires
-# the digest after the first green build (docs/runbooks/image-digest-bump.md).
+# ClusterRole + VAP fences). Digest pinned manually on first ship (CI bump
+# job only rewrites already-digest refs — docs/runbooks/image-digest-bump.md).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -1327,7 +1327,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: sandbox-portal
-        image: ghcr.io/yappingboy/sandbox-portal:latest
+        image: ghcr.io/yappingboy/sandbox-portal@sha256:52b6bd945c0cac19e86a5c4b01390c6c3c8194a71af18b1460c04053b9dd2585
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
