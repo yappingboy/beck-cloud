@@ -12,6 +12,13 @@ spec:
       - http01:
           ingress:
             class: traefik
+            # Traefik v3 wants spec.ingressClassName on solver Ingresses;
+            # annotation-only binding left the HTTP-01 solver for user-alice
+            # unrouted on the web entryPoint (404, card d505bdfc). Setting
+            # both class fields is the supported v3 configuration; combined
+            # with sandbox/prototype/11-acme-solver-netpol.yaml the challenge
+            # then completes end-to-end.
+            ingressClassName: traefik
             ingressTemplate:
               metadata:
                 annotations:

@@ -1,0 +1,35 @@
+# Companion to 10-netpol.yaml: lets ACME HTTP-01 challenges work inside a sandbox.
+#
+# Why: sandbox-baseline only allows Traefik → sandbox pods on the app ports
+# (8888/8080). cert-manager's HTTP-01 solver pod (label acme.cert-manager.io/
+# http01-solver=true, port 8089) is created by cert-manager in the same
+# namespace when a Certificate is issued; without this policy both Let's
+# Encrypt's validator fetch and cert-manager's self-check stall at the
+# Traefik→solver hop (Cilium drops it → timeout → Certificate stuck in
+# "pending"/"Issuing" forever). This was the real cause behind F1 in
+# docs/research/user-sandbox-prototype-report.md (workboard card d505bdfc).
+#
+# Minimal by design: selects ONLY solver-labeled pods (transient — they exist
+# just for the challenge window), and only opens 8089 to Traefik pods.
+# Everything else in the sandbox stays under sandbox-baseline.
+#
+# Apply per sandbox namespace (change metadata.namespace): user-alice,
+# user-bob, sbx-probe all have it applied live (2026-12-08).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-acme-http01-solver
+  namespace: user-alice
+spec:
+  endpointSelector:
+    matchLabels:
+      acme.cert-manager.io/http01-solver: "true"
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: traefik
+            io.kubernetes.pod.namespace: traefik
+      toPorts:
+        - ports:
+            - port: "8089"
+              protocol: TCP

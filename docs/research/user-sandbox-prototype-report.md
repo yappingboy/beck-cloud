@@ -52,6 +52,19 @@
   `pending` forever. Prime suspect: today's Traefik `externalTrafficPolicy: Local` flip
   (card phase-5-client-ip). Fix or document before renewals start failing; this directly
   gates launch-checklist TLS items.
+  **Resolved 2026-12-08 (card d505bdfc) — diagnosis above was wrong in both of its
+  assumptions.** The VIP hairpin is *not* broken: pods in every namespace probed
+  (default ns, pinned to each node, TCP and HTTP) reach `162.231.160.227:80/443` fine,
+  and `externalTrafficPolicy: Local` with 2 Traefik pods (one per node) is not involved.
+  The HTTP-01 stall had two sandbox-local causes: (1) `sandbox-baseline` CNP only allows
+  Traefik → sandbox pods on the app ports, so the ephemeral cert-manager solver pod
+  (`:8089`) was silently dropped on both the LE validator fetch and the self-check —
+  this is why *only sandbox-namespace* Certificates stalled; (2) the solver Ingress in
+  `user-alice` got no Traefik web-entryPoint router until `spec.ingressClassName:
+  traefik` was set on it. Fixes: `sandbox/prototype/11-acme-solver-netpol.yaml`
+  (applied to user-alice/user-bob/sbx-probe) + `ingressClassName: traefik` in the
+  `letsencrypt-prod` solver template (ClusterIssuer). Proof: `certificate/alice-sbx`
+  `Ready=True`, Let's Encrypt cert `notAfter=2027-03-08`, live TLS verified from LAN.
 - **F2 · `gvisor/releases/latest` GCS paths are 404**; binaries now ship as GitHub release
   tarballs (`gvisor-x86_64.tar.bz2`), repo renamed `gvisor/gvisor`. Latest shim (2026-11-30)
   speaks containerd **2.x** shim protocol only → `unsupported shim version (3)` on k3s's

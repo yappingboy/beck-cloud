@@ -28,7 +28,14 @@ Fixes, all GitOps (`main`):
 ## Known gaps / follow-ups (not launch blockers, listed honestly)
 
 1. **GH credential expired** — re-run `gh run list -R yappingboy/beck-cloud` after reconnecting GitHub to turn item 4 into a direct check.
-2. Child card `d505bdfc` (pod→VIP hairpin breaking ACME HTTP-01 self-check) — **verified FIXED** from a probe pod: TCP open to `162.231.160.227:80`, HTTP-01 path answers (404 without an active challenge token). The child card can be closed by its owner. Renewal risk for `tools-certificate` is the next HTTP-01 renew (due ~Feb 2027), now unblocked.
+2. Child card `d505bdfc` (pod→VIP hairpin breaking ACME HTTP-01 self-check) — this run's
+   "verified fixed" probe was a **false green**: it accepted any HTTP response, and a 404 on
+   the challenge path *was* the bug (the solver Ingress had no web-entryPoint router, and
+   sandbox CNP dropped Traefik→solver:8089 — hairpin itself was never broken). Actually
+   fixed + closed 2026-12-08 by card d505bdfc: `sandbox/prototype/11-acme-solver-netpol.yaml`
+   + `ingressClassName: traefik` in the `letsencrypt-prod` solver template; proven by
+   `alice-sbx` issuing live (LE cert to 2027-03-08). `tools-certificate` renewal risk
+   (next HTTP-01 renew ~Feb 2027) is now genuinely unblocked.
 3. The `image-editor-api` alias Service should be removed when the frontend image is rebuilt with the current upstream name (comment in `svc-defs.yaml`).
 4. `nginx:alpine` frontends run as uid 1000 via emptyDir wrangling; an `nginxinc/nginx-unprivileged` rebuild would be cleaner (follow-up ticket, not blocking).
 5. Pre-existing noise excluded from pod scans, per cluster-service-sweep convention: `velero` restic `*-maintain-job` pods failing by design (tracked in card `c3bfc533` MAINTENANCE-SOP scope) and the `user-alice/hog` OOMKilled prototype test pod (sandbox card `aba310a5` artifact).
