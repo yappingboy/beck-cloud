@@ -49,7 +49,7 @@ All 11 planned services **plus** several post-plan additions are deployed in the
 - **Admin panel** — shipped outside BeckFlow: `admin.becklab.cloud` in `webapps` (`sso-admin-chain`), see [`services-catalog.md`](services-catalog.md).
 - **Per-user sandbox** — the memo became a pattern doc + live sandboxes (`user-alice` et al.): [`user-sandbox-pattern.md`](user-sandbox-pattern.md), [`runbooks/user-sandbox-onboarding.md`](../runbooks/user-sandbox-onboarding.md).
 - **Service removals** — running inventory in [`../research/service-removal-inventory.md`](../research/service-removal-inventory.md); several "planned" services in old catalogs were removed under it.
-- **Nextcloud vs OwnCloud** — decided and executed: Nextcloud live at `files.becklab.cloud` (card `686aa3f2`), OwnCloud was never deployed; see [`../research/nextcloud-vs-owncloud-decision.md`](../research/nextcloud-vs-owncloud-decision.md).
+- **Nextcloud vs OwnCloud** — decided and executed: Nextcloud live at `files.becklab.cloud` (card `686aa3f2`), OwnCloud was never deployed, so the migrate/retire card (`c1133dfa`) closed as a verified no-op; see [`../research/nextcloud-vs-owncloud-decision.md`](../research/nextcloud-vs-owncloud-decision.md).
 
 ## Launch checklist — as verified by the Phase 5 pass
 

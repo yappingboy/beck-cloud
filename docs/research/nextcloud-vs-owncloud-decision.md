@@ -3,7 +3,7 @@
 **Date:** 2026-12-08
 **Card:** 6efe74fb (storage decision, child of 664ba8b4)
 **Related cards:** 686aa3f2 (deploy), c1133dfa (ownCloud retirement)
-**Status:** Recommendation. The owner must approve it.
+**Status:** Executed. Nextcloud is live at `files.becklab.cloud` (card 686aa3f2); the migration and retirement card closed as a verified no-op. See Outcome below.
 
 ---
 
@@ -90,3 +90,37 @@ Card 686aa3f2 (deploy) can start when the owner approves this memo.
 - `git log --all --oneline -S owncloud -i` in this repo.
 - `curl -sk -o /dev/null -w "%{http_code}" https://owncloud.becklab.cloud` returned 404.
 - `docs/reference/storage-backups.md` and `flux/infrastructure/media/pvs-lvm/pvs-lvm.yaml`.
+
+---
+
+## Outcome (2026-12-08, card c1133dfa)
+
+Card c1133dfa ("migrate OwnCloud data + retire OwnCloud") resolved as a **verified no-op**. The deploy landed, so the condition this memo set for closing the card is met.
+
+- Data migration: none possible, none needed. ownCloud never ran on this cluster, so there is no user data in any ownCloud format to migrate. Nextcloud at `files.becklab.cloud` is greenfield.
+- Retirement: nothing to retire. No ownCloud workload, PV/PVC, or Traefik route exists to delete.
+- The "retire only once users confirm Nextcloud works" gate is moot: with zero ownCloud instances and zero ownCloud data, no shutdown can destroy anything. Nextcloud health was verified directly instead.
+
+Verification run on 2026-12-08 from the sandbox:
+
+```console
+$ kubectl get deploy,sts,pvc -A | grep -i owncloud      # no output (exit 1)
+$ kubectl get ingressroute -A | grep -i owncloud        # no output (exit 1)
+$ curl -sk -o /dev/null -w "%{http_code}" https://owncloud.becklab.cloud/
+404
+$ kubectl get pods -n files
+nextcloud-7b66474dfd-...        1/1 Running   (worker node)
+nextcloud-cron-786d4f85f8-...   1/1 Running
+nextcloud-db-6d6c66555-...      1/1 Running
+nextcloud-redis-86dd74787-...   1/1 Running
+$ kubectl -n files exec deploy/nextcloud -- php occ status
+  - installed: true
+  - version: 35.0.3.2
+  - maintenance: false
+  - needsDbUpgrade: false
+$ curl -sk https://files.becklab.cloud/                  # 401 + redirect to oauth2-proxy (SSO wall, as designed)
+$ php -r 'echo file_get_contents("http://127.0.0.1/status.php");'   # in-pod
+{"installed":true,"maintenance":false,"needsDbUpgrade":false,"version":"35.0.3.2",...}
+```
+
+Post-state: Nextcloud 35.0.3.2 serves `files.becklab.cloud` behind the Keycloak SSO chain, database installed, cron and Redis healthy, one local `admin` account until users log in via OIDC. ownCloud remains a non-entity on BeckCloud. This card series (`664ba8b4` and children) is complete; Stephen's 2026-08-23 "Add Owncloud to the server" todo is satisfied by Nextcloud.
