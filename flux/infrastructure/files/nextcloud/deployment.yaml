@@ -80,6 +80,9 @@ spec:
             httpGet:
               path: /status.php
               port: 80
+              httpHeaders:
+                - name: Host
+                  value: files.becklab.cloud
             initialDelaySeconds: 15
             periodSeconds: 10
             failureThreshold: 60
@@ -87,11 +90,17 @@ spec:
             httpGet:
               path: /status.php
               port: 80
+              httpHeaders:
+                - name: Host
+                  value: files.becklab.cloud
             periodSeconds: 15
           livenessProbe:
             httpGet:
               path: /status.php
               port: 80
+              httpHeaders:
+                - name: Host
+                  value: files.becklab.cloud
             initialDelaySeconds: 30
             periodSeconds: 30
             failureThreshold: 6
