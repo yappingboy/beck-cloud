@@ -1,6 +1,6 @@
 # BeckCloud — Private Cloud Platform
 
-A production-grade homelab running on bare-metal hardware, virtualized through OpenNebula, hosting K3s Kubernetes with ~60 user-facing applications (84 app workloads, 73 public hostnames) managed entirely via Flux CD GitOps.
+A production-grade homelab running on bare-metal hardware, virtualized through OpenNebula, hosting K3s Kubernetes with ~60 user-facing applications (84 app workloads, 74 public hostnames) managed entirely via Flux CD GitOps.
 
 **Built by one. Running for all.**
 
@@ -33,11 +33,11 @@ Measured against the live cluster on **2026-12-08**. These numbers drift every r
 | Namespaces | 31 total; 10 host applications, the rest platform/system or empty-and-pending-cleanup |
 | App workloads | 84 Deployments + StatefulSets in app namespaces |
 | Cluster workloads | 104 Deployments, 9 StatefulSets, 9 DaemonSets, 2 CronJobs |
-| Public hosts | 73 unique `*.becklab.cloud` hostnames over 97 IngressRoute rules |
+| Public hosts | 74 unique `*.becklab.cloud` hostnames over 98 IngressRoute rules + 5 plain Ingress objects |
 | HelmReleases | 12 (cert-manager, cilium, crowdsec, falco, kube-prometheus-stack, oauth2-proxy ×2, supabase, traefik, trivy-operator, velero, wazuh) |
 | Kustomizations | 4 (`flux-system`, `infrastructure`, `apps`, `cert-manager-config`) |
-| TLS Certificates | 56 via cert-manager + Let's Encrypt |
-| Backup Schedules | 4 Velero BackupSchedules (`velero-0` … `velero-3`) |
+| TLS Certificates | 57 via cert-manager + Let's Encrypt |
+| Backup Schedules | 5 Velero BackupSchedules (`velero-0` … `velero-4`) |
 | Ansible playbooks | 13 (`00-prereqs` … `11-opennebula-ldap`, plus `99-uninstall`) |
 
 ## Quick Links

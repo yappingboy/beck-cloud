@@ -121,7 +121,7 @@ Verified scope (report check 7, using the alice service account token):
 - Cluster-scoped `get namespaces` returns Forbidden.
 - `auth can-i list secrets -n media` returns `no`.
 
-Hand the user a kubeconfig or token bound to that ServiceAccount. Never hand out a cluster-scoped credential. Mapping Keycloak groups to these service accounts is open work; see [RBAC design](rbac-design.md).
+Hand the user a kubeconfig or token bound to that ServiceAccount. Never hand out a cluster-scoped credential. Mapping Keycloak groups to these service accounts is open work; see [RBAC design](../research/rbac-design.md).
 
 ## Ingress and SSO
 

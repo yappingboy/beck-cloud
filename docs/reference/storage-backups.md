@@ -170,16 +170,19 @@ OpenNebula VMs with LVM inside
 - **Access mode:** ReadWrite
 - **Node agent:** Deployed as DaemonSet on both nodes for FS backup support
 
-### Backup Schedules — 4 (live 2026-12-08)
+### Backup Schedules — 5 (live 2026-12-08, 13:10 UTC sync)
 
-There are **four**, not five. The old `velero-4` weekly full-cluster schedule is gone; `velero-3` now plays that role.
+There are **five**, defined as Helm values `schedules:` in `flux/infrastructure/velero/velero-app/velero.yaml` (chart names the Schedule objects by index, `velero-0`…`velero-4`).
 
-| Schedule | Cron | Namespaces (`spec.template.includedNamespaces`) | TTL | Last successful (`status.lastBackup`) |
-|----------|------|-----------------------------------------------|-----|--------------------------------------|
-| `velero-0` | `0 */6 * * *` | identity | 720h (30 d) | 2026-12-08T06:00:01Z |
-| `velero-1` | `0 2 * * *` | security | 2160h (90 d) | 2026-12-08T02:00:01Z |
-| `velero-2` | `0 1 * * *` | media | 336h (14 d) | 2026-12-08T01:00:01Z |
-| `velero-3` | `0 2 * * 0` | *(unset → all namespaces)* | 2160h (90 d) | 2026-12-06T02:00:50Z (Sunday) |
+| Schedule | Cron | Namespaces (`spec.template.includedNamespaces`) | TTL |
+|----------|------|-----------------------------------------------|-----|
+| `velero-0` | `0 */6 * * *` | identity | 720h (30 d) |
+| `velero-1` | `0 2 * * *` | security | 2160h (90 d) |
+| `velero-2` | `0 1 * * *` | media | 336h (14 d) |
+| `velero-3` | `0 3 * * *` | files (Nextcloud; added 2026-12-08, card `686aa3f2`) | 336h (14 d) |
+| `velero-4` | `0 2 * * 0` | all except kube-system | 2160h (90 d) |
+
+> Drift note: earlier on 2026-12-08 this page said "four, not five" — that was true for a few hours. The Helm values sync at 13:10 UTC re-added the weekly full-cluster schedule (`velero-4`) and repurposed index 3 for the new `files` schedule. Schedule *names are positional indices*, so they shuffle whenever the list changes; never reference `velero-N` in tooling without regenerating.
 
 **Coverage consequence worth stating plainly:** `webapps`, `micro`, `supabase`, `3dprinting`, `cadam`, `shop`, `gridspace`, `gaming`, and `monitoring` get **one backup a week**. Losing a `supabase` or `webapps` database mid-week rolls back up to 7 days. If that is unacceptable, add a daily app-namespace schedule instead of discovering it during a restore.
 
@@ -195,7 +198,7 @@ kubectl get backups.velero.io -n velero --no-headers | sort -k1 | tail -8
 kubectl get backups.velero.io -n velero <name> -o jsonpath='{.status.phase} {.status.errors} {.status.warnings}'
 ```
 
-As of 2026-12-08: 198 Backup objects exist; newest are `velero-0-…` (every 6 h) and `velero-3-20261206020050` (weekly), plus a manual `restore-test-20261112` — the last recorded restore rehearsal was **26 days ago**. A restore drill is the only proof a backup is worth anything.
+As of 2026-12-08: 198 Backup objects exist; newest are `velero-0-…` (every 6 h), the last Sunday full (`velero-3-20261206020050`, taken while index 3 still held the weekly schedule) and `velero-3-20261208131058` created at the schedule sync. The next weekly full runs Sunday 2026-12-13 under index 4. The last recorded restore rehearsal was `restore-test-20261112` (26 days). A restore drill is the only proof a backup is worth anything.
 
 ### Velero node-agent maintain jobs
 

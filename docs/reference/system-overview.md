@@ -9,7 +9,7 @@
 
 ## Executive Summary
 
-BeckCloud is a self-hosted private cloud platform. It runs on bare metal hardware, virtualized through OpenNebula CE 7.2, hosting a K3s Kubernetes cluster managed via Flux CD GitOps. It provides SSO-authenticated access to roughly 60 user-facing applications — 84 Deployments/StatefulSets in the 10 app namespaces, published on 73 distinct `*.becklab.cloud` hostnames — covering media, monitoring, secrets, CMS, identity/mail, gaming, security, 3D printing, a `micro` tools platform, a self-hosted Supabase platform, storefront, and home automation. All services are exposed through Traefik with Let's Encrypt TLS.
+BeckCloud is a self-hosted private cloud platform. It runs on bare metal hardware, virtualized through OpenNebula CE 7.2, hosting a K3s Kubernetes cluster managed via Flux CD GitOps. It provides SSO-authenticated access to roughly 60 user-facing applications — 84 Deployments/StatefulSets in the 10 app namespaces, published on 74 distinct `*.becklab.cloud` hostnames — covering media, monitoring, secrets, CMS, identity/mail, gaming, security, 3D printing, a `micro` tools platform, a self-hosted Supabase platform, storefront, and home automation. All services are exposed through Traefik with Let's Encrypt TLS.
 
 ### Key Numbers
 - **2 K3s nodes** — server `ip-172-16-0-20`, worker `ip-192-168-100-11`, Ubuntu 24.04.4 LTS
@@ -18,9 +18,9 @@ BeckCloud is a self-hosted private cloud platform. It runs on bare metal hardwar
 - **104 Deployments, 9 StatefulSets, 9 DaemonSets, 2 CronJobs** cluster-wide (124 workload objects); **84** Deployments+StatefulSets inside the 10 app namespaces
 - **12 HelmReleases** — cert-manager, cilium, crowdsec, falco, kube-prometheus-stack, oauth2-proxy, oauth2-proxy-media, supabase, traefik, trivy-operator, velero, wazuh. Two caveats: **there is no Homepage HelmRelease** (`home.becklab.cloud` is Dashy), and **`security/trivy-operator` reports Ready while running zero pods** (`docs/services/trivy-operator.md`)
 - **4 Flux Kustomizations** — `flux-system`, `infrastructure`, `apps`, `cert-manager-config`
-- **56 TLS certificates** via cert-manager + `letsencrypt-prod`
-- **4 Velero BackupSchedules** — `velero-0`, `velero-1`, `velero-2`, `velero-3`
-- **73 unique `*.becklab.cloud` hostnames** — 97 Traefik IngressRoute rules plus 6 plain `Ingress` objects (`identity/oauth2-proxy`, `identity/oauth2-proxy-media`, `monitoring/kps-prometheus`, `monitoring/kps-alertmanager`, `security/wazuh-dashboard`, `user-alice/alice-sbx`). Grepping only IngressRoutes misses those six.
+- **57 TLS certificates** via cert-manager + `letsencrypt-prod` (regenerated 2026-12-08 13:40 UTC)
+- **5 Velero BackupSchedules** — `velero-0`…`velero-4` (files-daily + weekly full re-applied 2026-12-08 13:10 UTC; see `storage-backups.md`)
+- **74 unique `*.becklab.cloud` hostnames** — 98 Traefik IngressRoute rules plus 5 plain `Ingress` objects (`identity/oauth2-proxy`, `identity/oauth2-proxy-media`, `monitoring/kps-prometheus`, `monitoring/kps-alertmanager`, `security/wazuh-dashboard`). Grepping only IngressRoutes misses those five. (`user-alice/alice-sbx` was converted to an IngressRoute on 2026-12-08.)
 - **13 Ansible playbooks** — `00-prereqs` … `09-backup-media-nfs`, `10-sops-rotate`, `11-opennebula-ldap`, `99-uninstall`
 
 Regenerate these numbers instead of trusting this page — every figure above came from these commands on 2026-12-08:
@@ -200,7 +200,7 @@ Two middleware chain families in `identity` namespace:
 
 Auth headers forwarded: `X-Auth-Request-User`, `X-Auth-Request-Email`, `X-Auth-Request-Access-Token`, `X-Auth-Request-Groups`, `Authorization`
 
-### TLS Certificates (56 via cert-manager)
+### TLS Certificates (57 via cert-manager)
 
 All managed by ClusterIssuer `letsencrypt-prod`. List them live instead of trusting a curated table:
 
@@ -259,9 +259,9 @@ Everything else (62 PVs) is provisioned by `local-path`; enumerate with `kubectl
 |----------|------|-----------|-----------|-----------|
 | `velero-0` | `0 */6 * * *` | identity | 30d (720h) | Every 6 hours |
 | `velero-1` | `0 2 * * *` | security | 90d (2160h) | Daily at 02:00 |
-| `velero-2` | `0 1 * * *` | media, torrent | 14d (336h) | Daily at 01:00 |
-| `velero-3` | `0 4 * * *` | cattle-system | 30d (720h) | Daily at 04:00 |
-| `velero-4` | `0 2 * * 0` | ALL namespaces | 90d (2160h) | Weekly Sunday 02:00 |
+| `velero-2` | `0 1 * * *` | media | 14d (336h) | Daily at 01:00 |
+| `velero-3` | `0 3 * * *` | files | 14d (336h) | Daily at 03:00 |
+| `velero-4` | `0 2 * * 0` | all except kube-system | 90d (2160h) | Weekly Sunday 02:00 |
 
 **Storage:** MinIO S3-compatible backend (`http://minio.velero.svc.cluster.local:9000`)  
 **Agent:** node-agent DaemonSet on both nodes for volume snapshots  

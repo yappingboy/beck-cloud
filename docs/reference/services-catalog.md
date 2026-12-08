@@ -5,7 +5,7 @@
 
 > **Read this first.** This catalog lists services that the cluster does **not** run (SABnzbd, SpotWeb's app, Recyclarr, Homepage, Trivy Operator, the `llm` namespace, Toolbox/Kaniko). Each has been re-labelled below with the command that proves it is absent. Where this page and `docs/research/service-removal-inventory.md` disagree, the removal inventory wins — it is the freshest dead/alive truth.
 >
-> Live counts (2026-12-08): 31 namespaces, 104 Deployments, 9 StatefulSets, 9 DaemonSets, 2 CronJobs, 12 HelmReleases, 56 Certificates, 4 Velero BackupSchedules, 73 public hostnames.
+> Live counts (2026-12-08, 13:40 UTC regen): 32 namespaces, 104 Deployments, 9 StatefulSets, 9 DaemonSets, 2 CronJobs, 12 HelmReleases, 57 Certificates, 5 Velero BackupSchedules, 74 public hostnames.
 
 ---
 

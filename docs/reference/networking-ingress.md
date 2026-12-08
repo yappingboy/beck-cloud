@@ -1,12 +1,17 @@
 # Networking & Ingress Deep Dive
 
-**Last audited:** 2026-07-20 (structure only; content rewrite still pending)  
-**Scope:** Traefik routing, SSO middleware chains, TLS, network policies
+**Last audited:** 2026-12-08 (full content rewrite, workboard card `c3bfc533`; every count and middleware reference below was regenerated from the live cluster the same day)
+**Previous audit:** 2026-07-20 (structure only)
+**Scope:** Traefik routing, edge middleware tiers, SSO chains, TLS, network policies
 
-> **Staleness notice (2026-12-08, docs audit fix pass, card `359df783`):** this page still needs a content rewrite — it predates the December restructure and/or the service-removal decisions. Treated as background, not as current fact. For live truth use `docs/reference/system-overview.md`, `docs/research/service-removal-inventory.md`, and `kubectl`.
-
-Known gaps to close in the rewrite: the `micro` edge namespace and its CSP-middleware bulk (2026-12), the known real-client-IP gap tracked by Phase 5 card `155d11be`, and the fact that **6 hosts are served by plain `Ingress` objects, not IngressRoutes** (`identity/oauth2-proxy`, `identity/oauth2-proxy-media`, `monitoring/kps-prometheus`, `monitoring/kps-alertmanager`, `security/wazuh-dashboard`, `user-alice/alice-sbx`). Regenerate routes with `kubectl get ingressroute -A -o json` + `kubectl get ingress -A`.
-
+> Ground truth commands — rerun these instead of trusting this page during an incident:
+>
+> ```bash
+> kubectl get ingressroute -A -o json | jq -r '.items[] | .metadata.namespace + "/" + .metadata.name + " :: " + ([.spec.routes[]?.match] | join(" || "))'
+> kubectl get ingress -A                                   # the plain Ingress objects, do not skip these
+> kubectl get middleware.traefik.io -A
+> kubectl get certificates -A
+> ```
 
 ---
 
@@ -21,299 +26,218 @@ Internet → becklab.cloud DNS → 162.231.160.227:443 (public)
                           └───────────┬───────────┘
                                       │
                           ┌───────────┴───────────┐
-                          │   Traefik NodePort    │
-                          │  :80 (:30080 host)     │
-                          │  :443 (:30443 host)    │
-                          │  ETP: Local            │
+                          │   Traefik NodePort     │
+                          │  web      :30080→:8000 │
+                          │  websecure:30443→:8443 │
+                          │  ETP: Local, 2 replicas│
                           └───────────┬───────────┘
                                       │
-                        ┌─────────────┼─────────────┐
-                        │             │             │
-                  web (80)    websecure (443)   traefik (9000)
-                 [redirect-to-https middleware]
-                        │
-                        ▼
-              IngressRoute routing rules
+              entrypoint default: secure-chain@file
+              (crowdsec-bouncer + edge-headers, both entrypoints)
+                                      │
+                        ┌─────────────┼──────────────┐
+                        │             │              │
+              IngressRoute (CRD)  plain Ingress   traefik (8080)
+              71 routes / 98 rules  5 objects      + metrics (9100)
 ```
 
-### Traefik Configuration
-- **Version:** v3.4.3 (Helm chart 36.3.0)
-- **Entry points:** `web` (:80), `websecure` (:443), `traefik` (:9000 internal)
-- **NodePort mapping:** :80→:30080, :443→:30443 on host nodes
+### Traefik Configuration (verified live 2026-12-08)
 
-### Client IP Preservation (2026-12-07, workboard card 155d11be)
+- **Version:** v3.4.3 (Helm chart 36.3.0, release `traefik.v39`)
+- **Entry points:** `web` (:8000), `websecure` (:8443, `tls=true`), `traefik` (:8080), `metrics` (:9100)
+- **NodePort mapping:** :80→:30080, :443→:30443 on host nodes; `externalTrafficPolicy: Local`, 2 replicas
+- **Providers:** `kubernetescrd` with `allowCrossNamespace=true`, plus a `file` provider (`/etc/traefik/dynamic`, watch mode) feeding the entrypoint default chain
 
-All DNS for `*.becklab.cloud` (LAN included) resolves to `162.231.160.227`; the router DNATs
-:443 to a k3s node's NodePort :30443. To stop kube-proxy/cilium SNAT from collapsing every
-client into one address (which made rate limits one shared bucket per route and made
-`micro-ip-whitelist` 403 everyone):
+### Client IP Preservation and the real-client-IP gap
 
-- The `traefik` NodePort service runs `spec.externalTrafficPolicy: Local` — no source-IP masquerade.
-- Traefik runs **2 replicas with required podAntiAffinity** (one pod per node) so every node
-  that can receive DNAT'd NodePort traffic has a local pod. **If a node is added to the cluster,
-  NodePort traffic to it is dropped unless a Traefik pod runs there** — keep replicas >= nodes
-  or re-evaluate placement.
-- Hairpinned LAN traffic arrives as the router address `172.16.0.1` (the router NATs LAN→public
-  flows); real WAN clients arrive with their true IP.
-- With real source IPs, Traefik v3.4's default rateLimit grouping (by remote address) yields
-  **per-client token buckets** — verified live 2026-12-07: one client drained its bucket into
-  429s while a second client saw 5/5 200s one second later.
-- `micro-ip-whitelist` (auth.tools admin route) is effective again: LAN source passes, foreign
-  sources 403.
+All DNS for `*.becklab.cloud` (LAN included) resolves to the public address `162.231.160.227`; the router DNATs :443 to a node's NodePort :30443. To stop kube-proxy/cilium SNAT collapsing every client into one address:
 
-### Traefik Global Middlewares
+- The `traefik` NodePort Service runs `spec.externalTrafficPolicy: Local` — no source-IP masquerade.
+- Traefik runs **2 replicas with required podAntiAffinity** (one per node). **NodePort traffic to a node without a local Traefik pod is dropped** — when a node is added, scale replicas or re-evaluate placement.
+- With real source IPs, Traefik v3.4 rate limits group per remote address — verified live 2026-12-07: one client drained its bucket into 429s while a second client saw 5/5 200s one second later.
 
-| Middleware | Namespace | Type | Purpose |
-|-----------|-----------|------|---------|
-| `crowdsec-bouncer` | traefik | Plugin (Bouncer) | Crowdsec WAF — blocks banned IPs in stream mode |
-| `redirect-to-https` | traefik | Redirect | Forces HTTP → HTTPS (code 301) |
-| `security-headers` | traefik | Headers | Adds X-Frame-Options, CSP, etc. |
-| `ws-redirect` | traefik | — | WebSocket redirect handler |
+**The gap (Phase 5 card `155d11be`, still open):** hairpinned LAN traffic NATs through the router, so every LAN client arrives as `172.16.0.1`. Consequences:
 
-### Crowdsec Bouncer Integration
+- Per-client rate limiting does not distinguish LAN clients — they share one bucket per route.
+- `micro-ip-whitelist` (auth.tools admin route) effectively whitelists the whole LAN, and 403s everything else. Correct behavior for the whitelist, coarse for anything else.
+- Logs cannot attribute LAN requests to individual hosts. WAN traffic is unaffected.
 
-The `crowdsec-bouncer` middleware is applied globally to both `web` and `websecure` entrypoints via Traefik's `additionalArguments`:
+### Edge middleware tiers (2026-11/12 restructure)
+
+The December work replaced per-route "apply security-headers everywhere" with a two-tier model. Source of truth: `flux/infrastructure/traefik/traefik-app/helmrelease.yaml` and `bouncer-file-provider.yaml`.
+
+**Tier 1 — entrypoint default, `secure-chain@file`** (file provider ConfigMap `bouncer-file-provider`), applied to **both** `web` and `websecure` via args:
 
 ```
---entrypoints.web.http.middlewares=traefik-crowdsec-bouncer@kubernetescrd
---entrypoints.websecure.http.middlewares=traefik-crowdsec-bouncer@kubernetescrd
+--entrypoints.web.http.middlewares=secure-chain@file
+--entrypoints.websecure.http.middlewares=secure-chain@file
 ```
 
-It runs as an experimental Traefik plugin (`maxlerebourg/crowdsec-bouncer-traefik-plugin` v1.4.5) and connects to the Crowdsec LAPI in the `crowdsec` namespace via stream mode. The bouncer key is mounted from the `crowdsec-bouncer-key` secret as a file at `/etc/traefik/crowdsec/BOUNCER_KEY_traefik`.
+`secure-chain` is a chain of:
 
-**Traffic order:** Crowdsec bouncer → SSO chain → backend service. Banned IPs get a 429 before they even reach the SSO layer.
+| Middleware (file provider) | Type | Purpose |
+|---|---|---|
+| `crowdsec-bouncer` | plugin `github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin` | CrowdSec WAF, stream mode, LAPI at `crowdsec-service.crowdsec.svc.cluster.local:8080`, key from `/etc/traefik/crowdsec/BOUNCER_KEY_traefik`, `forwardedHeadersTrustedIps` = RFC1918 ranges |
+| `edge-headers` | headers | HSTS preload, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, Referrer-Policy, Permissions-Policy — **deliberately no CSP** |
+
+Why no CSP in tier 1: entrypoint-default middleware wraps router middleware in Traefik v3, so a CSP set there could not be overridden per-service. CSP is applied at route level instead.
+
+**Tier 2 — route-level CSP carriers.** Two kinds, referenced from IngressRoutes:
+
+- `security-headers` (traefik ns) — the original bundle; still referenced by most routes (dedup against `edge-headers` is not done; harmless today because the global chain sets no CSP, but headers are currently double-applied where both match).
+- The **CSP override bulk** (traefik ns, added late November 2026 after CSP breakage on three apps):
+
+| Middleware | Applied to | Why it exists |
+|---|---|---|
+| `kc-csp-override` | keycloak route | Keycloak admin UI needs `script-src 'unsafe-inline'` |
+| `jellyseerr-csp-override` | requests (jellyseerr) route | Turbopack inline bootstrap; referenced **first (outermost)** so its CSP wins over `security-headers` on the way out |
+| `vw-csp-override` | bw (Bitwarden vault) route | `wasm-unsafe-eval` for the WASM crypto + Duo frame allowance |
+
+Legacy leftovers, live but unreferenced: `redirect-to-https` (traefik ns — no route or entrypoint arg references it anymore), `traefik-crowdsec-bouncer` (kubernetescrd-era bouncer, superseded by the file-provider one), and a `crowdsec-bouncer` middleware sitting in `default`. `ws-redirect` and `security-headers` remain in active use.
+
+**Traffic order:** CrowdSec bouncer (entrypoint) → route match → route middleware chain (CSP carrier, rate limit, SSO chain) → backend. Banned IPs get blocked before the SSO layer.
 
 ---
 
-## SSO Middleware Architecture
+## SSO Middleware Architecture (identity namespace, 18 middlewares)
 
-### Admin Tier (`sso-admin-chain`)
-
-```
-Request → sso-admin-chain (ChainMiddleware)
-           │
-           ├── 1. oauth2-redirect-admin (Errors middleware)
-           │     └── On 401 → redirect to sso-redirect:80 (nginx login page)
-           │
-           └── 2. keycloak-forwardauth-admin (ForwardAuth middleware)
-                 └── POST to http://oauth2-proxy.identity.svc.cluster.local/oauth2/auth
-                       Returns headers: X-Auth-Request-User, X-Auth-Request-Email,
-                                       X-Auth-Request-Access-Token, X-Auth-Request-Groups, Authorization
-                       trustForwardHeader: true
-```
-
-### Admin Tier — No Auth Header (`sso-admin-chain-no-auth-header`)
-
-**NEW** since July 12. Identical to admin chain but without forwarding the `Authorization` header — used by Home Assistant which has issues with forwarded auth headers.
-
-1. `oauth2-redirect-admin` → errors middleware pointing to sso-redirect
-2. `keycloak-forwardauth-admin-no-auth-header` → ForwardAuth against oauth2-proxy (no auth header passthrough)
-
-### Media Tier (`sso-media-chain`)
-
-Identical pattern but using separate oauth2-proxy instance:
-1. `oauth2-redirect-media` → errors middleware pointing to sso-redirect
-2. `keycloak-forwardauth-media` → ForwardAuth against oauth2-proxy-media service
-
-### Authentication Flow (End-to-End)
+### Admin tier — `sso-admin-chain`
 
 ```
-User → Traefik IngressRoute with sso-*-chain middleware
-       │
-       ▼
-   keycloak-forwardauth checks oauth2-proxy
-       │
-       ├── Authenticated? → Pass through to backend service with user headers
-       │
-       └── Not authenticated? (401)
-             │
-             ▼
-         oauth2-redirect sends error page → sso-redirect nginx
-             │
-             ▼
-         Redirects user to Keycloak login
-             │
-             ▼
-         Keycloak authenticates against LLDAP (LDAP federation)
-             │
-             ▼
-         User enters credentials → LLDAP validates uid/password
-             │
-             ▼
-         Keycloak issues token → oauth2-proxy stores session in Redis
-             │
-             ▼
-         Redirects back to original URL, now authenticated
+Request → sso-admin-chain
+           ├── 1. oauth2-redirect-admin      (Errors: on 401 → sso-redirect login page)
+           ├── 2. keycloak-forwardauth-admin (ForwardAuth → http://oauth2-proxy.identity.svc.cluster.local/oauth2/auth)
+           │        returns X-Auth-Request-User/-Email/-Access-Token/-Groups, Authorization
+           └── 3. admin-role-check           (headers: X-BeckCloud-Role-Required: beckcloud.admin —
+                                              role-enforcer marker, see docs/rbac-system.md)
 ```
 
-### SSO Components
+`sso-admin-chain-no-auth-header` is identical but drops the `Authorization` passthrough — used by `home-assistant` and `openclaw`, which mishandle forwarded auth headers.
 
-| Service | Namespace | Image | Purpose |
-|---------|-----------|-------|---------|
-| keycloak | identity | quay.io/keycloak/keycloak:26.0 | IdP, federation broker |
-| keycloak-postgresql (STS) | identity | — | Keycloak database backend |
-| lldap | identity | lldap/lldap:stable | Lightweight LDAP directory (users + groups) |
-| oauth2-proxy | identity | quay.io/oauth2-proxy/oauth2-proxy:v7.6.0 | Admin tier reverse proxy auth |
-| oauth2-proxy-media | identity | quay.io/oauth2-proxy/oauth2-proxy:v7.6.0 | Media tier reverse proxy auth |
-| redis (STS) | identity | — | Session store for oauth2-proxy |
-| sso-redirect | identity | nginx:1.27-alpine | Login redirect page on 401 |
-| logout-page | identity | nginx:alpine | Logout landing page |
+### Role-scoped chains
 
-### Group Hierarchy (LLDAP → Keycloak)
+`sso-3dp-chain`, `sso-auditors-chain`, `sso-cms-chain`, `sso-dev-chain`, `sso-download-chain`, `sso-gaming-chain`, `sso-infrastructure-chain`, `sso-monitor-chain`, `sso-security-chain` — same redirect+forwardauth pattern against the admin oauth2-proxy; they exist to pin a required LLDAP group per app family (group enforcement lives in oauth2-proxy/role-enforcer config). In use today: `alice-sbx` runs `sso-dev-chain`.
 
-| LLDAP Group | Access Level | Services |
-|------------|-------------|----------|
-| `/admins` | Admin tier | Traefik dashboard, Grafana, Hubble, Rancher, Sonarr, Radarr, Prowlarr, Bazarr, Wazuh, OpenNebula Sunstone, Affine, Directus, Silex, OpenClaw, Home Assistant |
-| `/media` | Media tier | Jellyfin, Jellyseerr |
+### Media tier — `sso-media-chain`
+
+`oauth2-redirect-media` + `keycloak-forwardauth-media` (ForwardAuth against `oauth2-proxy-media.identity.svc.cluster.local`). Used by jellyfin, requests, audio (audiobookshelf), books (calibre-web-automated), swiparr, tdarr.
+
+### Authentication flow
+
+```
+User → IngressRoute with sso-*-chain
+  → forwardauth 401? → sso-redirect nginx → Keycloak login
+      Keycloak ⇄ LLDAP (LDAP federation) → token → oauth2-proxy session in Redis
+  → redirect back, now with X-Auth-Request-* headers → backend
+```
+
+### SSO components (images verified live 2026-12-08)
+
+| Service | Kind | Image | Purpose |
+|---|---|---|---|
+| keycloak | Deploy | `quay.io/keycloak/keycloak:26.0` | IdP, federation broker |
+| keycloak-postgresql | STS | (STS) | Keycloak DB |
+| lldap | Deploy | `lldap/lldap:stable` | LDAP users + groups |
+| oauth2-proxy | Deploy | `quay.io/oauth2-proxy/oauth2-proxy:v7.6.0` | Admin tier auth |
+| oauth2-proxy-media | Deploy | `quay.io/oauth2-proxy/oauth2-proxy:v7.6.0` | Media tier auth |
+| redis | STS | (STS) | oauth2-proxy sessions |
+| sso-redirect | Deploy | `nginx:1.27-alpine` | 401 → login redirect page |
+| logout-page | Deploy | nginx | Logout landing |
+| role-enforcer | (see `docs/rbac-system.md`) | — | Group→route enforcement, source in `apps-source/role-enforcer/` |
 
 ---
 
-## IngressRoute Inventory
+## Route Inventory (regenerated 2026-12-08)
 
-### Currently Active Routes (as of 2026-07-20)
+**Totals: 71 IngressRoutes / 98 route rules / 5 plain Ingress objects / 74 unique hostnames.** `oauth2.becklab.cloud` is the one host served by both an IngressRoute (`identity/oauth2-admin`, adds security-headers) and a plain Ingress (`identity/oauth2-proxy`, the actual proxy) — intentional, the proxy is exposed via Ingress while the CRD route decorates it.
 
-| Route Name | Namespace | Host | SSO Middleware | TLS Secret |
-|-----------|-----------|------|---------------|------------|
-| affine | webapps | `affine.becklab.cloud` | sso-admin-chain | affine-tls |
-| bitwarden-secrets-manager | webapps | `bw.becklab.cloud` | None | bw-tls |
-| directus | webapps | `cms.becklab.cloud` | sso-admin-chain | cms-tls |
-| grafana | monitoring | `grafana.becklab.cloud` | sso-admin-chain | grafana-tls |
-| home-assistant | webapps | `ha.becklab.cloud` (+ PathPrefix `/esphome`, `/mqtt`, `/api/websocket`) | sso-admin-chain-no-auth-header + esphome-strip-prefix/mqtt-strip-prefix | ha-tls |
-| hubble-ui | monitoring | `hubble.becklab.cloud` | sso-admin-chain | hubble-tls |
-| kiri-moto | gridspace | `kiri.becklab.cloud` | gridspace-kiri-root-redirect | kiri-tls |
-| mesh-tool | gridspace | `mesh.becklab.cloud` | gridspace-mesh-root-redirect | mesh-tls |
-| openclaw | webapps | `nova.becklab.cloud` | sso-admin-chain | nova-tls |
-| opennebula | opennebula | `one.becklab.cloud` (+ PathPrefix `/fireedge/`) | sso-admin-chain | one-tls |
-| silex | webapps | `silex.becklab.cloud` | sso-admin-chain | silex-tls |
-| traefik-dashboard-https | traefik | `traefik.becklab.cloud` | sso-admin-chain | traefik-dashboard-tls |
-| void-form | gridspace | `void.becklab.cloud` | gridspace-void-root-redirect | void-tls |
+### IngressRoutes by namespace
 
-### Services Without IngressRoutes (Internal Only)
+| Namespace | Routes | Hosts |
+|---|---|---|
+| 3dprinting | 5 | bump, fdm, manyfold, slicer, spoolman `.becklab.cloud` |
+| cadam | 1 | cadam |
+| files | 1 | files (Nextcloud) |
+| gaming | 1 | crafty |
+| gridspace | 3 | kiri, mesh, void (+ `gridspace-*-root-redirect` middlewares) |
+| identity | 5 | keycloak, lldap, logout, oauth2-admin, user-invite |
+| media | 14 | audio, bazarr, books, homebox, jellyfin, nzbget, prowlarr, qbittorrent, radarr, requests, sonarr, spotweb, swiparr, tdarr |
+| micro | 19 | see micro section |
+| monitoring | 2 | grafana, hubble |
+| opennebula | 1 | one (+ `/fireedge/` route) |
+| shop | 1 | shop |
+| supabase | 1 | supabase |
+| traefik | 1 | traefik (dashboard) |
+| user-alice | 1 | alice-sbx (`sso-dev-chain`) |
+| webapps | 16 | admin, affine, bw, home (dashy), cms, emdr, ha, becklab.cloud + www (landing-page + landing-page-gateway), meals, nova, searx, services, silex, tooljet |
 
-These services exist in the cluster but have no Traefik routes — accessible only via internal networking or NodePort:
+SSO/middleware per route changes often; regenerate rather than copy:
 
-| Namespace | Service | Port | Access Method |
-|-----------|---------|------|---------------|
-| media/jellyfin | 8096 | Internal cluster only |
-| media/sonarr | 8989 | Internal cluster only |
-| media/radarr | 7878 | Internal cluster only |
-| media/prowlarr | 9696 | Internal cluster only |
-| media/bazarr | 6767 | Internal cluster only |
-| media/nzbget | 6789 | Internal cluster only |
-| media/sabnzbd | 8080 | Internal cluster only |
-| media/qbit-gluetun | 8080 | Internal cluster only |
-| media/jellyseerr | 5055 | Internal cluster only |
-| media/homebox | 7745 | Internal cluster only |
-| media/tdarr | 8265 | Internal cluster only |
-| media/spotweb | 80 | Internal cluster only |
-| gaming/crafty | 8443, 8123 | Internal + Minecraft NodePort :31337→:25565 |
-| webapps/homepage | 3000 | Internal cluster only |
+```bash
+kubectl get ingressroute -A -o json | jq -r '.items[] |
+  .metadata.namespace + "/" + .metadata.name + " :: " +
+  ([.spec.routes[]?.middlewares[]?.name] | unique | join(","))'
+```
 
-### Micro Services Middlewares (NEW — 2026-07-23)
+### Plain `Ingress` objects (the ones an IngressRoute-only grep misses)
 
-| Middleware | Namespace | Type | Purpose |
-|-----------|-----------|------|----------|
-| `rate-limit-hash` | micro | RateLimit | Hash service: 100/min, burst 20 |
-| `rate-limit-short` | micro | RateLimit | URL shortener: 100/min, burst 20 |
-| `rate-limit-base64` | micro | RateLimit | Base64: 100/min, burst 20 |
-| `rate-limit-markdown` | micro | RateLimit | Markdown: 50/min, burst 10 |
-| `rate-limit-resize` | micro | RateLimit | Image resize: 100/min, burst 20 |
-| `rate-limit-cron` | micro | RateLimit | Cron jobs: 10/min, burst 5 |
-| `rate-limit-dns` | micro | RateLimit | DNS monitor: 50/min, burst 10 |
-| `rate-limit-webhook` | micro | RateLimit | Webhook relay: 100/min, burst 20 |
-| `rate-limit-fmt` | micro | RateLimit | YAML/JSON: 200/min, burst 40 |
-| `rate-limit-qr` | micro | RateLimit | QR code: 50/min, burst 10 |
-| `rate-limit-editor` | micro | RateLimit | Image editor: 10/min, burst 5 |
-| `rate-limit-beckflow` | micro | RateLimit | BeckFlow: 50/min, burst 10 |
-| `auth-micro-paid` | micro | ForwardAuth | API key validation via auth-micro |
-| `cors-editor` | micro | Headers | CORS for image editor |
-| `cors-beckflow` | micro | Headers | CORS for BeckFlow |
-| `micro-maxbody-image` | micro | Buffering | 50 MB request size limit (image services) |
-| `micro-maxbody-default` | micro | Buffering | 10 MB request size limit (other services) |
-| `micro-ip-whitelist` | micro | IPWhiteList | Admin page access control |
-| `micro-health` | micro | Headers | Health check response header |
+Five live objects (all class `traefik`):
 
-### Micro IngressRoutes (NEW — 2026-07-23)
+| Namespace/Name | Host | Purpose |
+|---|---|---|
+| `identity/oauth2-proxy` | `oauth2.becklab.cloud` | Admin-tier oauth2-proxy login endpoints |
+| `identity/oauth2-proxy-media` | `oauth2-media.becklab.cloud` | Media-tier oauth2-proxy |
+| `monitoring/kps-prometheus` | `prometheus.becklab.cloud` | Prometheus UI |
+| `monitoring/kps-alertmanager` | `alertmanager.becklab.cloud` | Alertmanager UI |
+| `security/wazuh-dashboard` | `wazuh.becklab.cloud` | Wazuh dashboard |
 
-| Route Name | Namespace | Host | Middleware Chain | TLS Secret |
-|-----------|-----------|------|-----------------|------------|
-| hash | micro | `hash.tools.becklab.cloud` | security-headers + rate-limit-hash + maxbody-default | tools-tls |
-| short | micro | `short.tools.becklab.cloud` | security-headers + rate-limit-short + maxbody-default | tools-tls |
-| base64 | micro | `base64.tools.becklab.cloud` | security-headers + rate-limit-base64 + maxbody-default | tools-tls |
-| markdown | micro | `markdown.tools.becklab.cloud` | security-headers + rate-limit-markdown + maxbody-default | tools-tls |
-| resize | micro | `resize.tools.becklab.cloud` | security-headers + rate-limit-resize + maxbody-image | tools-tls |
-| cron | micro | `cron.tools.becklab.cloud` | security-headers + rate-limit-cron + auth-micro-paid + maxbody-default | tools-tls |
-| dns | micro | `dns.tools.becklab.cloud` | security-headers + rate-limit-dns + auth-micro-paid + maxbody-default | tools-tls |
-| webhook | micro | `webhook.tools.becklab.cloud` | security-headers + rate-limit-webhook + maxbody-default | tools-tls |
-| fmt | micro | `fmt.tools.becklab.cloud` | security-headers + rate-limit-fmt + maxbody-default | tools-tls |
-| qr | micro | `qr.tools.becklab.cloud` | security-headers + rate-limit-qr + maxbody-default | tools-tls |
-| editor | micro | `editor.tools.becklab.cloud` | security-headers + rate-limit-editor + cors-editor + maxbody-image | tools-tls |
-| beckflow | micro | `beckflow.tools.becklab.cloud` | security-headers + rate-limit-beckflow + cors-beckflow + maxbody-default | tools-tls |
-| auth-admin | micro | `auth.tools.becklab.cloud` | security-headers + rate-limit-hash + micro-ip-whitelist + maxbody-default | tools-tls |
+Note: `user-alice/alice-sbx` was converted from a plain Ingress to an IngressRoute on 2026-12-08 (sandbox HTTP-01 fix, card `d505bdfc`), so the count moved from 6 to 5 — older docs and audit notes still saying "6 plain Ingress objects" predate that change.
 
-TLS certificates exist but no corresponding IngressRoutes are deployed yet — likely planned for future exposure:
+### micro edge tier (the tools platform)
 
-- **media:** bazarr-tls, homebox-tls, jellyfin-tls, jellyseerr-tls, nzbget-tls, prowlarr-tls, radarr-tls, sabnzbd-tls, sonarr-tls, tdarr-tls, spotweb-tls, qbit-tls
-- **gaming:** crafty-tls
-- **webapps:** homepage-tls, landing-tls
-- **identity:** logout-tls, oauth2-proxy-media-tls, oauth2-proxy-tls, user-invite-tls, mail-becklab
-- **monitoring:** alertmanager-tls, prometheus-tls
-- **security:** wazuh-becklab-cloud-tls
+19 IngressRoutes in `micro`, all TLS via a single `tools-tls` secret (Certificate `tools-certificate`, `*.tools.becklab.cloud` + apex, Ready with 18 SANs since the Phase 5 pass). Route → middleware chains verified 2026-12-08; `security-headers` present on all, `micro-maxbody-default`/`-image` buffering on all but tools-hub:
+
+| Route (host under `tools.becklab.cloud`) | Notable middlewares beyond security-headers + rate limit |
+|---|---|
+| `tools.becklab.cloud` (tools-hub) | — |
+| `/status` on apex (status-page) | shares apex host |
+| cron, dns | `auth-micro-paid` (paid-tier ForwardAuth) |
+| auth-admin (`auth.tools.…`) | `micro-ip-whitelist`, `rate-limit-auth` |
+| beckflow | `cors-beckflow` |
+| editor | `cors-editor`, `micro-maxbody-image` |
+| resize | `micro-maxbody-image` |
+| echo, knit, knit-studio, markdown, pricing, qr, hash, short, base64, fmt, webhook | rate limit + buffering only |
+
+Middleware inventory in `micro` (26 objects): `auth-micro-paid`, `cors-beckflow`, `cors-editor`, `micro-health`, `micro-ip-whitelist`, `micro-maxbody-default`, `micro-maxbody-image`, and `rate-limit-*` for auth/base64/beckflow/cron/dns/echo/editor/fmt/hash/knit/knit-studio/markdown/pricing/qr/resize/short/status-page/tools-hub/webhook. Exact numbers live in `flux/infrastructure/micro/middlewares.yaml`. Namespace `ResourceQuota` `micro-quota`: 16 CPU / 16 Gi both requests and limits (grown from the original 4 CPU / 2 Gi plan).
 
 ---
 
-## Webapp-Specific Middlewares
+## TLS Certificates
 
-### Gridspace Redirect Middlewares (NEW)
+- **57 Certificates** live across namespaces (regenerate: `kubectl get certificates -A`).
+- Single ClusterIssuer: **`letsencrypt-prod`** (older docs referencing `letsencrypt-production` are wrong).
+- Cert-to-route audit 2026-12-08: every certificate's DNS names are served by a route **except** `identity/mail-becklab` (`mail.becklab.cloud`, provisioned, no route).
+- HTTP-01 issuance notes (December fixes, cards `d505bdfc`, `83b5397`, `4109bc6`): the pod→VIP hairpin was a phantom — pods reach the VIP fine; solver Ingresses must live in the certificate's own namespace (matters for `user-*` sandbox namespaces), and Nextcloud readiness probes use Host headers. When issuance fails, check the solver Ingress namespace and the ingressclass before blaming DNS.
 
-| Middleware | Namespace | Type | Purpose |
-|-----------|-----------|------|---------|
-| `gridspace-kiri-root-redirect` | gridspace | Redirect | Root path redirect for Kiri:moto |
-| `gridspace-mesh-root-redirect` | gridspace | Redirect | Root path redirect for Mesh Tool |
-| `gridspace-void-root-redirect` | gridspace | Redirect | Root path redirect for Void:Form |
+## Network Policies & CNI
 
-### Home Assistant Middlewares (NEW)
-
-| Middleware | Namespace | Type | Purpose |
-|-----------|-----------|------|---------|
-| `esphome-strip-prefix` | webapps | StripPrefix | Strips `/esphome` prefix for ESPHome dashboard |
-| `mqtt-strip-prefix` | webapps | StripPrefix | Strips `/mqtt` prefix for MQTT WebSocket |
-
----
-
-## Cilium Network Policies
-
-Cilium v1.17.0 provides:
-- Layer 3/4 network policies (standard K8s NetworkPolicy + CiliumNetworkPolicy)
-- Hubble for observability (relay + UI deployed in kube-system)
-- Ambient mode via cilium-envoy DaemonSet
-
-No custom CiliumNetworkPolicies are currently visible — relying on standard namespace isolation.
-
----
+- **Cilium v1.17.0** (verified image tag live). Hubble relay + Hubble UI run in **monitoring** (not kube-system — old note corrected).
+- **19 standard `NetworkPolicy` objects** across 7 namespaces: 3dprinting (2), files (2), flux-system (4), identity (2), media (1), security (4), webapps (4).
+- **6 `CiliumNetworkPolicy` objects** for sandbox isolation: `user-alice` (2), `user-bob` (2), `sbx-probe` (2) — traffic matrix documented in `docs/reference/user-sandbox-pattern.md`.
+- The old claim "no custom network policies exist" is obsolete.
 
 ## DNS Resolution
 
-- **Internal:** CoreDNS 1.12.0 handles cluster.local service discovery
-- **External:** Custom domains under `*.becklab.cloud` managed externally, pointing to bare metal IP
-- **Custom CoreDNS config** deployed via Flux (`flux/infrastructure/configs/coredns-custom.yaml`) for internal resolution overrides
+- **Cluster:** CoreDNS handles `cluster.local` (image tag moves with k3s — check live).
+- **External:** `*.becklab.cloud` managed externally, pointing at the bare-metal public IP; LAN clients hairpin through it (see client-IP gap).
+- **Custom CoreDNS config:** `flux/infrastructure/configs/coredns-custom.yaml` (path verified in repo).
 
----
+## Known Issues
 
-## Known Issues (as of 2026-07-20)
-
-No known networking issues. All IngressRoutes serving healthy backends. oauth2-proxy CrashLoopBackOff from July 12 has been resolved.
-
-### Certificates Without Routes (Pre-provisioned)
-
-TLS certificates exist but no corresponding IngressRoutes are deployed yet — likely planned for future exposure:
-
-- **media:** bazarr-tls, homebox-tls, jellyfin-tls, jellyseerr-tls, nzbget-tls, prowlarr-tls, radarr-tls, sabnzbd-tls, sonarr-tls, tdarr-tls, spotweb-tls, qbit-tls
-- **gaming:** crafty-tls
-- **webapps:** homepage-tls, landing-tls
-- **identity:** logout-tls, oauth2-proxy-media-tls, oauth2-proxy-tls, user-invite-tls, mail-becklab
-- **monitoring:** alertmanager-tls, prometheus-tls
-- **security:** wazuh-becklab-cloud-tls
+1. **LAN clients are all `172.16.0.1`** — see real-client-IP gap above. Not fixed; needs router-side split DNS/NAT loopback bypass to become per-client.
+2. **Duplicate header application** where routes still reference `security-headers` while `secure-chain@file` also sets non-CSP headers globally. Dedup pass pending.
+3. **`mail.becklab.cloud` cert with no route** — either expose it or reclaim the cert.
+4. **NodePort + ETP Local is node-count-sensitive** — adding a node without a Traefik pod silently blackholes edge traffic on that node.
 
 ---
 
