@@ -1,0 +1,61 @@
+# Dedicated Redis (valkey) per the manyfold-redis pattern. No persistence:
+# Nextcloud uses Redis for locking/caching only; losing it on restart is safe.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nextcloud-redis
+  namespace: files
+  labels:
+    app: nextcloud-redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nextcloud-redis
+  template:
+    metadata:
+      labels:
+        app: nextcloud-redis
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: ip-192-168-100-11
+      containers:
+        - name: redis
+          image: docker.io/valkey/valkey:8-alpine
+          resources:
+            limits:
+              cpu: "1"
+              memory: 512Mi
+            requests:
+              cpu: 50m
+              memory: 64Mi
+          ports:
+            - containerPort: 6379
+              name: redis
+              protocol: TCP
+          securityContext:
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
+                - SETGID
+                - SETUID
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: files-redis
+  namespace: files
+spec:
+  selector:
+    app: nextcloud-redis
+  ports:
+    - port: 6379
+      targetPort: 6379
+  type: ClusterIP

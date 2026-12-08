@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: files-limits
+  namespace: files
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 512Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: files-quota
+  namespace: files
+spec:
+  hard:
+    pods: "10"
+    requests.cpu: "1"
+    requests.memory: 2Gi
+    limits.cpu: "5"
+    limits.memory: 4Gi

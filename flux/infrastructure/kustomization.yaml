@@ -24,6 +24,7 @@ resources:
   - 3dprinting
   - gridspace
   - micro
+  - files             # Nextcloud at files.becklab.cloud (card 686aa3f2)
   - llama-cpp
   - registry-creds   # cross-namespace ghcr pull credentials
 

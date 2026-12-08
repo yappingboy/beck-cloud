@@ -1,0 +1,24 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: nextcloud
+  namespace: files
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    # sso-admin-chain gates the whole host behind Keycloak via oauth2-proxy —
+    # same edge-SSO pattern as grafana.becklab.cloud. App-level OIDC federation
+    # (user_oidc app) is tracked as a follow-up on card 686aa3f2; until then
+    # desktop/WebDAV clients need route exceptions (blocked by the chain).
+    - match: Host(`files.becklab.cloud`)
+      kind: Rule
+      services:
+        - name: nextcloud
+          port: 80
+          scheme: http
+      middlewares:
+        - name: sso-admin-chain
+          namespace: identity
+  tls:
+    secretName: files-tls

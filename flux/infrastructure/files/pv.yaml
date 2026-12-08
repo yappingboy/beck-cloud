@@ -1,0 +1,34 @@
+# Static local PV for Nextcloud user data, per the storage design in
+# docs/research/nextcloud-vs-owncloud-decision.md (card 6efe74fb).
+# Backed by the /mnt/media disk on k3s-worker-1 (same disk and pattern as
+# flux/infrastructure/media/pvs-lvm/pvs-lvm.yaml). Retain policy on purpose:
+# user files must never be garbage-collected with the claim.
+#
+# Directory /mnt/media/files is created on the worker (ansible-style host
+# prep, idempotent mkdir); capacity 100Gi is the claim ceiling, not a quota —
+# grow the claim later if user data approaches it (disk has multi-Ti free).
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: files-nextcloud-lvm
+spec:
+  capacity:
+    storage: 100Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: files
+    name: nextcloud-data
+  local:
+    path: /mnt/media/files
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - ip-192-168-100-11

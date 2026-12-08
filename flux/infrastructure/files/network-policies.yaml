@@ -1,0 +1,45 @@
+# Data-store ingress lockdown mirrors the affine pattern in webapps: only the
+# Nextcloud app and its cron worker may reach the DB/Redis.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-nextcloud-db
+  namespace: files
+spec:
+  podSelector:
+    matchLabels:
+      app: nextcloud-db
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: ["nextcloud", "nextcloud-cron"]
+      ports:
+        - port: 5432
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-nextcloud-redis
+  namespace: files
+spec:
+  podSelector:
+    matchLabels:
+      app: nextcloud-redis
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: ["nextcloud", "nextcloud-cron"]
+      ports:
+        - port: 6379
+          protocol: TCP

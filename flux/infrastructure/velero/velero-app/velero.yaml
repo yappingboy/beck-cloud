@@ -138,6 +138,18 @@ spec:
           snapshotVolumes: false
           defaultVolumesToFsBackup: true
 
+      # 2026-12-08: Nextcloud (card 686aa3f2) — DB + user files daily. The
+      # 100Gi files PV is small enough for restic FS backup; revisit if data grows.
+      - name: files-daily
+        schedule: "0 3 * * *"
+        template:
+          ttl: "336h0m0s"
+          includedNamespaces:
+            - files
+          storageLocation: default
+          snapshotVolumes: false
+          defaultVolumesToFsBackup: true
+
       # 2026-09-15: removed — `cattle-system` never existed (Rancher was never
       # deployed). Every 04:00 run failed on the missing namespace.
 

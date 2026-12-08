@@ -1,0 +1,85 @@
+# Dedicated PostgreSQL per the manyfold-db pattern
+# (flux/infrastructure/3dprinting/manyfold/manyfold.yaml).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nextcloud-db
+  namespace: files
+  labels:
+    app: nextcloud-db
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: nextcloud-db
+  template:
+    metadata:
+      labels:
+        app: nextcloud-db
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: ip-192-168-100-11
+      containers:
+        - name: postgresql
+          image: docker.io/library/postgres:17-alpine
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+            requests:
+              cpu: 100m
+              memory: 256Mi
+          env:
+            - name: POSTGRES_USER
+              value: nextcloud
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nextcloud-db-secret
+                  key: password
+            - name: POSTGRES_DB
+              value: nextcloud
+          ports:
+            - containerPort: 5432
+              name: tcp-postgresql
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "nextcloud", "-d", "nextcloud"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          securityContext:
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
+                - SETGID
+                - SETUID
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: nextcloud-db-data
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: files-db
+  namespace: files
+spec:
+  selector:
+    app: nextcloud-db
+  ports:
+    - port: 5432
+      targetPort: 5432
+  type: ClusterIP
