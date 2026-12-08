@@ -255,14 +255,14 @@ Bundle 3+ of the above into a single subscription. Most customers want 2–3 ser
 
 #### 15. LLM API Endpoint (RTX Titan 24GB)
 **What:** Expose the RTX Titan (24GB VRAM) as an OpenAI-compatible API endpoint.
-**Why it works:** llama.cpp + RTX Titan = serious inference power. 24GB VRAM can run a 70B-parameter model (quantized) or multiple 13B models concurrently. The `llm` namespace already has the service pointing to 172.16.0.7:8088.
+**Why it works:** llama.cpp + RTX-class GPU = serious inference power. A TITAN RTX (24 GB) runs a 70B-parameter model quantized, or several 13B models concurrently. **Correction (2026-12-08):** there is no `llm` namespace and nothing listens on `172.16.0.7:8088` any more. Inference runs host-level on the Strata server `172.16.0.21:8080/v1` (API-key protected, LAN-bound) — `docs/research/strata-inference-hardening.md`. GPU scheduling comes from `kube-system/nvidia-device-plugin-daemonset`; the `llama-cpp` namespace holds only orphan PVCs (`docs/namespaces/llama-cpp.md`).
 **Realistic concurrency:** 1 session at full quality, or 2–3 sessions at reduced context/window. The RTX Titan handles 70B-Q4 (4-bit quantized) at ~8-12 tokens/sec.
 **Price:** 
 - $5/month: 100K tokens/mo (casual use)
 - $15/month: 1M tokens/mo (heavy use)
 - $30/month: Unlimited + priority queue
 **Target:** Developers who want local-model quality without running their own GPU.
-**Effort:** ~2 hours (ollama API is already OpenAI-compatible).
+**Effort:** ~2 hours (the Strata/llama.cpp server already speaks an OpenAI-compatible API; Ollama was retired with the rest of the old in-cluster LLM stack).
 **Risks:** One concurrent session at best. Queue-based delivery. A customer who runs a long generation blocks everyone.
 **Differentiation:** "70B model quality at $5/mo. Your own GPT-4 equivalent."
 

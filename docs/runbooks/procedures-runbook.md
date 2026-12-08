@@ -30,7 +30,7 @@ traefik.becklab.cloud    -> <YOUR_PUBLIC_IP>
 void.becklab.cloud       -> <YOUR_PUBLIC_IP>       (NEW — Gridspace Void:Form)
 ```
 
-> Media services (jellyfin, sonarr.) have TLS certificates but no IngressRoutes yet.
+> Media services each have their own IngressRoute and public hostname (`jellyfin.becklab.cloud`, `sonarr.becklab.cloud`, …). The old claim that they were internal-only was false; regenerate the list with `kubectl get ingressroute -n media -o jsonpath='{.items[*].metadata.name}'`.
 > DNS records for those can be added when routes are deployed.
 
 ### Verify Deployment

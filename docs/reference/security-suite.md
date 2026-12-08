@@ -1,11 +1,11 @@
 # BeckCloud Security Suite — Comprehensive Plan
 
 **Authored:** 2026-07-08 by Nova (AI Sysadmin)  
-**Last updated:** 2026-07-20
-**Status:** Wazuh + Suricata + Crowdsec deployed. Trivy Operator blocked by resource quota. Falco still planned
+**Last updated:** 2026-12-08 (card `359df783` doc pass)
+**Status:** Wazuh + Suricata + Crowdsec + **Falco** deployed. **Trivy Operator is not running at all** — the old "blocked by ResourceQuota" story is obsolete (see below)
 **Namespaces:** `security`, `crowdsec`  
 **GitOps paths:** `flux/infrastructure/security/`, `flux/infrastructure/crowdsec/`  
-**Last audited against current sources:** 2026-07-20
+**Last audited against current sources:** 2026-12-08 (`kubectl get deploy,ds,resourcequota -n security`, HelmRelease status, `kubectl get ingress -A`)
 
 ---
 
@@ -19,11 +19,11 @@ The suite targets a two-node K3s homelab on OpenNebula VMs. It is resource-aware
 
 | Component | Status | Notes |
 |-----------|--------|-------|
-| Wazuh (Manager + Indexer + Dashboard + Agents) | ✅ Deployed | Stable in `security` namespace. All pods Running with 0 restarts (fresh deployment ~6d ago). Dashboard has no IngressRoute yet. |
+| Wazuh (Manager + Indexer + Dashboard + Agents) | ✅ Deployed | Stable in `security` namespace. All pods Running. Dashboard is live at `wazuh.becklab.cloud` via a plain `Ingress` object (`security/wazuh-dashboard`, 130 d) — not an IngressRoute, which is why grepping only IngressRoutes suggests it is missing. |
 | Suricata (IDS) | ✅ Deployed | DaemonSet 2/2 Running, 0 restarts. Deployed ~5d ago in `security` namespace. |
 | Crowdsec (LAPI + Agents + Traefik Bouncer) | ✅ Deployed | LAPI 1/1, agents 2/2, Traefik bouncer plugin v1.4.5 active in stream mode. Global middleware on web/websecure entrypoints. Local-only (no cloud enrollment). |
-| Trivy Operator | ⚠️ Blocked | Deployment created but 0/1 pods — blocked by `security-quota` ResourceQuota (CPU limit 7350m, already using 7300m for Wazuh). Needs quota increase or Wazuh limits reduction. |
-| Falco (HIDS) | 🔲 Planned | Previous deployment failed with eBPF driver crashes under KVM/Cilium. Not yet resolved. |
+| Trivy Operator | ❌ **Not running** | HelmRelease `security/trivy-operator` reports `Ready=True` (chart `trivy-operator@0.32.0`, release `v7`) while **zero pods exist** in `security` or `trivy-system`; only a selectorless `Service trivy-operator` with no endpoints remains. The old `security-quota` ResourceQuota no longer exists (`kubectl get resourcequota,limitrange -n security` → No resources found), so the quota story below is history. Kill-list A2. |
+| Falco (HIDS) | ✅ **Deployed** | DaemonSet `falco` in `security` via `HelmRelease security/falco`, 2/2 nodes. No longer "planned"; the eBPF crash saga is documented in the phase list below. |
 
 ---
 
@@ -50,8 +50,8 @@ K3s Cluster
   │     │     └─ stats → Prometheus suricata_exporter (planned)
   │     ├── Wazuh Manager + Indexer      ← SIEM: centralized correlation, FIM, MITRE ATT&CK mapping
   │     │     ├─ ingests Suricata EVE logs
-  │     │     └─ Dashboard exposed via wazuh.becklab.cloud (planned, no IngressRoute yet)
-  │     └── Trivy Operator (⚠️ blocked)  ← VAS: continuous container + cluster vulnerability scanning
+  │     │     └─ Dashboard exposed at wazuh.becklab.cloud (plain Ingress `security/wazuh-dashboard`)
+  │     └── Trivy Operator (❌ not running)  ← VAS: HelmRelease only, no scanning today
   │
   └── crowdsec namespace
         ├── Crowdsec LAPI (1 replica)    ← Central decision engine + ban list
@@ -145,7 +145,7 @@ Traefik access logs → Crowdsec Agent → LAPI → Scenario analysis
 | **Components** | Wazuh Manager + OpenSearch Indexer + Wazuh Dashboard (React UI) |
 | **Chart** | `morgoved/wazuh-helm` (chart version 2.0.0, Wazuh 4.14.3) |
 | **Ingestion sources** | Suricata (EVE JSON via syslog), system logs, FIM agents |
-| **Dashboard access** | `wazuh.becklab.cloud` planned (admin SSO) — **no IngressRoute yet** |
+| **Dashboard access** | `wazuh.becklab.cloud` live — plain `Ingress` `security/wazuh-dashboard` + TLS `wazuh-becklab-cloud-tls` |
 | **Resource footprint** | ~4-6 GiB RAM for full stack (manager + indexer), moderate CPU — scheduled on server node via pod affinity |
 | **Live status** | ✅ All components Running, 0 restarts (fresh deployment ~6d ago) |
 
@@ -186,11 +186,19 @@ Traefik access logs → Crowdsec Agent → LAPI → Scenario analysis
 | **Output** | Kubernetes SecurityReports CRDs, ComplianceReports CRDs, SBOM generation. Results queryable via `kubectl` and integrable with Wazuh |
 | **Scan cadence** | Daily scheduled rescans + automatic scan on new pod creation |
 | **Resource footprint** | ~256-512 MiB RAM during scans, idle otherwise. CPU limit: 500m |
-| **Live status** | ⚠️ **Blocked by ResourceQuota** — deployment exists but 0/1 pods scheduled |
+| **Live status** | ❌ **Not running** — no Deployment, no pods, empty `trivy-system`. HelmRelease `Ready=True` is misleading; Helm only reports the release applied |
 
-**Issue: ResourceQuota Blocking Trivy Operator**
+**What actually happened to the ResourceQuota blocker**
 
-The `security-quota` ResourceQuota limits CPU to 7350m in the security namespace. Wazuh stack currently uses ~7300m, leaving only 50m available. Trivy Operator requests 500m CPU, which exceeds the remaining quota.
+The 2026-07-20 write-up below is kept for the record but no longer describes reality: `kubectl get resourcequota,limitrange -n security` now returns **No resources found**, and there is no Trivy Deployment left to block. Something removed the operator (and the quota) after July while leaving the HelmRelease, its CRDs, and a headless Service behind.
+
+**Consequence:** BeckCloud has **no image/config vulnerability scanning** today, and a green HelmRelease hides it from any dashboard that trusts Flux. Detection coverage = Falco (runtime) + Suricata (network) + Wazuh (endpoint/SIEM) + Crowdsec (edge WAF).
+
+**Decision needed (kill-list A2, card `21807ae9`)** — pick one, do not leave it half-installed:
+1. **Reinstall properly:** delete the stale HelmRelease and re-apply with a namespace + quota that fits, then prove it with `kubectl get pods -n security -l app.kubernetes.io/name=trivy-operator` and `kubectl get vulnerabilityreports -A`.
+2. **Remove it:** delete HelmRelease + `security/trivy-operator` Service + `trivy-system` namespace, and drop the scanning rows from this page and `docs/services/trivy-operator.md`.
+
+Historical blocker text (obsolete, 2026-07-20): the `security-quota` ResourceQuota limited CPU to 7350m with Wazuh using ~7300m, so Trivy's 500m request was rejected:
 
 ```
 Error creating: pods "trivy-operator-d4664ff87-xxxxx" is forbidden:
@@ -306,7 +314,7 @@ All tools expose Prometheus-compatible metrics that can be scraped by the existi
 
 - **Suricata:** `suricata_exporter` provides packet counters, alert counts, rule hit rates
 - **Wazuh:** Custom Prometheus exporter available for manager stats (active agents, alerts/sec)
-- **Trivy Operator:** Kubernetes metrics via standard kube-state-metrics integration (⚠️ currently blocked)
+- **Trivy Operator:** would expose kube-state-metrics-scrapable metrics — **currently nothing to scrape** (operator not running)
 
 High-severity findings from any tool can trigger Alertmanager notifications to configured channels.
 
@@ -322,7 +330,7 @@ High-severity findings from any tool can trigger Alertmanager notifications to c
 - [ ] Verify Wazuh dashboard is accessible and authenticated
 
 ### Phase 2: HIDS + VAS — PARTIAL
-- [ ] Deploy Trivy Operator — **blocked by ResourceQuota**, needs quota increase before pod can schedule
+- [ ] Deploy Trivy Operator — **not installed**; HelmRelease is Ready with zero pods. Quota excuse is gone (no ResourceQuota in `security`): reinstall or delete, see §4
 - [ ] Configure daily scan schedule and severity thresholds
 - [ ] Deploy Falco — resolve eBPF/kmod driver issue from previous attempt
 - [ ] Wire Falco alerts to Wazuh manager via syslog or JSON output
@@ -411,7 +419,7 @@ Suricata has no official public Helm repo — uses a custom Kustomization overla
 | Wazuh Indexer (OpenSearch) | 500m | 3Gi | Pinned to server node, needs PVC |
 | Wazuh Dashboard | 100m | 512Mi | Server node preferred |
 | Wazuh Agent ×2 nodes | — | — | DaemonSet, minimal overhead |
-| Trivy Operator | 500m | 256Mi | ⚠️ Blocked — quota exceeded |
+| Trivy Operator | 500m | 256Mi | ❌ Not running — HelmRelease only (`docs/services/trivy-operator.md`) |
 | Crowdsec LAPI | — | ~128-256Mi | In `crowdsec` namespace (separate quota) |
 | Crowdsec Agent ×2 | — | ~64Mi each | DaemonSet in `crowdsec` namespace |
 
@@ -446,7 +454,7 @@ The Wazuh Dashboard at `wazuh.becklab.cloud` uses the existing admin authenticat
   - Stage 2: `keycloak-forwardauth` (oauth2-proxy, requires `/admins` Keycloak group)
 - Same pattern as Grafana, Traefik dashboard, Hubble UI, Silex, and Directus
 - Stephen's Keycloak account must be a member of the `/admins` group in LLDAP
-- **TLS certificate `wazuh-becklab-cloud-tls` exists** but no IngressRoute deployed yet
+- **TLS certificate `wazuh-becklab-cloud-tls` is in use** — bound by the plain `Ingress` `security/wazuh-dashboard` (`wazuh.becklab.cloud`), verified 2026-12-08 with `kubectl get ingress -A`
 
 ---
 

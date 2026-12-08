@@ -107,7 +107,7 @@ Documentation must be updated when:
 
 - **Filenames:** kebab-case, descriptive, prefixed with date if time-sensitive (`2026-07-21-topic.md`)
 - **Headers:** H1 for title only, H2 for major sections, H3 for subsections
-- **Cross-references:** Relative paths only (`[link](../reference/system-overview.md)`)
+- **Cross-references:** Relative paths only (`[link](../reference/system-overview.md)`) — the `../` is correct when the referencing page sits in a `docs/` subdirectory such as `docs/maintenance/`. Verified by link check 2026-12-08; there are no broken relative links in `docs/` besides the one fixed that day.
 - **Commit messages:** `docs: <what> — <brief description>`
 
 ---

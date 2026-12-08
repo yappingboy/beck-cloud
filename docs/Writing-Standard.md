@@ -72,7 +72,7 @@ STE does not cover formatting. The house rules:
 - **Code blocks:** always labeled. ```` ```bash`, ```` ```yaml`, ```` ```python`.
 - **Tables:** for structured data (services, ports, namespaces). Bullets for actions.
 - **Safety callouts:** `WARNING:` (injury/death risk), `CAUTION:` (equipment damage), `NOTE:` (information only, no instruction). All-caps body, STE-compliant sentence.
-- **Cross-references:** relative path, for example: `See [Networks & Ingress](../reference/networking-ingress.md).`
+- **Cross-references:** relative path, for example: `See [Networks & Ingress](../reference/networking-ingress.md).` (the `../` assumes the page you are editing lives in a `docs/` subdirectory; a page directly in `docs/` writes `reference/networking-ingress.md`)
 - **Dates:** ISO 8601 (`YYYY-MM-DD`).
 - **Numbers + units:** space between, `10 °C`, `20 kg`, `172.16.0.20`.
 

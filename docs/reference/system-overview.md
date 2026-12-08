@@ -20,7 +20,7 @@ BeckCloud is a self-hosted private cloud platform. It runs on bare metal hardwar
 - **4 Flux Kustomizations** — `flux-system`, `infrastructure`, `apps`, `cert-manager-config`
 - **56 TLS certificates** via cert-manager + `letsencrypt-prod`
 - **4 Velero BackupSchedules** — `velero-0`, `velero-1`, `velero-2`, `velero-3`
-- **73 unique `*.becklab.cloud` hostnames** across 97 IngressRoute rules (0 plain Ingress objects)
+- **73 unique `*.becklab.cloud` hostnames** — 97 Traefik IngressRoute rules plus 6 plain `Ingress` objects (`identity/oauth2-proxy`, `identity/oauth2-proxy-media`, `monitoring/kps-prometheus`, `monitoring/kps-alertmanager`, `security/wazuh-dashboard`, `user-alice/alice-sbx`). Grepping only IngressRoutes misses those six.
 - **13 Ansible playbooks** — `00-prereqs` … `09-backup-media-nfs`, `10-sops-rotate`, `11-opennebula-ldap`, `99-uninstall`
 
 Regenerate these numbers instead of trusting this page — every figure above came from these commands on 2026-12-08:
@@ -161,14 +161,14 @@ Currently exposed via Traefik IngressRoutes:
 | `cms.becklab.cloud` | webapps | directus:8055 | Admin SSO |
 | `grafana.becklab.cloud` | monitoring | kube-prometheus-stack-grafana:80 | Admin SSO |
 | `ha.becklab.cloud` | webapps | home-assistant | Admin SSO (no-auth-header variant) |
-| `hubble.becklab.cloud` | monitoring | hubble-ui (kube-system):80 | Admin SSO |
-| `kiri.becklab.cloud` | gridspace | kiri-moto | None |
-| `mesh.becklab.cloud` | gridspace | mesh-tool | None |
-| `nova.becklab.cloud` | webapps | openclaw | Admin SSO |
-| `one.becklab.cloud` | opennebula | opennebula-sunstone:2616 | Admin SSO |
+| `hubble.becklab.cloud` | monitoring | IngressRoute `hubble-ui` → `hubble-ui` Service in `kube-system` | Admin SSO |
+| `kiri.becklab.cloud` | gridspace | IngressRoute `kiri-moto` → Service `gridspace` | None |
+| `mesh.becklab.cloud` | gridspace | IngressRoute `mesh-tool` → Service `gridspace` | None |
+| `nova.becklab.cloud` | webapps | `openclaw-gateway:18789` (endpoint `172.16.0.22`, no in-cluster pod) | Admin SSO |
+| `one.becklab.cloud` | opennebula | `opennebula-sunstone:2616` (proxy to the hypervisor; no in-cluster workload) | Admin SSO |
 | `silex.becklab.cloud` | webapps | silex:8080 | Admin SSO |
 | `traefik.becklab.cloud` | traefik | api@internal (Traefik dashboard) | Admin SSO |
-| `void.becklab.cloud` | gridspace | void-form | None |
+| `void.becklab.cloud` | gridspace | IngressRoute `void-form` → Service `gridspace` | None |
 
 > **This table was badly wrong until 2026-12-08 and is deliberately no longer exhaustive.** It used to claim "Media services (Jellyfin, Sonarr…) have no IngressRoutes — accessible only within the cluster network." False: every media app has its own hostname (`jellyfin`, `sonarr`, `radarr`, `prowlarr`, `bazarr`, `nzbget`, `qbittorrent`, `tdarr`, `swiparr`, `homebox`, `audio`, `requests`, `books`.becklab.cloud).
 >
@@ -341,7 +341,7 @@ all:
 | Component | Namespace | Purpose | Status |
 |-----------|-----------|---------|--------|
 | Wazuh Manager + Indexer | security | SIEM/XDR hub | ✅ Deployed — stable |
-| Wazuh Dashboard | security | Web UI for alerts/correlation | ✅ Deployed (no IngressRoute yet) |
+| Wazuh Dashboard | security | Web UI for alerts/correlation | ✅ Deployed at `wazuh.becklab.cloud` (plain `Ingress`, not an IngressRoute) |
 | Wazuh Agents | security | Host monitoring agents (DaemonSet) | ✅ Active on both nodes |
 | Suricata | security | IDS — network traffic inspection (DaemonSet) | ✅ Deployed 2/2 running |
 | Trivy Operator | security | Continuous vulnerability scanning | ❌ **Not running** — HelmRelease says Ready, zero pods exist (`docs/services/trivy-operator.md`) |

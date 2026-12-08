@@ -12,10 +12,12 @@ All documentation for the BeckCloud homelab infrastructure.
 ### Reference Docs (auto-generated from live cluster data)
 - [Services Catalog](reference/services-catalog.md) — Every service with ports, images, PVCs, status
 - [Namespace Descriptions](reference/namespace-descriptions.md) — Purpose and services per namespace
+- **Namespace pages** — `namespaces/<name>.md`, one per live namespace except the three prototype sandbox namespaces (`sbx-probe`, `user-alice`, `user-bob`), which the sandbox pattern docs cover; `reference/namespace-descriptions.md` holds the 31-namespace index. Added 2026-12-08: [micro](namespaces/micro.md), [3dprinting](namespaces/3dprinting.md), [cadam](namespaces/cadam.md), [shop](namespaces/shop.md), [supabase](namespaces/supabase.md), [llama-cpp](namespaces/llama-cpp.md), [trivy-system](namespaces/trivy-system.md)
 - [Networking & Ingress](reference/networking-ingress.md) — Traefik routing, SSO middleware chains, TLS
 - [Storage & Backups](reference/storage-backups.md) — PVs, PVCs, Velero schedules, MinIO
 - [GitOps & Automation](reference/gitops-automation.md) — Flux CD pipeline, Ansible playbooks, SOPS
 - [Flux Structure Guide](reference/flux-structure.md) — How Flux manifests are organized
+- [Docs Staleness Audit 2026-12-07](DOCS-AUDIT-2026-12-07.md) — per-page verdicts + the 2026-12-08 erratum
 - [Security Suite](reference/security-suite.md) — Wazuh, Trivy, Suricata, Falco
 
 ### Runbooks & Procedures

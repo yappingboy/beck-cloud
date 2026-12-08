@@ -232,6 +232,7 @@ Use ASCII art for architecture diagrams (no Mermaid/PlantUML — keep it univers
 ### Links
 
 - Cross-reference other docs with relative paths: `[Storage & Backups](storage-backups.md)`
+  *(Example assumes the referencing page also sits in `docs/reference/` — link targets resolve relative to the file being written, not to `docs/`. Verified by link check 2026-12-08.)*
 - External links should include the full URL in parentheses for reference.
 
 ---

@@ -17,7 +17,7 @@
 | `knit.tools.becklab.cloud` | `knitting-slicer-service` | Knitting chart slicer |
 | `markdown` `fmt` `hash` `base64` `qr` `resize` `short` `echo` `dns` `cron` `webhook` `pricing` `.tools.becklab.cloud` | `<name>-service` | Stateless utilities, one host each |
 
-**Naming gotcha:** Deployments are named without the suffix (`tools-hub`, `knit-studio`, `echo`); their Services carry `-service` (`tools-hub-service`, `echo-service`). Two Services (`beckflow-frontend-service`, `editor-frontend-service`) are backed by pods owned by other Deployments, so `kubectl get deploy <svc-name>` will not find them. Always resolve with `kubectl get svc -n micro <name> -o jsonpath='{.spec.selector}'` before guessing.
+**Naming gotcha:** Deployments are named without the suffix (`tools-hub`, `knit-studio`, `echo`); their Services carry `-service` (`tools-hub-service`, `echo-service`). Two Services (`beckflow-frontend-service`, `editor-frontend-service`) select `app: beckflow` and `app: editor` — the same pods as the API Deployments — so `kubectl get deploy <svc-name>` will not find them. Always resolve with `kubectl get svc -n micro <name> -o jsonpath='{.spec.selector}'` before guessing.
 
 **Source:** most of these live in the `apps-source/tools/` tree (see `docs/FILING-SYSTEM.md`, `docs/reference/repo-inventory.md`); images build in GitHub Actions and land as digest-bump commits (`docs/runbooks/image-digest-bump.md`).
 

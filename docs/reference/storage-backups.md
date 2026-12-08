@@ -1,7 +1,16 @@
 # Storage & Backups Deep Dive
 
-**Last audited:** 2026-07-20  
+**Last audited:** 2026-12-08 (workboard card `359df783`) — PVC inventory and backup schedules regenerated from `kubectl`  
 **Scope:** Persistent volumes, storage classes, Velero backup strategy, MinIO object storage
+
+> Regenerate before trusting any table here:
+>
+> ```bash
+> kubectl get pvc -A --no-headers | awk '{print $1" "$2" "$3" "$4}'   # ns, name, status, size
+> kubectl get pv --no-headers | awk '$7=="<unset>"{print $1,$2,$4,$5,$6}'  # hand-made LVM PVs
+> kubectl get schedule.velero.io -n velero -o jsonpath='{range .items[*]}{.metadata.name}{" | "}{.spec.schedule}{" | ns="}{.spec.template.includedNamespaces}{" | ttl="}{.spec.template.ttl}{" | last="}{.status.lastBackup}{"\n"}{end}'
+> kubectl get backups.velero.io -n velero --no-headers | sort -k1 | tail -6
+> ```
 
 ---
 
@@ -86,28 +95,32 @@ OpenNebula VMs with LVM inside
 | data-redis-0 | 1Gi | Redis session store for oauth2-proxy |
 | lldap-data | 5Gi | LLDAP database |
 
-#### `media` (15 PVCs)
+#### `media` (24 PVCs, live 2026-12-08)
 
-| PVC Name | Size | Purpose |
-|----------|------|---------|
-| bazarr-config | 5Gi | Bazarr config + DB |
-| data-mariadb-0 | 5Gi | MariaDB for SpotWeb |
-| homebox-config | 10Gi | Homebox inventory DB |
-| jellyfin-config | 20Gi | Jellyfin metadata + transcode cache |
-| jellyseerr-config | 10Gi | Jellyseerr (Seerr) config + DB |
-| media-anime | 45Ti | Anime library (LVM PV) |
-| media-downloads | 5Ti | Download staging (LVM PV) |
-| media-movies | 45Ti | Movie library (LVM PV) |
-| media-shows | 45Ti | TV show library (LVM PV) |
-| nzbget-config | 5Gi | nzbget config |
-| prowlarr-config | 5Gi | Prowlarr config + DB |
-| qbit-config | 5Gi | qBittorrent + Gluetun config |
-| radarr-config | 10Gi | Radarr config + DB |
-| sabnzbd-config | 5Gi | SABnzbd config |
-| sonarr-config | 10Gi | Sonarr config + DB |
-| spotweb-config | 1Gi | SpotWeb config |
-| tdarr-config | 5Gi | Tdarr transcode config |
-| torrent-downloads | 0 | Pending (torrent-downloads-lvm released) |
+| PVC Name | Purpose | Status note |
+|----------|---------|-------------|
+| audiobookshelf-config | Audiobookshelf | new since last audit |
+| bazarr-config | Bazarr config + DB | app **broken** since 2026-11-29 (`docs/services/bazarr.md`) |
+| calibre-web-automated-config | Calibre Web Automated | new since last audit |
+| data-mariadb-0 | MariaDB for SpotWeb | ⚠️ **orphan** — no SpotWeb app exists (`docs/services/mariadb.md`) |
+| homebox-config | Homebox inventory DB | |
+| jellyfin-config | Jellyfin metadata + transcode cache | |
+| jellyseerr-config | Jellyseerr config + DB | |
+| media-anime / media-movies / media-shows / media-downloads | 45/45/45/5 TiB LVM libraries | ⚠️ **their PVs are `Terminating`** — in-flight storage change, see below |
+| media-audiobooks / media-books / media-youtube / media-cache | 5/5/5 TiB libraries + 45 TiB cache | new since last audit |
+| nzbget-config | nzbget config | |
+| prowlarr-config | Prowlarr config + DB | |
+| qbit-config | qBittorrent + Gluetun config | |
+| radarr-config | Radarr config + DB | |
+| sabnzbd-config | SABnzbd config | ⚠️ **orphan** — SABnzbd is not deployed (`docs/services/sabnzbd.md`) |
+| sonarr-config | Sonarr config + DB | |
+| swiparr-data | Swiparr SQLite DB | new since last audit |
+| tdarr-config | Tdarr transcode config | |
+| torrent-downloads | qBit download target (LVM PV) | in active use despite the retired `torrent` namespace name |
+
+**Removed since the last audit:** `spotweb-config` no longer exists. Do not put it back in a table; `docs/services/spotweb.md` records the route + orphaned DB that do remain.
+
+⚠️ **Open storage change (2026-12-08):** PVs `media-anime-lvm`, `media-movies-lvm`, `media-shows-lvm`, `media-downloads-lvm` report **`Terminating`** while their claims still read `Bound`. Someone is mid-deletion of ~140 TiB of libraries. Finish it or roll it back, then update this page and `docs/namespaces/media.md`. These PVs are `Retain`, so a half-finished delete leaves the logical volumes allocated on `becklab` regardless.
 
 #### `monitoring` (3 PVCs)
 
@@ -157,40 +170,42 @@ OpenNebula VMs with LVM inside
 - **Access mode:** ReadWrite
 - **Node agent:** Deployed as DaemonSet on both nodes for FS backup support
 
-### Backup Schedules
+### Backup Schedules — 4 (live 2026-12-08)
 
-| Schedule | Cron Expression | Namespaces | Retention (TTL) | Frequency | Last Run |
-|----------|----------------|-----------|----------------|-----------|----------|
-| velero-0 | `0 */6 * * *` | identity | 30 days (720h) | Every 6 hours | 2026-07-20T00:02:36Z |
-| velero-1 | `0 2 * * *` | security | 90 days (2160h) | Daily at 02:00 UTC | 2026-07-19T02:00:35Z |
-| velero-2 | `0 1 * * *` | media, torrent | 14 days (336h) | Daily at 01:00 UTC | 2026-07-20T01:00:36Z |
-| velero-3 | `0 4 * * *` | cattle-system | 30 days (720h) | Daily at 04:00 UTC | 2026-07-19T04:00:35Z |
-| velero-4 | `0 2 * * 0` | ALL namespaces | 90 days (2160h) | Weekly Sunday 02:00 UTC | 2026-07-19T02:00:35Z |
+There are **four**, not five. The old `velero-4` weekly full-cluster schedule is gone; `velero-3` now plays that role.
 
-> **Updated:** All schedules have been running consistently since July 19. Previous audit showed last runs from July 8.
+| Schedule | Cron | Namespaces (`spec.template.includedNamespaces`) | TTL | Last successful (`status.lastBackup`) |
+|----------|------|-----------------------------------------------|-----|--------------------------------------|
+| `velero-0` | `0 */6 * * *` | identity | 720h (30 d) | 2026-12-08T06:00:01Z |
+| `velero-1` | `0 2 * * *` | security | 2160h (90 d) | 2026-12-08T02:00:01Z |
+| `velero-2` | `0 1 * * *` | media | 336h (14 d) | 2026-12-08T01:00:01Z |
+| `velero-3` | `0 2 * * 0` | *(unset → all namespaces)* | 2160h (90 d) | 2026-12-06T02:00:50Z (Sunday) |
+
+**Coverage consequence worth stating plainly:** `webapps`, `micro`, `supabase`, `3dprinting`, `cadam`, `shop`, `gridspace`, `gaming`, and `monitoring` get **one backup a week**. Losing a `supabase` or `webapps` database mid-week rolls back up to 7 days. If that is unacceptable, add a daily app-namespace schedule instead of discovering it during a restore.
 
 ### Backup Configuration
 All schedules use `snapshotVolumes: false` and `defaultVolumesToFsBackup: true`, meaning Velero performs filesystem-level backups via the node-agent rather than cloud volume snapshots. This is appropriate for a VM-based infrastructure where block volume snapshots aren't available.
 
 ### Recent Backup Activity
 
-| Backup Name | Age | Schedule |
-|-------------|-----|----------|
-| velero-2-20260720010036 | 23m | velero-2 (media+torrent) |
-| velero-0-20260720000236 | 81m | velero-0 (identity) |
-| velero-0-20260719200136 | 5h22m | velero-0 (identity) |
-| velero-0-20260719120035 | 13h | velero-0 (identity) |
-| velero-0-20260719060035 | 19h | velero-0 (identity) |
-| velero-3-20260719040035 | 21h | velero-3 (cattle-system) |
-| velero-4-20260719020035 | 23h | velero-4 (full cluster) |
-| velero-1-20260719020035 | 23h | velero-1 (security) |
-| velero-2-20260719010035 | 24h | velero-2 (media+torrent) |
+Ages go stale within hours — list them rather than copying a table:
 
-### Velero Restic Maintain Jobs
+```bash
+kubectl get backups.velero.io -n velero --no-headers | sort -k1 | tail -8
+kubectl get backups.velero.io -n velero <name> -o jsonpath='{.status.phase} {.status.errors} {.status.warnings}'
+```
 
-All namespaces have active restic maintain jobs running periodically. Note:
+As of 2026-12-08: 198 Backup objects exist; newest are `velero-0-…` (every 6 h) and `velero-3-20261206020050` (weekly), plus a manual `restore-test-20261112` — the last recorded restore rehearsal was **26 days ago**. A restore drill is the only proof a backup is worth anything.
 
-- **⚠️ Warning:** `velero-default-restic-c76vn` maintain jobs for the velero namespace are repeatedly entering Error state (3 failed attempts in the last 12 minutes). This may indicate a self-referential backup issue where Velero struggles to back up its own PVC.
+### Velero node-agent maintain jobs
+
+Each namespace gets periodic `*-default-restic-*-maintain-job` pods. Current state (2026-12-08):
+
+- ✅ Completed: `3dprinting`, `cadam`, `crowdsec`, `flux-system`, `gaming`, `gridspace`, `identity`, `micro`, `monitoring`, `security`, `supabase`, `traefik`, `webapps`
+- ❌ **Error (4 retries, ~8 h old): `media-default-restic-pk5jt-maintain-job-*`** — media's maintain job is failing repeatedly, which lines up with the `Terminating` media PVs. Treat media filesystem backups as suspect until this is green.
+- ⚠️ Historical: `velero-default-restic-*` hit the same self-referential pattern 40 h ago (2 Errors, then Completed) — Velero fighting over its own storage backend.
+
+Check with `kubectl get pods -n velero --no-headers | grep maintain-job | grep -v Completed`.
 
 ### Important Notes
 - **Volume data IS included** via FS backup (node-agent reads PVC content on each node)

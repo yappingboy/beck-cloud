@@ -4,6 +4,9 @@
 
 **Created:** 2026-07-23  
 **Owner:** Stephen  
+
+> **Staleness notice (2026-12-08, docs audit fix pass, card `359df783`):** this page still needs a content rewrite — it predates the December restructure and/or the service-removal decisions. Treated as background, not as current fact. For live truth use `docs/reference/system-overview.md`, `docs/research/service-removal-inventory.md`, and `kubectl`.
+
 **Status:** Planning
 
 ---

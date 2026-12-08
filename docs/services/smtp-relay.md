@@ -2,6 +2,8 @@
 
 **Purpose:** Postfix SMTP relay — delivers Keycloak notifications (password resets, user invites).
 
+**Naming drift (verified 2026-12-08):** the workload is Deployment `identity/postfix-relay`, the Service is `identity/smtp-relay` (`25/TCP,587/TCP`, 146 d). `kubectl get pods -n identity | grep smtp` finds the pod by a name derived from the Deployment, so both names appear in logs and grep results. Use `postfix-relay` when targeting the Deployment and `smtp-relay` when targeting the Service.
+
 **What it does:** This lightweight Postfix instance runs in the `identity` namespace and forwards outgoing mail to the external SMTP provider configured by BeckCloud. It is triggered by the `user-invite` service and by Keycloak’s built-in email hooks. The relay only handles outbound traffic. No inbound mailboxes are exposed.
 
 **Resources:**

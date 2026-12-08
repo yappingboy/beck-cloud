@@ -1,7 +1,46 @@
 # Namespace Descriptions
 
-**Last updated:** 2026-07-21  
+**Last updated:** 2026-12-08 (workboard card `359df783`) — live inventory added, `micro` corrected, dead entries marked  
 **Scope:** Purpose and service inventory for each Kubernetes namespace
+
+---
+
+## Live inventory — 31 namespaces (measured 2026-12-08)
+
+`kubectl get ns --no-headers | awk '{print $1}' | sort` is the only list that cannot go stale. Detail pages live in `docs/namespaces/<name>.md`; where a page is missing, this file plus `docs/reference/system-overview.md#namespaces--purpose` carry it.
+
+| Namespace | State | Page |
+|---|---|---|
+| `3dprinting` | 7 workloads | `docs/namespaces/3dprinting.md` |
+| `cadam` | 1 workload, new since last audit | `docs/namespaces/cadam.md` |
+| `cert-manager` | platform | `docs/namespaces/cert-manager.md` |
+| `cilium-secrets` | Cilium ambient-mode secrets | `docs/namespaces/cilium-secrets.md` |
+| `cms` | **empty** — `cms.becklab.cloud` is served by `webapps/directus` | `docs/namespaces/cms.md` |
+| `crowdsec` | WAF | `docs/namespaces/crowdsec.md` |
+| `default` | API Service + stray endpoint-less `auth-micro` | `docs/namespaces/default.md` |
+| `flux-system` | GitOps | `docs/namespaces/flux-system.md` |
+| `gaming` | Crafty/Minecraft | `docs/namespaces/gaming.md` |
+| `gridspace` | 1 Deployment behind 3 routes | `docs/namespaces/gridspace.md` |
+| `identity` | SSO + mail relay | `docs/namespaces/identity.md` |
+| `kube-node-lease`, `kube-public` | system | respective pages |
+| `kube-system` | core, CNI, **and the NVIDIA device plugin** | `docs/namespaces/kube-system.md` |
+| `llama-cpp` | **3 orphan PVCs, no workloads** | `docs/namespaces/llama-cpp.md` |
+| `media` | 14 workloads + watchdog CronJob | `docs/namespaces/media.md` |
+| `micro` | 19 workloads, `*.tools.becklab.cloud` | `docs/namespaces/micro.md` |
+| `monitoring` | observability | `docs/namespaces/monitoring.md` |
+| `nvidia` | **empty** — plugin is in `kube-system` | `docs/namespaces/nvidia.md` |
+| `opennebula` | route + Service only, Sunstone runs on the hypervisor | `docs/namespaces/opennebula.md` |
+| `sbx-probe`, `user-alice`, `user-bob` | 🧪 per-user sandbox prototype namespaces (Tier S1: quota, LimitRange, CiliumNetworkPolicy, RBAC, SSO) | sandbox pattern docs, card `aba310a5` |
+| `security` | Wazuh + Falco + Suricata; Trivy HelmRelease with no pods | `docs/namespaces/security.md` |
+| `shop` | `dopamine-shop`, new since last audit | `docs/namespaces/shop.md` |
+| `supabase` | 10 components via HelmRelease, new since last audit | `docs/namespaces/supabase.md` |
+| `toolbox` | **empty** — Kaniko never deployed | `docs/namespaces/toolbox.md` |
+| `traefik` | edge | `docs/namespaces/traefik.md` |
+| `trivy-system` | **empty** | `docs/namespaces/trivy-system.md` |
+| `velero` | backups | `docs/namespaces/velero.md` |
+| `webapps` | 19 workloads | `docs/namespaces/webapps.md` |
+
+**Namespaces that no longer exist** but still appear in old prose: `affine`, `bitwarden`, `email`, `homepage`, `landing`, `llm`, `spotweb`, `torrent`. Do not add them back to any page.
 
 ---
 
@@ -182,10 +221,12 @@ Custom 3D design tools.
 
 ### `micro`
 
-BeckCloud Micro — 13 stateless micro-services exposed to the internet under `*.tools.becklab.cloud`.
+BeckCloud Micro — **19 Deployments** (not 13) exposed to the internet under `*.tools.becklab.cloud`, plus a hub. Full routing table: `docs/namespaces/micro.md`.
 
 | Service | Purpose |
 |---------|----------|
+| tools-hub-service | Launcher/hub at `tools.becklab.cloud` |
+| status-page-service | `tools.becklab.cloud/status` |
 | auth-micro | JWT/API key validation (Go, <5MB) |
 | hash-service | Hash generation (SHA-256, MD5, etc.) |
 | short-service | URL shortener |
@@ -197,32 +238,32 @@ BeckCloud Micro — 13 stateless micro-services exposed to the internet under `*
 | webhook-service | Webhook relay |
 | fmt-service | YAML/JSON formatting |
 | qr-service | QR code generation |
-| editor-service | Image editor (browser-facing) |
-| beckflow-service | Workflow orchestration (browser-facing) |
+| editor-service + `editor-frontend-service` | Image editor (browser-facing) |
+| beckflow-service + `beckflow-frontend-service` | Workflow orchestration (browser-facing) |
+| knit-studio-service | Knit Studio web suite |
+| knitting-slicer-service | Knitting chart slicer (`knit.tools…`) |
+| pricing-service | Pricing calculator |
+| echo-service | Echo/debug endpoint |
 
-**Security:** Rate limiting per service, CORS for browser services, auth middleware for paid tier, IP whitelist for admin. Request size limits apply. Shared 10 GiB PVC. 4 CPU / 2 GiB resource quota.
+Naming gotcha: Deployments drop the `-service` suffix their Services carry (`tools-hub` → `tools-hub-service`), and the two `*-frontend-service` Services are backed by pods owned by other Deployments. Resolve selectors with `kubectl get svc -n micro <name> -o jsonpath='{.spec.selector}'`.
+
+**Security:** Rate limiting per service, CORS for browser services, auth middleware for paid tier, IP whitelist for admin. Request size limits apply. Shared 10 GiB PVC. 4 CPU / 2 GiB resource quota. *(Re-verify these quota/limit claims against `kubectl get resourcequota,limitrange -n micro` before quoting them — they were not re-checked on 2026-12-08.)*
 
 ---
 
-### `rbac`
+## Not Kubernetes namespaces — Flux manifest directories
 
-Cluster-level RBAC roles and bindings (not a pod namespace, just policy definitions).
+These are directories under `flux/infrastructure/`. They apply cluster-scoped objects and are **not** visible in `kubectl get ns`:
 
-### `sources`
+| Directory | What it applies |
+|---|---|
+| `rbac/` | Cluster-level RBAC roles and bindings |
+| `sources/` | HelmRepository/HelmRelease source definitions |
+| `configs/` | Cluster-wide configuration (StorageClasses, CoreDNS) |
+| `controllers/` | Infrastructure controllers (Cilium HelmRelease, NVIDIA device plugin) |
+| `csi-snapshotter/` | VolumeSnapshotClass definitions — **commented out** of `flux/infrastructure/kustomization.yaml` ("can likely be deleted") |
 
-HelmRepository source definitions for Flux (not a pod namespace).
-
-### `configs`
-
-Cluster-wide configuration (StorageClasses, CoreDNS) — not a pod namespace.
-
-### `controllers`
-
-Infrastructure controllers (Cilium HelmRelease, NVIDIA device plugin) — not a pod namespace.
-
-### `csi-snapshotter`
-
-VolumeSnapshotClass definitions — not a pod namespace.
+See `docs/reference/flux-structure.md` for what is actually applied and what sits commented.
 
 ---
 
@@ -233,4 +274,6 @@ User-facing apps managed separately from infrastructure with a 5-minute sync int
 | Service | Purpose |
 |---------|---------|
 | user-invite | User provisioning/invitation app |
-| toolbox | Build containers (Kaniko) |
+| toolbox | ⚠️ Kaniko build containers **never deployed** — namespace empty, `build-dashboard/` unreferenced (`docs/namespaces/toolbox.md`) |
+| cadam | CADAM app manifests (deployed; `cadam.becklab.cloud`) |
+| manyfold/, webapps/ | Present on disk; check `flux/apps/kustomization.yaml` before assuming they apply |

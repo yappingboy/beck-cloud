@@ -1,7 +1,12 @@
 # Maintenance SOPs
 
-**Last updated:** 2026-07-21  
+**Last updated:** 2026-07-21 (structure only; content rewrite still pending)  
 **Scope:** Recurring maintenance tasks, rotation schedules, and operational procedures
+
+> **Staleness notice (2026-12-08, docs audit fix pass, card `359df783`):** this page still needs a content rewrite — it predates the December restructure and/or the service-removal decisions. Treated as background, not as current fact. For live truth use `docs/reference/system-overview.md`, `docs/research/service-removal-inventory.md`, and `kubectl`.
+
+Verify every path in this SOP against the repo before running it: the 2026-12-03 `apps-source/` consolidation moved source trees, and `docs/reference/flux-structure.md` documents the current layout. Backups are 4 schedules, not 5 (`docs/reference/storage-backups.md`).
+
 
 ---
 

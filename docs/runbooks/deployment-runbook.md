@@ -1,7 +1,9 @@
 # Full Deployment Runbook — Bare Metal to Running System
 
-**Last updated:** 2026-07-21  
+**Last updated:** 2026-12-08 (card `359df783` doc pass — playbook list confirmed against `ansible/playbooks/`, Flux chain corrected against live Kustomizations)  
 **Scope:** Complete end-to-end deployment from bare-metal hardware to all services running
+
+**There are 13 playbooks:** `00-prereqs`, `01-raid-storage`, `02-opennebula`, `03-harden`, `04-one-vms`, `05-k3s`, `06-flux`, `07-snapshotter`, `08-ai-sysadmin`, `09-backup-media-nfs`, `10-sops-rotate`, `11-opennebula-ldap`, `99-uninstall`. Verify with `ls ansible/playbooks/`.
 
 ---
 
@@ -129,34 +131,33 @@ ansible-playbook -i ansible/inventory/hosts.yml ansible/playbooks/11-opennebula-
 
 Wires OpenNebula Sunstone/FireEdge to LLDAP for authentication.
 
+### 99. Teardown (destructive — read before running)
+
+```bash
+ansible-playbook -i ansible/inventory/hosts.yml ansible/playbooks/99-uninstall.yml
+```
+
+This playbook was missing from this runbook entirely until 2026-12-08. It tears down the stack. Run `--check --diff` first, and confirm backups are verifiable in MinIO plus off-cluster before touching it — teardown also invalidates the LVM logical volumes behind `docs/reference/storage-backups.md`.
+
 ---
 
 ## Phase 2: Flux GitOps Deployment
 
-After Ansible playbooks 00-07 complete, Flux automatically deploys the following from the `flux/` directory:
+After Ansible playbooks 00-06 complete (Flux lands in 06; 07-11 layer on storage snapshots, the AI sysadmin host, NFS media backup, SOPS rotation, and LDAP for Sunstone), Flux deploys everything from the `flux/` directory.
 
-### Flux Dependency Chain
+### Flux Dependency Chain (live objects, 2026-12-08)
+
+`kubectl get kustomization -A` returns exactly **four** Kustomizations. The old "infrastructure-sources → controllers → configs → apps" chain described a bootstrap layout that no longer exists.
 
 ```
-flux-system (bootstrap)
-  └── infrastructure-sources (HelmRepository definitions)
-        └── infrastructure-controllers (Cilium, NVIDIA device plugin)
-              └── infrastructure-configs (StorageClasses, CoreDNS)
-                    └── infrastructure-apps (all namespace manifests)
-                          ├── cert-manager
-                          ├── traefik
-                          ├── identity (Keycloak, LLDAP, oauth2-proxy)
-                          ├── security (Wazuh, Suricata, Trivy)
-                          ├── crowdsec
-                          ├── media (Jellyfin stack)
-                          ├── webapps (Affine, Bitwarden, etc.)
-                          ├── monitoring (Prometheus, Grafana)
-                          ├── velero
-                          ├── gaming
-                          ├── 3dprinting
-                          └── gridspace
-                          └── apps (user-invite, toolbox)
+flux-system (gotk-sync, path ./flux)
+  └── infrastructure   path ./flux/infrastructure        # sources → controllers → configs → all namespaces
+  ├── cert-manager        path ./flux/infrastructure/cert-manager
+  ├── cert-manager-config path ./flux/infrastructure/cert-manager-config
+  └── apps         path ./flux/apps           interval 5m, dependsOn infrastructure + cert-manager-config
 ```
+
+`flux/infrastructure/kustomization.yaml` then applies: cert-manager, traefik, identity, rbac, security, crowdsec, media, monitoring, velero, opennebula, webapps, supabase, gaming, shop, 3dprinting, gridspace, micro, llama-cpp, registry-creds. Commented-out entries (`ticketing`, `support`, `csi-snapshotter`) are not deployed — see `docs/reference/flux-structure.md` for the full applied/not-applied table.
 
 ### Verify Deployment
 

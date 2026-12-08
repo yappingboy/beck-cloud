@@ -2,7 +2,27 @@
 
 Restores semantic memory recall when the index reports "Vector search: paused".
 
-## Architecture (2026-09-10)
+> ## ⚠️ Status 2026-12-08: the endpoint this runbook restores no longer exists
+>
+> Measured live on 2026-12-08:
+>
+> | Check | Result |
+> |---|---|
+> | Gateway config `memory.search` | `provider=openai-compatible`, `model=nomic-embed-text`, `remote.baseUrl=http://172.16.0.20:31000/v1` |
+> | `curl http://172.16.0.20:31000/v1/models` | **connection refused** |
+> | Any Service on NodePort 31000/31001 | **none** — `kubectl get svc -A` finds no match in any namespace |
+> | `llama-cpp` namespace | 3 orphan PVCs, zero pods (`docs/namespaces/llama-cpp.md`) |
+> | `openclaw memory status --agent main` | `Vector store: indexed (unprobed)`, `Dirty: yes`, 6183 chunks, cache 13076 entries, **vector dims 2560** |
+>
+> Consequence: existing vectors still answer queries, but **new/changed files cannot be embedded** — the index is frozen at whatever it last managed and reports `Dirty: yes`. Note the dims mismatch too: cached vectors are 2560-dimensional while `nomic-embed-text` produces 768, so the cache was not built by the model this config names. Do not blindly re-index: switching models silently produces a mixed-dimension store.
+>
+> **Decision needed before this runbook can work again** (either is a fix; both belong to a human/owner call, not a quiet docs edit):
+> 1. Point `memory.search.remote.baseUrl` at the inference host `http://172.16.0.21:8080/v1` with a model that actually serves `/v1/embeddings` there, and accept a full re-embed at its native dimensions. Strata requires an API key; `/v1/models` answers `401 authentication_error` without one.
+> 2. Re-deploy a small dedicated embedder (the old `llama-server` + `nomic-embed-text` idea) — but as a real Deployment with an auto-started server, not the manual `kubectl exec … setsid nohup` dance below, and **not** into `llama-cpp`, which the kill list wants deleted.
+>
+> Steps 1-7 below are kept because they are still the right *shape* for a rebuild once an embedding endpoint exists. Steps 2-4 reference a pod and NodePort that are gone.
+
+## Architecture (2026-09-10 — historical, endpoint retired)
 
 - Embedding server: `llama-server` (from `llama-cpp/llama-server` pod, unsloth image) serving
   `/workspace/embed/nomic-embed-text-v1.5.Q4_K_M.gguf`, alias `nomic-embed-text`, port 36300 in-pod.
@@ -42,7 +62,7 @@ Restores semantic memory recall when the index reports "Vector search: paused".
 
 ## Gotchas
 
-- The NodePort Service targets pod port 36300, but nothing auto-starts the embedding server.
+- The NodePort Service targets pod port 36300, but nothing auto-started the embedding server — which is half of why this broke. As of 2026-12-08 there is no Service and no pod at all (see the status block at the top).
   A pod restart kills it until the deployment bakes in an auto-launch (TODO: sidecar or command wrapper).
 - `--embd-batch-size` does not exist in this llama.cpp build. Use `-ub/--ubatch-size`.
 - pkill inside `kubectl exec sh -c` also kills the relaunch started in the same shell — kill and launch in separate execs.

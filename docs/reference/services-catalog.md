@@ -1,7 +1,11 @@
 # Services Catalog — Detailed Reference
 
-**Last audited:** 2026-07-20  
+**Last audited:** 2026-12-08 (workboard card `359df783`) — dead services marked as such, cluster counts regenerated  
 **Scope:** Every running service with operational details, ports, config locations, and access patterns
+
+> **Read this first.** This catalog lists services that the cluster does **not** run (SABnzbd, SpotWeb's app, Recyclarr, Homepage, Trivy Operator, the `llm` namespace, Toolbox/Kaniko). Each has been re-labelled below with the command that proves it is absent. Where this page and `docs/research/service-removal-inventory.md` disagree, the removal inventory wins — it is the freshest dead/alive truth.
+>
+> Live counts (2026-12-08): 31 namespaces, 104 Deployments, 9 StatefulSets, 9 DaemonSets, 2 CronJobs, 12 HelmReleases, 56 Certificates, 4 Velero BackupSchedules, 73 public hostnames.
 
 ---
 
@@ -53,6 +57,8 @@
 ## Gridspace Namespace (`gridspace`)
 
 > New deployment ~2026-07-16. Custom 3D design platform.
+>
+> **Correction (2026-12-08):** `kiri.becklab.cloud`, `mesh.becklab.cloud`, and `void.becklab.cloud` are three IngressRoutes (`kiri-moto`, `mesh-tool`, `void-form`) that all target the **single** Service `gridspace`. There are no `kiri-moto`/`mesh-tool`/`void-form` workloads; verify with `kubectl get deploy,ingressroute -n gridspace`.
 
 ### Gridspace
 | Property | Value |
@@ -180,13 +186,16 @@
 | Special routes | `/esphome` (ESPHome strip-prefix), `/mqtt` (MQTT strip-prefix), `/api/websocket` |
 | Status | ✅ Running — 4/4 containers ready |
 
-### Homepage (Service Dashboard)
+### Dashy (Service Dashboard) — replaces "Homepage"
 | Property | Value |
 |----------|-------|
-| Image | `ghcr.io/gethomepage/homepage:latest` |
-| Port | 3000/TCP |
-| Helm chart | homepage (deployed via HelmRelease in `webapps`) |
+| Namespace / Deployment | `webapps/dashy` (image `lissy93/dashy`) |
+| Service | `dashy:8080` (ClusterIP) |
+| Route | IngressRoute `webapps/dashy` → `Host(\`home.becklab.cloud\`)` |
+| Helm chart | none — plain manifest; **there is no Homepage HelmRelease** |
 | Status | ✅ Running |
+
+`gethomepage/homepage` was the previous dashboard and is **not installed**: no workload, no HelmRelease, no `HOMEPAGE_ALLOWED_HOSTS`. Details in `docs/services/homepage.md`.
 
 ### Landing Page
 | Property | Value |
@@ -216,8 +225,8 @@
 
 ## Media Namespace (`media`)
 
-> All services in this namespace are internal-only (no IngressRoutes). Access via LAN or kubectl port-forward.
-> **Note:** SpotWeb, qBittorrent+Gluetun, and SABnzbd were moved into this namespace from their previous locations.
+> **Wrong until 2026-12-08:** this namespace is *not* internal-only. Every media app has its own public hostname (`jellyfin`, `sonarr`, `radarr`, `prowlarr`, `bazarr`, `nzbget`, `qbittorrent`, `tdarr`, `swiparr`, `homebox`, `audio`, `requests`, `books`.becklab.cloud). Regenerate with `kubectl get ingressroute -n media -o jsonpath='{.items[*].metadata.name}'`.
+> **Dead weight here:** `spotweb.becklab.cloud` routes to a Service with **no Deployment**, `mariadb` is orphaned, SABnzbd is not deployed, Bazarr is broken in place. See `docs/namespaces/media.md`.
 
 ### Jellyfin (Media Server)
 | Property | Value |
@@ -260,14 +269,16 @@
 | Config PVC | 5 GiB local-path |
 | Status | ✅ Running |
 
-### SABnzbd (NZB Downloader)
+### SABnzbd (NZB Downloader) — NOT DEPLOYED
 | Property | Value |
 |----------|-------|
-| Image | `lscr.io/linuxserver/sabnzbd:latest` |
-| Port | 8080/TCP |
-| Config PVC | 5 GiB local-path |
-| Download dir | media-downloads-lvm (5 TiB) |
-| Status | ✅ Running |
+| Workload | **absent** (`kubectl get deploy -n media` has no `sabnzbd`) |
+| Route | **absent** (`sabnzbd.becklab.cloud` matches nothing; its certificate was deleted) |
+| Flux | `flux/infrastructure/media/kustomization.yaml` line 25: `#  - sabnzbd` |
+| PVC | `sabnzbd-config` still Bound (5 GiB local-path) with **no consumer** — orphan |
+| Status | ❌ Kill-list B2 — see `docs/services/sabnzbd.md` |
+
+NZBGet (`nzbget.becklab.cloud`) is the only Usenet downloader in service.
 
 ### nzbget (Alternative NZB Downloader)
 | Property | Value |
@@ -310,13 +321,15 @@
 | Config PVC | 10 GiB local-path |
 | Status | ✅ Running |
 
-### SpotWeb + MariaDB (NZB Search)
+### SpotWeb + MariaDB (Usenet spot indexer) — HALF-DEAD
 | Property | Value |
 |----------|-------|
-| Image | `jgeusebroek/spotweb:latest` |
-| Database | MariaDB via StatefulSet (5 GiB PVC) |
-| Config PVC | 1 GiB local-path |
-| Status | ✅ Running — **MOVED** from `spotweb` namespace |
+| App | **absent** — no `spotweb` Deployment or Service in any namespace |
+| Route | IngressRoute `media/spotweb` → `spotweb:80` with **zero endpoints** (`kubectl get endpoints -n media spotweb`) |
+| Database | StatefulSet `mariadb` `1/1`, PVC `data-mariadb-0` 5 GiB local-path — orphaned, no client |
+| Status | ❌ Kill-list A1 — see `docs/services/spotweb.md`, `docs/services/mariadb.md` |
+
+SpotWeb is a Usenet spot indexer, not a "private torrent tracker" and not "NZB search" — both earlier labels were wrong. `MYSQL_DATABASE=spotweb` still lives in the Sops secret `spotweb-secrets`.
 
 ---
 
@@ -349,17 +362,19 @@ Deploys the full Prometheus monitoring stack:
 | wazuh-manager-master-0 | StatefulSet | SIEM manager master node (0 restarts — **FIXED**, was 641+) |
 | wazuh-manager-worker-0,1 | StatefulSet | Manager worker nodes (0 restarts — **FIXED**) |
 | wazuh-indexer-0 | StatefulSet | OpenSearch indexer for alert storage |
-| wazuh-dashboard | Deployment | Web UI — no IngressRoute yet (planned: `wazuh.becklab.cloud`) |
+| wazuh-dashboard | Deployment | Web UI at `wazuh.becklab.cloud` via plain `Ingress` `security/wazuh-dashboard` (not an IngressRoute) |
 | wazuh-agent | DaemonSet | Host monitoring agents on both nodes |
 
-### Trivy Operator
+### Trivy Operator — NOT RUNNING
 | Property | Value |
 |----------|-------|
-| Image | `mirror.gcr.io/aquasec/trivy-operator:0.30.0` |
-| Purpose | Continuous vulnerability scanning of container images and cluster configs |
-| Scan mode | On pod creation + daily scheduled rescans |
-| Output | Kubernetes SecurityReports CRDs, ComplianceReports CRDs, SBOMs |
-| Status | ✅ Running — **MOVED** from `trivy-system` namespace |
+| HelmRelease | `security/trivy-operator` — `Ready=True`, chart `trivy-operator@0.32.0`, release `v7` |
+| Workload | **absent** — `kubectl get deploy -A \| grep trivy` returns nothing |
+| Namespace `trivy-system` | empty (`kubectl get all -n trivy-system` → No resources found) |
+| Leftovers | `Service security/trivy-operator` (ClusterIP None, 133 d, zero endpoints) |
+| Status | ❌ Kill-list A2 — **the cluster currently scans nothing**; see `docs/services/trivy-operator.md` |
+
+A Ready HelmRelease is not proof of a running operator. Detection today = Falco + Suricata + Wazuh.
 
 ### Suricata (IDS)
 | Property | Value |
@@ -428,16 +443,19 @@ Deploys the full Prometheus monitoring stack:
 
 ---
 
-## LLM Namespace (`llm`)
+## LLM inference — no namespace at all (retired)
 
-### llama.cpp ExternalName Service
-| Property | Value |
-|----------|-------|
-| Type | ExternalName → `172.16.0.7:8088` |
-| Purpose | Points to external Ollama/llama.cpp instance on the LAN |
+There is **no `llm` namespace**, no llama.cpp ExternalName Service, and no `flux/infrastructure/llm/rho.yaml` (that directory was deleted with the retired LLM stack). Verified 2026-12-08: `kubectl get ns` has no `llm`, and `flux/infrastructure/` contains no `llm/` directory.
 
-### rho
-- Custom service, details in `flux/infrastructure/llm/rho.yaml`
+What is left is storage debris:
+
+| Object | Detail |
+|---|---|
+| `llama-cpp` namespace | 3 orphan PVCs, zero pods — `llama-models` 5 TiB RWX (no pod mounts it), `unsloth-home`, `unsloth-storage` 20 GiB each |
+| Inference endpoint | **outside the cluster**: Strata on `172.16.0.21:8080` (`/v1`, API-key protected; `/health` open) — `docs/research/strata-inference-hardening.md` |
+| GPU plumbing | `kube-system/nvidia-device-plugin-daemonset` (not the empty `nvidia` namespace) |
+
+Do not resurrect `172.16.0.7:8088` or `rho` in docs or configs. Kill-list B7 covers the PVCs.
 
 ---
 
@@ -456,7 +474,7 @@ Deploys the full Prometheus monitoring stack:
 
 See [Storage & Backups Deep Dive](storage-backups.md) for full details.
 
-- **Velero** v1.15.0 — 5 backup schedules
+- **Velero** v1.15.0 — **4** BackupSchedules (`velero-0`, `velero-1`, `velero-2`, `velero-3`; `kubectl get schedules.velero.io -A`)
 - **MinIO** — S3-compatible storage backend, 200 GiB LVM PV
 - **node-agent** DaemonSet — filesystem backup on both nodes
 
@@ -464,12 +482,15 @@ See [Storage & Backups Deep Dive](storage-backups.md) for full details.
 
 ## Toolbox Namespace (`toolbox`)
 
-### Build Containers
+### Build Containers — DOES NOT EXIST
 | Property | Value |
 |----------|-------|
-| Purpose | Kaniko build pods for in-cluster image builds |
-| Current work | `build-user-invite` (Completed), `build-gridspace` (Completed) |
-| Pattern | Ephemeral pods, created as needed |
+| Namespace | empty (`kubectl get deploy,job -n toolbox` → No resources found) |
+| Kaniko | zero pods/Deployments cluster-wide (`kubectl get pods -A \| grep -c kaniko` → 0) |
+| Flux | `flux/apps/toolbox/kustomization.yaml` applies only `namespace.yaml` + `secret-ghcr-toolbox.yaml`; `build-dashboard/` is unreferenced |
+| Status | ❌ Kill-list B1 — see `docs/namespaces/toolbox.md` |
+
+Image builds happen in **GitHub Actions**; the cluster only receives digest-bump commits (`docs/runbooks/image-digest-bump.md`). The historical `build-user-invite` / `build-gridspace` Jobs from this section's old text are long gone.
 
 ---
 
@@ -560,6 +581,20 @@ Deployed via K3s manifest in `flux/infrastructure/media/swiparr.yaml`. The K3s l
 - **Port**: Uses non-standard `4321` — not a well-known port
 - **local-path provisioner**: Was missing from cluster — deployed from K3s manifest `/var/lib/rancher/k3s/server/manifests/local-storage.yaml` on 2026-07-23
 - **AUTH_SECRET**: Auto-generated on first boot and stored in SQLite database (not env var)
+
+---
+
+## Not yet documented (known coverage gap, 2026-12-08)
+
+The audit (`docs/DOCS-AUDIT-2026-12-07.md`) found ~30 live workloads with no page here. They are real, public, and undocumented — write them up from the cluster, never from this list:
+
+- **`micro` (19 Deployments, `*.tools.becklab.cloud`)** — tools-hub, status-page, auth-micro, beckflow (+frontend), knit-studio, knitting-slicer, editor (+frontend), markdown, fmt, hash, base64, qr, resize, short, echo, dns, cron, webhook, pricing → index in `docs/namespaces/micro.md`
+- **`supabase` (10 components)** — Kong/auth/REST/realtime/storage/imgproxy/meta/studio/minio + Postgres → `docs/namespaces/supabase.md`
+- **`webapps`** — dashy, admin-panel-api, admin-panel-frontend, emdr, services-page, searxng, searxng-valkey, tooljet, tooljet-postgres, sudoku-meals, role-enforcer, landing-page-gateway
+- **`media`** — audiobookshelf, calibre-web-automated, swiparr (documented below), mariadb
+- **others** — cadam (`docs/namespaces/cadam.md`), dopamine-shop (`docs/namespaces/shop.md`)
+
+`docs/FILING-SYSTEM.md` claims every service gets a doc at creation. It is not happening. Either enforce it at review time or amend FILING-SYSTEM to exempt single-endpoint `micro` tools under the namespace index page — that is a decision for card `21807ae9`, not a silent drift.
 
 ---
 

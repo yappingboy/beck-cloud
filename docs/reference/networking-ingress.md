@@ -1,7 +1,12 @@
 # Networking & Ingress Deep Dive
 
-**Last audited:** 2026-07-20  
+**Last audited:** 2026-07-20 (structure only; content rewrite still pending)  
 **Scope:** Traefik routing, SSO middleware chains, TLS, network policies
+
+> **Staleness notice (2026-12-08, docs audit fix pass, card `359df783`):** this page still needs a content rewrite — it predates the December restructure and/or the service-removal decisions. Treated as background, not as current fact. For live truth use `docs/reference/system-overview.md`, `docs/research/service-removal-inventory.md`, and `kubectl`.
+
+Known gaps to close in the rewrite: the `micro` edge namespace and its CSP-middleware bulk (2026-12), the known real-client-IP gap tracked by Phase 5 card `155d11be`, and the fact that **6 hosts are served by plain `Ingress` objects, not IngressRoutes** (`identity/oauth2-proxy`, `identity/oauth2-proxy-media`, `monitoring/kps-prometheus`, `monitoring/kps-alertmanager`, `security/wazuh-dashboard`, `user-alice/alice-sbx`). Regenerate routes with `kubectl get ingressroute -A -o json` + `kubectl get ingress -A`.
+
 
 ---
 

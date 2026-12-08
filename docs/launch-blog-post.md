@@ -24,4 +24,4 @@ Shared pre-publish blockers, tracked in each file:
 All claims in the drafts were verified against the live status page, pricing
 service source, Traefik rate-limit manifests, and a keyless production API
 call on 2026-12-08. `tools.becklab.cloud/docs` 404s — do not link it; the
-OpenAPI specs live in [docs/openapi/](../openapi/) and are not yet hosted.
+OpenAPI specs live in [docs/openapi/](openapi/) and are not yet hosted.

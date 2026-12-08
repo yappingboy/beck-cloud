@@ -134,6 +134,21 @@ All pages below are **current\*** unless noted: the service has a live workload 
 | `ux/account-lifecycle-flows.md` | current | 2026-12-04. |
 | `ux/wireframes.md` | current | 2026-12-06. |
 
+## Erratum (found while fixing, card `359df783`, 2026-12-08)
+
+Three audit findings did not survive verification, and one new defect appeared during the fix pass:
+
+| Audit claim | Verified reality |
+|---|---|
+| `docs/DOCS-GUIDE.md` broken relative link → `storage-backups.md` | **False positive.** The path is an example inside inline backticks in a writing-convention bullet, resolved relative to a page already in `docs/reference/`. Rendered links are fine. |
+| `docs/DOCS-LIFECYCLE-POLICY.md` broken link `../reference/system-overview.md` | **False positive.** Also an inline-code example, and `../` is correct for a page in `docs/maintenance/`. |
+| `docs/Writing-Standard.md` broken link `../reference/networking-ingress.md` | **False positive.** Inline-code example. |
+| — | **New:** `docs/launch-blog-post.md` had the only genuinely broken relative link in the tree (`[docs/openapi/](../openapi/)`, one `..` too deep). Fixed 2026-12-08. A full link scan of all 144 markdown files / 75 relative links now reports zero broken. |
+| `runbooks/deployment-runbook.md` "playbook sequence ends at 09" | **Stale finding** — it already listed `10-sops-rotate` and `11-opennebula-ldap`. What was actually missing was `99-uninstall.yml` and the obsolete `infrastructure-sources → controllers → configs → apps` Flux chain; both fixed 2026-12-08. |
+| `README.md` counts, `services/sabnzbd` PVC | Mostly right. Two corrections: `sabnzbd-config` PVC **does exist** (Bound, orphaned) while the Deployment and route do not; and cluster counts moved since the audit — 56 Certificates (was 55), 73 hostnames / 97 IngressRoute rules + 6 plain Ingress objects. |
+
+Method note for future audits: run the broken-link scan with fenced and inline code stripped, otherwise style-guide examples come back as "broken links".
+
 ## Summary
 
 - 128 pages: **11 wrong**, **21 stale**, 14 dated/archive-exempt, rest current (≈70 of which are current\* structural-only checks).
