@@ -223,10 +223,19 @@
               </div>
             </div>
           </div>
+          <div id="bulk-action-bar" style="display:none; align-items:center; gap:0.5rem; flex-wrap:wrap; padding:0.5rem 0.75rem; border-bottom:1px solid var(--border-subtle);">
+            <span id="bulk-count-label" style="color:var(--text-secondary); font-size:0.8125rem;"></span>
+            <button class="btn btn-secondary btn-sm" onclick="bulkSendResetEmails()">Send Reset Emails</button>
+            <button class="btn btn-secondary btn-sm" onclick="bulkSetPassword()">Set Temp Password</button>
+            <select class="form-select" id="bulk-group-select" style="width:auto; padding:0.25rem 0.5rem;" aria-label="Group to bulk-add"></select>
+            <button class="btn btn-secondary btn-sm" onclick="bulkAddToGroup()">Add to Group</button>
+            <button class="btn btn-secondary btn-sm" onclick="clearBulkSelection()">Clear</button>
+          </div>
           <div style="overflow-x: auto;">
             <table class="admin-table" id="users-table">
               <thead>
                 <tr>
+                  <th style="width:2rem;"><input type="checkbox" id="users-select-all" onchange="toggleAllUsers(this.checked)" aria-label="Select all users"></th>
                   <th>User</th>
                   <th>Roles</th>
                   <th>Status</th>

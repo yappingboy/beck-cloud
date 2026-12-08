@@ -35,6 +35,21 @@ a page reload.
 - `PATCH /api/users/keycloak/<id>/enabled` `{enabled}` — activate/deactivate
   (fetch-modify-write PUT; disabled users get `invalid_grant: Account
   disabled` on login — acceptance-proven 2026-12-07).
+- `POST /api/users/bulk` `{action: "reset-email"|"set-password", ids[],
+  password?, temporary?, redirect?}` — bulk counterpart of the two password
+  ops (card ecfdfc5b). Each id may be a KC UUID, username, or email; they
+  resolve against one full-user-list fetch (KC search params are flaky on
+  LLDAP federation). Mutations run sequentially; partial failure is HTTP 200
+  with per-id `results`. Cap 100/request. Audit: `kc-user` /
+  `bulk-<action>` (ids and counts only, never passwords).
+- `POST /api/groups/lldap/bulk-add` `{groupId, userIds[]}` — add one LLDAP
+  group to many users in one call (card ecfdfc5b); same per-id results, cap,
+  and audit style (`lldap-group` / `bulk_add`). LLDAP membership only —
+  KC-only users fail per-id, as expected.
+
+UI: the users table has checkbox multi-select (LLDAP rows and KC search
+rows) with a bulk bar — Send Reset Emails / Set Temp Password / Add to
+Group — wired to the two endpoints above.
 
 ## Keycloak 26.0.8 admin-API quirks (verified live)
 

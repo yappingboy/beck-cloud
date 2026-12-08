@@ -568,7 +568,7 @@ function renderUsers() {
   }
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5"><div class="empty-state">No users found. Searching Keycloak…</div></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state">No users found. Searching Keycloak…</div></td></tr>`;
     return;
   }
 
@@ -580,6 +580,7 @@ function renderUsers() {
 
     return `
       <tr>
+        <td><input type="checkbox" data-bulk-id="${encodeURIComponent(user.id)}" ${bulkSelected.has(String(user.id)) ? 'checked' : ''} onchange="toggleUserSel(this.dataset.bulkId, this.checked)" aria-label="Select ${escapeHtml(user.name)}"></td>
         <td>
           <div class="user-cell">
             <div class="user-cell-avatar">${initials}</div>
@@ -602,6 +603,7 @@ function renderUsers() {
       </tr>
     `;
   }).join('');
+  updateBulkBar();
 }
 
 // Name / email / group membership match for the users table search box.
@@ -639,12 +641,13 @@ async function filterUsers() {
 function renderKcSearchRows(hits) {
   const tbody = document.getElementById('users-table-body');
   tbody.innerHTML = `
-    <tr><td colspan="5" style="padding:0.5rem 0.75rem; color:var(--text-secondary); font-size:0.75rem;">No LLDAP match — Keycloak (homelab realm) results:</td></tr>
+    <tr><td colspan="6" style="padding:0.5rem 0.75rem; color:var(--text-secondary); font-size:0.75rem;">No LLDAP match — Keycloak (homelab realm) results:</td></tr>
   ` + hits.map(hit => {
     const name = [hit.firstName, hit.lastName].filter(Boolean).join(' ') || hit.username;
     const initials = name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
     return `
       <tr>
+        <td><input type="checkbox" data-bulk-id="${encodeURIComponent(hit.id)}" ${bulkSelected.has(String(hit.id)) ? 'checked' : ''} onchange="toggleUserSel(this.dataset.bulkId, this.checked)" aria-label="Select ${escapeHtml(name)}"></td>
         <td>
           <div class="user-cell">
             <div class="user-cell-avatar">${initials}</div>
@@ -665,6 +668,7 @@ function renderKcSearchRows(hits) {
       </tr>
     `;
   }).join('');
+  updateBulkBar();
 }
 
 // Full user detail from the Keycloak Admin API (backend endpoint
@@ -763,6 +767,105 @@ async function kcToggleEnabled(id, enable) {
   } else {
     kcActionResult('Toggle failed: ' + ((res && res.error) || 'unknown error'), true);
   }
+}
+
+// ===== BULK USER OPERATIONS (card ecfdfc5b) =====
+// Checkbox selection in the users table feeding two bulk endpoints:
+//   POST /api/users/bulk       {action:"reset-email"|"set-password", ids}
+//   POST /api/groups/lldap/bulk-add {groupId, userIds}
+// Selection keys are LLDAP user ids (usernames) for LLDAP rows and Keycloak
+// UUIDs for KC search rows — the backend resolves id/username/email either
+// way. LLDAP-only operations (group add) simply fail per-user for KC-only
+// selections, which the summary surfaces.
+const bulkSelected = new Set();
+
+function toggleUserSel(idEnc, on) {
+  const id = decodeURIComponent(idEnc);
+  if (on) bulkSelected.add(id); else bulkSelected.delete(id);
+  updateBulkBar();
+}
+
+// Select-all acts on the rows currently rendered (filtered list or KC
+// search fallback), matching what the admin sees on screen.
+function toggleAllUsers(on) {
+  document.querySelectorAll('#users-table-body input[data-bulk-id]').forEach(cb => {
+    cb.checked = on;
+    const id = decodeURIComponent(cb.dataset.bulkId);
+    if (on) bulkSelected.add(id); else bulkSelected.delete(id);
+  });
+  updateBulkBar();
+}
+
+function clearBulkSelection() {
+  bulkSelected.clear();
+  document.querySelectorAll('#users-table-body input[data-bulk-id]').forEach(cb => { cb.checked = false; });
+  const all = document.getElementById('users-select-all');
+  if (all) all.checked = false;
+  updateBulkBar();
+}
+
+function updateBulkBar() {
+  const bar = document.getElementById('bulk-action-bar');
+  if (!bar) return;
+  // Prune ids that no longer exist while the plain LLDAP list is showing
+  // (KC search rows are not in `users`, so only prune in that view).
+  if (usersLoaded && !((document.getElementById('user-search')?.value || '').trim())) {
+    const known = new Set(users.map(u => String(u.id)));
+    Array.from(bulkSelected).forEach(id => { if (!known.has(id)) bulkSelected.delete(id); });
+  }
+  bar.style.display = bulkSelected.size ? 'flex' : 'none';
+  if (!bulkSelected.size) return;
+  const label = document.getElementById('bulk-count-label');
+  if (label) label.textContent = `${bulkSelected.size} selected`;
+  const sel = document.getElementById('bulk-group-select');
+  if (sel && groupsLoaded) {
+    const prev = sel.value;
+    sel.innerHTML = groups.length
+      ? groups.map(g => `<option value="${escapeHtml(String(g.id))}">${escapeHtml(g.name)}</option>`).join('')
+      : '<option value="">No groups loaded</option>';
+    if (prev) sel.value = prev;
+  }
+}
+
+function bulkSummary(res, actionLabel) {
+  const fails = (res.results || []).filter(r => !r.ok);
+  let msg = `${actionLabel}: ${res.succeeded}/${res.total} ok`;
+  if (fails.length) msg += ` — failed: ${fails.map(f => `${f.id} (${f.error})`).slice(0, 5).join('; ')}`;
+  return msg;
+}
+
+async function bulkSendResetEmails() {
+  const ids = Array.from(bulkSelected);
+  if (!ids.length) return;
+  if (!confirm(`Send Keycloak password-reset emails to ${ids.length} user(s)? Users without an email on file will fail.`)) return;
+  const res = await apiFetch('/users/bulk', { method: 'POST', body: JSON.stringify({ action: 'reset-email', ids }) });
+  if (!res || res.error) { showToast((res && res.error) || 'Bulk request failed.', 'error'); return; }
+  showToast(bulkSummary(res, 'Reset emails'), res.failed ? 'error' : 'success');
+}
+
+async function bulkSetPassword() {
+  const ids = Array.from(bulkSelected);
+  if (!ids.length) return;
+  const pw = window.prompt(`Temporary password for ${ids.length} user(s) — they must change it on next login. Copy it now; it is not stored:`, genTempPassword());
+  if (pw === null) return;
+  if (pw.length < 8) { showToast('Password must be at least 8 characters.', 'error'); return; }
+  const res = await apiFetch('/users/bulk', { method: 'POST', body: JSON.stringify({ action: 'set-password', ids, password: pw, temporary: true }) });
+  if (!res || res.error) { showToast((res && res.error) || 'Bulk request failed.', 'error'); return; }
+  showToast(bulkSummary(res, 'Passwords set'), res.failed ? 'error' : 'success');
+}
+
+async function bulkAddToGroup() {
+  const sel = document.getElementById('bulk-group-select');
+  const groupId = parseInt(sel?.value, 10);
+  const ids = Array.from(bulkSelected);
+  if (!groupId || !ids.length) { showToast('Pick a group first.', 'info'); return; }
+  const groupName = sel.options[sel.selectedIndex]?.text || `#${groupId}`;
+  if (!confirm(`Add ${ids.length} selected user(s) to group "${groupName}"?`)) return;
+  const res = await apiFetch('/groups/lldap/bulk-add', { method: 'POST', body: JSON.stringify({ groupId, userIds: ids }) });
+  if (!res || res.error) { showToast((res && res.error) || 'Bulk request failed.', 'error'); return; }
+  showToast(bulkSummary(res, `Group add (${groupName})`), res.failed ? 'error' : 'success');
+  if (res.succeeded) await refreshMembershipCaches();
+  clearBulkSelection();
 }
 
 function getRoleBadge(groups) {

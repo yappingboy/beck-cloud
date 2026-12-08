@@ -1251,6 +1251,146 @@ func writeKcError(w http.ResponseWriter, code int, msg string) {
 	json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
 
+// bulkResult is one entry of a bulk operation's per-target report.
+type bulkResult struct {
+	ID     string `json:"id"`
+	UserID string `json:"userId,omitempty"`
+	OK     bool   `json:"ok"`
+	Error  string `json:"error,omitempty"`
+}
+
+const bulkUserLimit = 100
+
+// handleBulkUserAction POST /api/users/bulk (card ecfdfc5b)
+// {action, ids, password?, temporary?, redirect?} with action in
+// {"reset-email","set-password"}. Bulk counterpart of the single-user
+// password/reset-email endpoints; each id may be a Keycloak UUID, a username,
+// or an email. Ids resolve against one full user-list fetch (the same
+// known-good read handleKeycloakUsers uses — KC's search params are flaky on
+// this realm's LLDAP federation), then mutations run sequentially so one bad
+// user can't abort the batch. Partial failure returns HTTP 200 with per-id
+// results; only request-level problems are 4xx/5xx. Passwords are never
+// logged or audited, same rule as the single-user endpoint.
+func handleBulkUserAction(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Action    string   `json:"action"`
+		Ids       []string `json:"ids"`
+		Password  string   `json:"password"`
+		Temporary bool     `json:"temporary"`
+		Redirect  string   `json:"redirect"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64*1024)).Decode(&body); err != nil {
+		writeKcError(w, 400, "invalid JSON body: "+err.Error())
+		return
+	}
+	if body.Action != "reset-email" && body.Action != "set-password" {
+		writeKcError(w, 400, `action must be "reset-email" or "set-password"`)
+		return
+	}
+	if len(body.Ids) == 0 {
+		writeKcError(w, 400, "ids (array of keycloak user ids / usernames / emails) required")
+		return
+	}
+	if len(body.Ids) > bulkUserLimit {
+		writeKcError(w, 400, fmt.Sprintf("bulk limit is %d users per request", bulkUserLimit))
+		return
+	}
+	if body.Action == "set-password" && len(body.Password) < 8 {
+		writeKcError(w, 400, "password must be at least 8 characters")
+		return
+	}
+
+	// Dedupe case-insensitively, preserving request order.
+	seen := map[string]bool{}
+	ids := make([]string, 0, len(body.Ids))
+	for _, raw := range body.Ids {
+		id := strings.TrimSpace(raw)
+		if id == "" || seen[strings.ToLower(id)] {
+			continue
+		}
+		seen[strings.ToLower(id)] = true
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		writeKcError(w, 400, "no usable ids after validation")
+		return
+	}
+
+	listBody, err := kcAdminGet(fmt.Sprintf("/admin/realms/%s/users?max=1000", kcRealmName))
+	if err != nil {
+		writeKcError(w, 502, "resolving users: "+err.Error())
+		return
+	}
+	var all []kcUserBrief
+	if err := json.Unmarshal(listBody, &all); err != nil {
+		writeKcError(w, 502, "parsing keycloak user list: "+err.Error())
+		return
+	}
+	byID := make(map[string]string, len(all))
+	byName := make(map[string]string, len(all))
+	byEmail := make(map[string]string, len(all))
+	for _, u := range all {
+		byID[u.ID] = u.ID
+		if u.Username != "" {
+			byName[strings.ToLower(u.Username)] = u.ID
+		}
+		if u.Email != "" {
+			byEmail[strings.ToLower(u.Email)] = u.ID
+		}
+	}
+
+	redirect := strings.TrimSpace(body.Redirect)
+	results := make([]bulkResult, 0, len(ids))
+	succeeded := 0
+	for _, raw := range ids {
+		res := bulkResult{ID: raw}
+		kcID, found := byID[raw]
+		if !found {
+			kcID, found = byName[strings.ToLower(raw)]
+		}
+		if !found {
+			kcID, found = byEmail[strings.ToLower(raw)]
+		}
+		if !found {
+			res.Error = "no keycloak user matches that id, username, or email"
+			results = append(results, res)
+			continue
+		}
+		res.UserID = kcID
+		if body.Action == "set-password" {
+			payload, _ := json.Marshal(map[string]interface{}{
+				"type": "password", "value": body.Password, "temporary": body.Temporary,
+			})
+			_, err = kcAdminSend("PUT", fmt.Sprintf("/admin/realms/%s/users/%s/reset-password", kcRealmName, url.PathEscape(kcID)), payload)
+		} else {
+			kcPath := fmt.Sprintf("/admin/realms/%s/users/%s/execute-actions-email", kcRealmName, url.PathEscape(kcID))
+			if redirect != "" {
+				kcPath += "?redirect_uri=" + url.QueryEscape(redirect)
+			}
+			_, err = kcAdminSend("PUT", kcPath, []byte(`["UPDATE_PASSWORD"]`))
+		}
+		if err != nil {
+			res.Error = err.Error()
+		} else {
+			res.OK = true
+			succeeded++
+		}
+		results = append(results, res)
+	}
+
+	// Audit carries ids + counts, never the password.
+	logAudit(w, "kc-user", "bulk-"+body.Action, fmt.Sprintf("%d/%d ok: %s", succeeded, len(ids), strings.Join(ids, ",")))
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"ok":        succeeded == len(ids),
+		"action":    body.Action,
+		"total":     len(ids),
+		"succeeded": succeeded,
+		"failed":    len(ids) - succeeded,
+		"results":   results,
+	})
+}
+
 type kcUserBrief struct {
 	ID               string              `json:"id"`
 	Username         string              `json:"username"`
@@ -1592,6 +1732,12 @@ func router(w http.ResponseWriter, r *http.Request) {
 		case apiPath == "users/search" && r.Method == "GET":
 			handleUserSearch(w, r)
 			return
+		// Bulk user mutations (card ecfdfc5b): send reset emails or set one
+		// temporary password across many users. Guarded upstream by
+		// sso-admin-chain on the /api/ edge route, like the per-user routes.
+		case apiPath == "users/bulk" && r.Method == "POST":
+			handleBulkUserAction(w, r)
+			return
 		// Keycloak user mutations: set password / send reset email /
 		// enable-disable (card 8201fe97). Guarded upstream by sso-admin-chain
 		// on the /api/ edge route — these are admin-only operations.
@@ -1675,6 +1821,12 @@ func router(w http.ResponseWriter, r *http.Request) {
 			} else {
 				handleLLDAPGroupsCreate(w, r)
 			}
+			return
+		// Bulk "add this group to many users" (card ecfdfc5b). Exact match,
+		// listed before the membership and generic group routes so the
+		// prefix cases can never swallow it.
+		case apiPath == "groups/lldap/bulk-add" && r.Method == "POST":
+			handleLLDAPBulkAddToGroup(w, r)
 			return
 		// Group membership has to be matched BEFORE the generic
 		// /groups/lldap/<id> case below. It used to sit after it, so
@@ -2225,6 +2377,78 @@ func handleLLDAPRemoveUserFromGroup(w http.ResponseWriter, r *http.Request) {
 	logAudit(w, "lldap-group", "user_removed", fmt.Sprintf("%d/%s", groupID, userID))
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{"ok": true, "groupId": groupID, "userId": userID})
+}
+
+// handleLLDAPBulkAddToGroup POST /api/groups/lldap/bulk-add (card ecfdfc5b)
+// {groupId, userIds}. Bulk counterpart of POST /groups/lldap/<id>/users/<uid>:
+// adds one LLDAP group to many users with per-user results, partial failure
+// reported 200-style like the Keycloak bulk actions. lldapMutate (not
+// lldapGraphQL) so GraphQL rejections surface, same as the single-user route.
+func handleLLDAPBulkAddToGroup(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		GroupID int      `json:"groupId"`
+		UserIDs []string `json:"userIds"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64*1024)).Decode(&body); err != nil {
+		writeAPIError(w, 400, "invalid JSON body: "+err.Error())
+		return
+	}
+	if body.GroupID <= 0 {
+		writeAPIError(w, 400, "groupId (positive number) required")
+		return
+	}
+	if len(body.UserIDs) == 0 {
+		writeAPIError(w, 400, "userIds (array of lldap user ids) required")
+		return
+	}
+	if len(body.UserIDs) > bulkUserLimit {
+		writeAPIError(w, 400, fmt.Sprintf("bulk limit is %d users per request", bulkUserLimit))
+		return
+	}
+
+	mutation := `mutation AddUserToGroup($userId: String!, $groupId: Int!) { addUserToGroup(userId: $userId, groupId: $groupId) { ok } }`
+	seen := map[string]bool{}
+	results := make([]bulkResult, 0, len(body.UserIDs))
+	succeeded := 0
+	for _, raw := range body.UserIDs {
+		userID := strings.TrimSpace(raw)
+		if userID == "" || seen[userID] {
+			continue
+		}
+		seen[userID] = true
+		res := bulkResult{ID: userID}
+		if _, err := lldapMutate(mutation, map[string]interface{}{"userId": userID, "groupId": body.GroupID}); err != nil {
+			res.Error = err.Error()
+		} else {
+			res.OK = true
+			succeeded++
+		}
+		results = append(results, res)
+	}
+	total := len(results)
+	if total == 0 {
+		writeAPIError(w, 400, "no usable userIds after validation")
+		return
+	}
+
+	logAudit(w, "lldap-group", "bulk_add", fmt.Sprintf("group %d: %d/%d ok: %s", body.GroupID, succeeded, total, strings.Join(keysOfResults(results), ",")))
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"ok":        succeeded == total,
+		"groupId":   body.GroupID,
+		"total":     total,
+		"succeeded": succeeded,
+		"failed":    total - succeeded,
+		"results":   results,
+	})
+}
+
+func keysOfResults(rs []bulkResult) []string {
+	out := make([]string, len(rs))
+	for i, r := range rs {
+		out[i] = r.ID
+	}
+	return out
 }
 
 func parseFloat(s string) (float64, bool) {
