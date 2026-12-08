@@ -2,6 +2,11 @@
 
 Change history for `docs/` — structural changes, audits, page additions/archives. Newest first. Curated by Nova; commit history under `git log -- docs/` has the full diff-level record.
 
+## 2026-12-08 — sandbox-portal ships (card `0f305290`)
+
+- New page `services/sandbox-portal.md` — self-service per-user sandbox UI/API at `sandbox.tools.becklab.cloud` (the only SSO-gated `*.tools` host).
+- `reference/user-sandbox-pattern.md`: portal is now the primary Create path; "Productize tenant creation" removed from Open work (replaced by kubeconfig hand-out); runbook + namespaces/micro + catalog counts updated (micro 21→22 Deployments, 20 IngressRoutes).
+
 ## 2026-12-08 — index rebuild + changelog (card `dbd9d1db`)
 
 - `index.md` rebuilt: new sections for research records, service pages, launch assets, audit reports; the previously unlinked runbook `memory-search-recovery.md`, `rbac-system.md`, `FILING-SYSTEM.md`, `Writing-Standard.md`, and four reference pages (`repo-inventory`, `security-audit-micro`, `business-plan`, `project-plans`) are now reachable from the index.

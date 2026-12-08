@@ -1290,3 +1290,72 @@ spec:
         emptyDir: {}
       - name: nginx-run
         emptyDir: {}
+---
+# sandbox-portal — self-service per-user sandbox UI/API (card 0f305290).
+# Needs rbac-sandbox-portal.yaml in the same kustomization (SA + scoped
+# ClusterRole + VAP fences). Image starts on :latest; CI digest-bump rewires
+# the digest after the first green build (docs/runbooks/image-digest-bump.md).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sandbox-portal
+  namespace: micro
+  labels:
+    app: sandbox-portal
+    service: micro
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sandbox-portal
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: sandbox-portal
+        service: micro
+    spec:
+      serviceAccountName: sandbox-portal
+      imagePullSecrets:
+      - name: ghcr-credentials
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: sandbox-portal
+        image: ghcr.io/yappingboy/sandbox-portal:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: PORT
+          value: '8080'
+        livenessProbe:
+          httpGet:
+            path: /api/health
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /api/health
+            port: 8080
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL

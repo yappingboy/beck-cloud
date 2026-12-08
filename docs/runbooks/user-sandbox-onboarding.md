@@ -4,6 +4,8 @@
 
 Create or destroy one per-user sandbox namespace (Tier S1). The design and the rules behind each step are in [Per-user sandbox pattern](../reference/user-sandbox-pattern.md).
 
+NOTE: Since 2026-12-08 the everyday path is self-service: [sandbox-portal](https://sandbox.tools.becklab.cloud) renders all of this for the signed-in user (create / start / stop / destroy). Keep using this runbook when the portal is down, when repairing a half-created tenant, or when a tenant needs something the portal does not model yet (custom catalog service, non-`<user>` naming).
+
 ## Prerequisites
 
 - `kubectl` cluster-admin access to the BeckCloud cluster.

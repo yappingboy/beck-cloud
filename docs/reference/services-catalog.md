@@ -608,7 +608,7 @@ Deployed via K3s manifest in `flux/infrastructure/media/swiparr.yaml`. The K3s l
 
 The audit (`docs/DOCS-AUDIT-2026-12-07.md`) found ~30 live workloads with no page here. They are real, public, and undocumented — write them up from the cluster, never from this list:
 
-- **`micro` (21 Deployments, `*.tools.becklab.cloud`)** — tools-hub, status-page, auth-micro, beckflow (+frontend), image-editor (frontend), knit-studio, knitting-slicer, editor (+frontend), markdown, fmt, hash, base64, qr, resize, short, echo, dns, cron, webhook, pricing → index in `docs/namespaces/micro.md`
+- **`micro` (22 Deployments, `*.tools.becklab.cloud`)** — tools-hub, status-page, auth-micro, beckflow (+frontend), image-editor (frontend), knit-studio, knitting-slicer, editor (+frontend), markdown, fmt, hash, base64, qr, resize, short, echo, dns, cron, webhook, pricing → index in `docs/namespaces/micro.md`. Exception: `sandbox-portal` (added 2026-12-08, card `0f305290`) has a page: `docs/services/sandbox-portal.md`.
 - **`supabase` (10 components)** — Kong/auth/REST/realtime/storage/imgproxy/meta/studio/minio + Postgres → `docs/namespaces/supabase.md`
 - **`webapps`** — dashy, admin-panel-api, admin-panel-frontend, emdr, services-page, searxng, searxng-valkey, tooljet, tooljet-postgres, sudoku-meals, role-enforcer, landing-page-gateway
 - **`media`** — audiobookshelf, calibre-web-automated, swiparr (documented below), mariadb

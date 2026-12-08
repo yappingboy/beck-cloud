@@ -1,0 +1,166 @@
+# RBAC + admission fences for sandbox-portal (card 0f305290).
+#
+# Model: the portal derives `user-<name>` from the SSO header and may only
+# ever touch that one namespace. The ClusterRole below grants exactly the
+# resource types the pattern renders; because plain RBAC cannot restrict
+# *which* namespaces a ClusterRole reaches or *which* namespace names may be
+# created, two ValidatingAdmissionPolicies (GA in this k3s 1.32) fence the
+# portal ServiceAccount specifically:
+#
+#   sandbox-portal-namespace-fence   — CREATE namespaces only matching
+#       ^user-<2..22 dns-label>$ AND labelled part-of=user-sandbox;
+#       DELETE namespaces only names matching the same shape.
+#   sandbox-portal-tenant-write-fence — writes to managed resource types only
+#       inside user-* namespaces; RoleBindings may only bind ClusterRole/admin.
+#
+# Proof commands live in apps-source/tools/sandbox-portal/README.md ("Fence
+# tests"). Re-run them after any RBAC/VAP edit or k8s upgrade.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sandbox-portal
+  namespace: micro
+  labels:
+    app: sandbox-portal
+    service: micro
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: sandbox-portal-provisioner
+  labels:
+    app: sandbox-portal
+rules:
+  # Tenant lifecycle. VAP fences the names create/delete may use.
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "create", "delete"]
+  # Pattern objects rendered per tenant (pattern doc component inventory).
+  - apiGroups: [""]
+    resources: ["resourcequotas", "limitranges", "serviceaccounts", "persistentvolumeclaims", "services"]
+    verbs: ["get", "list", "create"]
+  # Start/stop = merge-patch of spec.replicas; VAP fences the namespace.
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "create", "patch"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["rolebindings"]
+    verbs: ["get", "list", "create"]
+  # Binding ClusterRole/admin requires the bind privilege (escalation
+  # protection); resourceNames pins it to exactly that role.
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    resourceNames: ["admin"]
+    verbs: ["bind", "get"]
+  - apiGroups: ["cilium.io"]
+    resources: ["ciliumnetworkpolicies"]
+    verbs: ["get", "list", "create"]
+  - apiGroups: ["cert-manager.io"]
+    resources: ["certificates"]
+    verbs: ["get", "list", "create"]
+  - apiGroups: ["traefik.io"]
+    resources: ["ingressroutes"]
+    verbs: ["get", "list", "create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: sandbox-portal-provisioner
+  labels:
+    app: sandbox-portal
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: sandbox-portal-provisioner
+subjects:
+  - kind: ServiceAccount
+    name: sandbox-portal
+    namespace: micro
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: sandbox-portal-namespace-fence
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["namespaces"]
+        operations: ["CREATE", "DELETE"]
+  matchConditions:
+    # Fence applies to the portal's ServiceAccount only; every other
+    # identity (admins, flux, cert-manager) is untouched.
+    - name: portal-sa-only
+      expression: "request.userInfo.username == 'system:serviceaccount:micro:sandbox-portal'"
+  validations:
+    - expression: >-
+        request.operation == 'CREATE'
+          ? (object.metadata.name.matches('^user-[a-z0-9]([a-z0-9-]{0,20}[a-z0-9])?$')
+             && object.metadata.labels != null
+             && 'app.kubernetes.io/part-of' in object.metadata.labels
+             && object.metadata.labels['app.kubernetes.io/part-of'] == 'user-sandbox')
+          : oldObject.metadata.name.matches('^user-[a-z0-9]([a-z0-9-]{0,20}[a-z0-9])?$')
+      message: "sandbox-portal may only create/delete user-<2..22 char tenant> namespaces labelled app.kubernetes.io/part-of=user-sandbox"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: sandbox-portal-namespace-fence
+spec:
+  policyName: sandbox-portal-namespace-fence
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: sandbox-portal-tenant-write-fence
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["resourcequotas", "limitranges", "serviceaccounts", "persistentvolumeclaims", "services"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        resources: ["deployments"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+      - apiGroups: ["rbac.authorization.k8s.io"]
+        apiVersions: ["v1"]
+        resources: ["rolebindings"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+      - apiGroups: ["cilium.io"]
+        apiVersions: ["v2"]
+        resources: ["ciliumnetworkpolicies"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["v1"]
+        resources: ["certificates"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+      - apiGroups: ["traefik.io"]
+        apiVersions: ["v1alpha1"]
+        resources: ["ingressroutes"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+  matchConditions:
+    - name: portal-sa-only
+      expression: "request.userInfo.username == 'system:serviceaccount:micro:sandbox-portal'"
+  validations:
+    - expression: >-
+        request.namespace.startsWith('user-')
+        && (request.operation == 'DELETE'
+            || request.resource.resource != 'rolebindings'
+            || (object.roleRef.kind == 'ClusterRole'
+                && object.roleRef.name == 'admin'
+                && object.roleRef.apiGroup == 'rbac.authorization.k8s.io'))
+      message: "sandbox-portal may only write managed resources into user-* namespaces, and RoleBindings may only bind ClusterRole/admin"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: sandbox-portal-tenant-write-fence
+spec:
+  policyName: sandbox-portal-tenant-write-fence
+  validationActions: [Deny]

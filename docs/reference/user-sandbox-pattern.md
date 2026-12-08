@@ -33,7 +33,7 @@ S2 is frozen. Under the current Cilium stack, a gVisor pod leaks network policy:
 
 ## Component inventory
 
-The prototype manifests in `sandbox/prototype/` are the reference corpus. They are applied with `kubectl` and are deliberately **not** wired into Flux. GitOps owns cluster-wide policies and the service catalog. Per-user instances come from an operator or an API (requirement R6 in the memo).
+The prototype manifests in `sandbox/prototype/` are the reference corpus. They are applied with `kubectl` and are deliberately **not** wired into Flux. GitOps owns cluster-wide policies and the service catalog. Per-user instances come from an operator or an API (requirement R6 in the memo): today that is **sandbox-portal** (`https://sandbox.tools.becklab.cloud`, source `apps-source/tools/sandbox-portal/`, page `docs/services/sandbox-portal.md`), which renders exactly this pattern for the signed-in user. The hand-applied runbook stays valid for repair and for tenants created before/around the portal.
 
 | File | Resources | Purpose |
 |---|---|---|
@@ -160,7 +160,7 @@ Until one lands, treat sandbox users as mutually trusting.
 
 | Action | Method | Effect |
 |---|---|---|
-| Create | [Onboarding runbook](../runbooks/user-sandbox-onboarding.md) | New isolated tenant |
+| Create | [sandbox-portal](https://sandbox.tools.becklab.cloud) (self-service) or [onboarding runbook](../runbooks/user-sandbox-onboarding.md) (manual) | New isolated tenant |
 | Modify | kubectl against the tenant namespace | Quota or policy change takes effect immediately |
 | Reap idle | not implemented | Open decision: delete sandboxes idle for 7 days |
 | Destroy | `kubectl delete ns user-<name>` | Data destroyed immediately (Delete reclaim). Also revoke the user token. |
@@ -174,7 +174,7 @@ Prototype teardown reverses everything: `kubectl delete ns user-alice user-bob s
 | Fix the gVisor netstack datapath leak before enabling S2 | report F3 |
 | Per-tenant ingress authz (group plus role-enforcer, or allowed-usern) | report F4 |
 | Idle reaper with a grace period | memo sections R6 and 6 |
-| Productize tenant creation (admin-panel action or controller) instead of hand-applied YAML | memo section 5 |
+| Kubeconfig/token hand-out from the portal (still an admin task) | this doc, RBAC section |
 | Ansible role for the runsc node install before adding a second gVisor node | `sandbox/prototype/40-runtimeclass-gvisor.yaml` header |
 | Decide internet egress: full HTTP(S) or package-mirror allow list | memo section 6 |
 

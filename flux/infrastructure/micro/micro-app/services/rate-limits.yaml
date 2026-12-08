@@ -246,3 +246,19 @@ spec:
     average: 300
     burst: 120
     period: 60s
+---
+# sandbox-portal (card 0f305290): one page load ≈ a handful of asset/API
+# requests + a 10s status poll; roomy but not hub-sized.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: rate-limit-sandbox-portal
+  namespace: micro
+  labels:
+    app: sandbox-portal
+    service: micro
+spec:
+  rateLimit:
+    average: 120
+    burst: 60
+    period: 60s

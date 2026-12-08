@@ -30,3 +30,4 @@ spec:
     - echo.tools.becklab.cloud
     - pricing.tools.becklab.cloud
     - auth.tools.becklab.cloud
+    - sandbox.tools.becklab.cloud

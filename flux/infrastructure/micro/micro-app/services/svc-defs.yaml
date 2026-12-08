@@ -361,3 +361,21 @@ spec:
       targetPort: 8080
       protocol: TCP
       name: http
+---
+# sandbox-portal (card 0f305290)
+apiVersion: v1
+kind: Service
+metadata:
+  name: sandbox-portal-service
+  namespace: micro
+  labels:
+    app: sandbox-portal
+    service: micro
+spec:
+  selector:
+    app: sandbox-portal
+  ports:
+    - port: 8080
+      targetPort: 8080
+      protocol: TCP
+      name: http

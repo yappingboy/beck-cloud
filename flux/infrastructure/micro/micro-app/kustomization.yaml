@@ -4,6 +4,7 @@ resources:
 - auth-service.yaml
 - ingressroutes.yaml
 - middlewares.yaml
+- rbac-sandbox-portal.yaml
 - services/deployments.yaml
 - services/svc-defs.yaml
 - services/rate-limits.yaml

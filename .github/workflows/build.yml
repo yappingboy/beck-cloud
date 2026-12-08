@@ -160,6 +160,7 @@ jobs:
           - name: echo
           - name: pricing
           - name: status-page
+          - name: sandbox-portal
 
           # ---- static web apps ----
           - name: emdr

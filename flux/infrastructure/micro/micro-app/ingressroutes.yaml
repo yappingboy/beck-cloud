@@ -620,3 +620,42 @@ spec:
           port: 8080
   tls:
     secretName: tools-tls
+---
+# -----------------------------------------------------------
+# sandbox-portal — self-service user sandboxes
+# (sandbox.tools.becklab.cloud, card 0f305290)
+#
+# SSO on purpose here, unlike the open hub tools: the API derives each
+# caller's namespace from X-Auth-Request-User, which forwardAuth writes on
+# every authenticated request. Every route therefore sits behind
+# sso-dev-chain. Tenant provisioning rights are fenced cluster-side by
+# rbac-sandbox-portal.yaml (VAP), not by this edge.
+# -----------------------------------------------------------
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: sandbox-portal
+  namespace: micro
+  labels:
+    app: sandbox-portal
+    service: micro
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`sandbox.tools.becklab.cloud`)
+      kind: Rule
+      middlewares:
+        - name: security-headers
+          namespace: traefik
+        - name: rate-limit-sandbox-portal
+          namespace: micro
+        - name: micro-maxbody-default
+          namespace: micro
+        - name: sso-dev-chain
+          namespace: identity
+      services:
+        - name: sandbox-portal-service
+          port: 8080
+  tls:
+    secretName: tools-tls
