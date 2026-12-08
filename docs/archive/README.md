@@ -10,6 +10,7 @@ Files moved here during repo restructures. Kept for reference. Git history is th
 | `2026-05-29-jellyfin-jellyseerr-true-ssso.md` | `docs/plans/` | Superseded SSO approach |
 | `2026-05-30-jellyfin-oauth2proxy-plugin.md` | `docs/plans/` | Superseded SSO approach |
 | `DOCS-AUDIT-2026-07-20.md` | `docs/DOCS-AUDIT-2026-07-20.md` | Audit report — no longer needed alongside active docs |
+| `SSO-AUDIT-2026-08-21.md` | `docs/SSO-AUDIT.md` | Superseded by `docs/research/sso-coverage.md` (2026-12-01); archived 2026-12-08, card `dbd9d1db` |
 | `repo-restructure-plan.md` | `docs/archive/` (created during restructure) | Restructure plan — executed and archived |
 
 ## Removed Code

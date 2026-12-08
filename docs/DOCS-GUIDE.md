@@ -8,74 +8,40 @@ This file explains how the BeckCloud documentation is organized, formatted, and 
 
 ## Repository Structure
 
+Top level, current since the 2026-12-03 `apps-source` consolidation (full filing rules, naming conventions, and templates: [FILING-SYSTEM.md](FILING-SYSTEM.md); Flux manifest layout: [reference/flux-structure.md](reference/flux-structure.md)):
+
 ```
 beck-cloud/
 ├── README.md                    # Repo entry point — high-level overview
-├── ansible/                     # Bare-metal provisioning
-│   ├── ansible.cfg
-│   ├── requirements.yml
-│   ├── inventory/               # Host inventories
-│   ├── playbooks/               # Numbered playbooks (00-prereqs → 99-uninstall)
-│   │   └── templates/           # Jinja2 templates (sunbeam-manifest.)
-│   └── templates/               # Root-level templates (sops.yaml.j2)
-├── apps/                        # Application source code
-│   ├── gridspace/               # Gridspace Dockerfile + build
-│   ├── landing-page/            # Landing page Dockerfile, Python, JS
-│   └── user-invite/             # User provisioning app
+├── ansible/                     # Bare-metal provisioning (playbooks 00-prereqs → 99-uninstall)
+├── apps-source/                 # Application source trees (apps/, tools/, cadam-src/, …)
 ├── docs/                        # All documentation ← YOU ARE HERE
-│   ├── DOCS-GUIDE.md            # This file
-│   ├── DOCS-LIFECYCLE-POLICY.md # Documentation lifecycle management policy
-│   ├── index.md                 # Documentation index
-│   ├── keycloak-setup.md        # IdP federation setup guide
-│   ├── ansible/                 # Ansible-specific docs
-│   │   └── SOPS-ROTATION.md
-│   ├── brand/                   # Brand identity and website source
-│   │   ├── BRAND-GUIDE.md
-│   │   ├── COLORS.md
-│   │   ├── LOGO.md
-│   │   └── website/
-│   ├── reference/               # Auto-generated cluster docs (by Nova)
-│   │   ├── system-overview.md
-│   │   ├── services-catalog.md
-│   │   ├── namespace-descriptions.md
-│   │   ├── networking-ingress.md
-│   │   ├── storage-backups.md
-│   │   ├── gitops-automation.md
-│   │   └── security-suite.md
+│   ├── index.md                 # Documentation index (start here)
+│   ├── CHANGELOG.md             # Structural doc-change history
+│   ├── DOCS-GUIDE.md            # This guide
+│   ├── DOCS-LIFECYCLE-POLICY.md # Lifecycle management policy
+│   ├── FILING-SYSTEM.md         # Repo layout + naming conventions (source of truth)
+│   ├── Writing-Standard.md      # ASD-STE100 writing rules for all docs
+│   ├── ansible/                 # Ansible-layer docs (SOPS rotation)
+│   ├── archive/                 # Completed plans, removed code, superseded audits
+│   ├── brand/                   # Brand identity + website source
+│   ├── launch/                  # Phase 5 launch drafts + checklist (unpublished)
+│   ├── maintenance/             # Recurring SOPs
+│   ├── namespaces/              # One page per live namespace
+│   ├── openapi/                 # Public API specs
+│   ├── reference/               # Auto-generated cluster reference (by Nova)
+│   ├── research/                # Dated research + decision records
 │   ├── runbooks/                # Operational procedures
-│   │   ├── deployment-runbook.md
-│   │   └── procedures-runbook.md
-│   ├── maintenance/             # Maintenance SOPs
-│   │   └── MAINTENANCE-SOP.md
-│   └── archive/                 # Completed plans, removed code, audit reports
-├── flux/                        # Flux CD GitOps manifests
-│   ├── flux-system/             # Flux bootstrap
-│   ├── infrastructure/          # Infrastructure manifests (syncs every 1m)
-│   │   ├── flux-system/         # Flux Kustomization definitions
-│   │   ├── sources/             # HelmRepository definitions
-│   │   ├── controllers/         # Cilium, NVIDIA device plugin
-│   │   ├── configs/             # Storage classes, CoreDNS
-│   │   ├── csi-snapshotter/     # VolumeSnapshotClasses
-│   │   ├── cert-manager/        # cert-manager HelmRelease
-│   │   ├── cert-manager-config/ # ClusterIssuers
-│   │   ├── traefik/             # Traefik + middlewares + dashboard
-│   │   ├── identity/            # lldap, Keycloak, oauth2-proxy, SSO, email
-│   │   ├── security/            # Wazuh, Suricata, Trivy, Falco
-│   │   ├── crowdsec/            # Crowdsec LAPI + bouncer
-│   │   ├── monitoring/          # Prometheus, Grafana, Hubble
-│   │   ├── media/               # Jellyfin stack, downloaders
-│   │   ├── webapps/             # Affine, Bitwarden, Directus, HA.
-│   │   ├── opennebula/          # Sunstone
-│   │   ├── velero/              # Velero + MinIO
-│   │   ├── rbac/                # Cluster roles
-│   │   ├── gaming/              # Crafty Controller
-│   │   ├── 3dprinting/          # 3D printing stack
-│   │   └── gridspace/           # Gridspace apps
-│   └── apps/                    # User-facing apps (syncs every 5m)
-│       ├── toolbox/             # Build containers (Kaniko)
-│       └── user-invite/         # K8s manifests (source in apps/)
+│   ├── scripts/                 # Doc tooling (ste-check.py)
+│   ├── services/                # One page per catalogued service
+│   └── ux/                      # Account flows + wireframes
+├── flux/                        # Flux CD GitOps manifests (flux-system/, infrastructure/, apps/)
+├── sandbox/                     # Tier S1 user-sandbox prototype assets
+├── secrets/                     # SOPS/age key material — never commit values
 └── .sops.yaml                   # SOPS encryption config
 ```
+
+Docs are also indexed by category in [index.md](index.md); this guide defines the categories and formats, the index lists the pages.
 
 ---
 
@@ -108,7 +74,12 @@ These are **single-source-of-truth** documents. Each covers a specific domain:
 | Document | Purpose |
 |----------|---------|
 | `deployment-runbook.md` | Full bare-metal-to-running deployment guide |
+| `new-service-runbook.md` | Add a `micro`-namespace service end to end (doc-first workflow) |
+| `deploy-preview.md` | Validate build + deploy changes before they reach the cluster |
+| `image-digest-bump.md` | GHCR → Flux digest-bump pipeline |
 | `procedures-runbook.md` | Common ops tasks, troubleshooting, post-deploy checklist |
+| `user-sandbox-onboarding.md` | Create, verify, and destroy a per-user sandbox namespace |
+| `memory-search-recovery.md` | Restore agent memory search on the strata inference host |
 
 ### 3. Maintenance SOPs (`docs/maintenance/`)
 
@@ -154,6 +125,23 @@ These are **single-source-of-truth** documents. Each covers a specific domain:
 ### 7. Archive (`docs/archive/`)
 
 **Purpose:** Completed plans, removed code, and historical artifacts. Not referenced by active docs. See [Archive README](archive/README.md) for index.
+
+### 8. Service Pages (`docs/services/`)
+
+**Author:** Nova (design doc first, per "New Service: Documentation First" below)
+**Purpose:** One page per catalogued service — intended behavior, ports, PVCs, routes, SSO chain, live status. Dead-but-unapproved services keep their page with a `Status:` banner; deletion waits for kill-list sign-off (`docs/research/service-removal-approval-checklist.md`).
+
+### 9. Namespace Pages (`docs/namespaces/`)
+
+**Purpose:** One page per live namespace (except sandbox prototypes, covered by `reference/user-sandbox-pattern.md`). Index: `reference/namespace-descriptions.md`.
+
+### 10. Research & Decision Records (`docs/research/`)
+
+**Purpose:** Dated records — audits, proposals, decision memos. They age honestly: cite with their date, never quietly rewrite. Superseding a record links to the successor; the loser stays in place or moves to `archive/`.
+
+### 11. Launch & API Assets (`docs/launch/`, `docs/openapi/`)
+
+**Purpose:** Unpublished launch copy (never publish without Stephen's go-ahead) and public OpenAPI specs.
 
 ---
 
@@ -249,6 +237,7 @@ Update documentation when any of the following happen:
 4. **Configuration change** — SSO chains modified, middleware updated, DNS changed.
 5. **Infrastructure change** — New namespace, storage class, PV/PVC added or resized.
 6. **Incident resolved** — Update runbooks with lessons learned.
+7. **Structural docs change** — page added, archived, renamed, or re-indexed → one line in [CHANGELOG.md](CHANGELOG.md) in the same commit. Content refreshes do not need a changelog line.
 
 See [Documentation Lifecycle Policy](DOCS-LIFECYCLE-POLICY.md) for full lifecycle rules.
 

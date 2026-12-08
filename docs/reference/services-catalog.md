@@ -5,7 +5,7 @@
 
 > **Read this first.** This catalog lists services that the cluster does **not** run (SABnzbd, SpotWeb's app, Recyclarr, Homepage, Trivy Operator, the `llm` namespace, Toolbox/Kaniko). Each has been re-labelled below with the command that proves it is absent. Where this page and `docs/research/service-removal-inventory.md` disagree, the removal inventory wins — it is the freshest dead/alive truth.
 >
-> Live counts (2026-12-08, 13:40 UTC regen): 32 namespaces, 104 Deployments, 9 StatefulSets, 9 DaemonSets, 2 CronJobs, 12 HelmReleases, 57 Certificates, 5 Velero BackupSchedules, 74 public hostnames.
+> Live counts (2026-12-08, 17:00 UTC regen): 32 namespaces, 110 Deployments, 9 StatefulSets, 9 DaemonSets, 2 CronJobs, 12 HelmReleases, 57 Certificates, 5 Velero BackupSchedules, 74 public hostnames.
 
 ---
 
@@ -474,7 +474,7 @@ Do not resurrect `172.16.0.7:8088` or `rho` in docs or configs. Kill-list B7 cov
 
 See [Storage & Backups Deep Dive](storage-backups.md) for full details.
 
-- **Velero** v1.15.0 — **4** BackupSchedules (`velero-0`, `velero-1`, `velero-2`, `velero-3`; `kubectl get schedules.velero.io -A`)
+- **Velero** v1.15.0 — **5** BackupSchedules (`velero-0`…`velero-4`; `kubectl get schedules.velero.io -A`). Indices are positional and shuffle when the list changes — `velero-3` is the `files` schedule added 2026-12-08, `velero-4` the weekly full.
 - **MinIO** — S3-compatible storage backend, 200 GiB LVM PV
 - **node-agent** DaemonSet — filesystem backup on both nodes
 
@@ -584,11 +584,31 @@ Deployed via K3s manifest in `flux/infrastructure/media/swiparr.yaml`. The K3s l
 
 ---
 
+## Files Namespace (`files`) — Nextcloud (added 2026-12-08)
+
+> Greenfield file sync + share, card `686aa3f2`. Decision memo: `docs/research/nextcloud-vs-owncloud-decision.md` (ownCloud was never deployed — nothing to migrate). Manifests: `flux/infrastructure/files/` (its README is the run-book).
+
+| Property | Value |
+|----------|-------|
+| App | Nextcloud 35.0.3 — `docker.io/library/nextcloud:35.0-apache` |
+| Cron | `nextcloud-cron` Deployment runs `php cron.php` every 60 s (no system-cron sidecar) |
+| Database | PostgreSQL 17 (`nextcloud-db`, Service `files-db:5432`, 10 GiB local-path PVC) |
+| Cache | Valkey 8 (`nextcloud-redis`, Service `files-redis:6379`, ephemeral) |
+| Data PVC | `nextcloud-data` 100 GiB ← static PV `files-nextcloud-lvm` at `/mnt/media/files` on k3s-worker-1, **Retain** policy |
+| Route | `files.becklab.cloud` → IngressRoute `files` → Service `nextcloud:80` |
+| SSO | Whole route behind `sso-admin-chain` (Keycloak via oauth2-proxy at the edge). App-level OIDC (`user_oidc` app) and WebDAV/desktop-client route exceptions are open follow-ups — sync clients cannot pass the edge chain yet. |
+| Backups | Velero `velero-3` (03:00, 14-day TTL) + weekly full |
+| Placement | All pods pinned to worker `ip-192-168-100.11` |
+| Secrets | `flux/infrastructure/files/nextcloud/secret-sops.yaml` (sops/age) — DB password, initial admin credentials |
+| Status | ✅ Running — `docs/namespaces/files.md` |
+
+---
+
 ## Not yet documented (known coverage gap, 2026-12-08)
 
 The audit (`docs/DOCS-AUDIT-2026-12-07.md`) found ~30 live workloads with no page here. They are real, public, and undocumented — write them up from the cluster, never from this list:
 
-- **`micro` (19 Deployments, `*.tools.becklab.cloud`)** — tools-hub, status-page, auth-micro, beckflow (+frontend), knit-studio, knitting-slicer, editor (+frontend), markdown, fmt, hash, base64, qr, resize, short, echo, dns, cron, webhook, pricing → index in `docs/namespaces/micro.md`
+- **`micro` (21 Deployments, `*.tools.becklab.cloud`)** — tools-hub, status-page, auth-micro, beckflow (+frontend), image-editor (frontend), knit-studio, knitting-slicer, editor (+frontend), markdown, fmt, hash, base64, qr, resize, short, echo, dns, cron, webhook, pricing → index in `docs/namespaces/micro.md`
 - **`supabase` (10 components)** — Kong/auth/REST/realtime/storage/imgproxy/meta/studio/minio + Postgres → `docs/namespaces/supabase.md`
 - **`webapps`** — dashy, admin-panel-api, admin-panel-frontend, emdr, services-page, searxng, searxng-valkey, tooljet, tooljet-postgres, sudoku-meals, role-enforcer, landing-page-gateway
 - **`media`** — audiobookshelf, calibre-web-automated, swiparr (documented below), mariadb

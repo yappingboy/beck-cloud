@@ -427,7 +427,7 @@ Design constraints from the brand system: dark-mode-first, Ember Gold
 | `apps-source/apps/user-invite/README.md` | Invitation flow truth |
 | `apps-source/tools/auth-service/README.md` | auth-micro v2 verified contract |
 | `docs/keycloak-setup.md` | Realm, federation, groups claim setup |
-| `docs/SSO-AUDIT.md` | Earlier audit; per-service middleware inventory |
+| `docs/archive/SSO-AUDIT-2026-08-21.md` | Earlier audit, archived 2026-12-08; per-service middleware inventory. Fresh truth: `docs/research/sso-coverage.md` |
 | `docs/services/homepage.md`, `sso-redirect.md`, `logout-page.md` | Login handoff and logout pages |
 | `docs/brand/website/portal.html`, `profile/` | Current portal prototype |
 

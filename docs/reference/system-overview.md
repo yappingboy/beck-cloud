@@ -9,13 +9,13 @@
 
 ## Executive Summary
 
-BeckCloud is a self-hosted private cloud platform. It runs on bare metal hardware, virtualized through OpenNebula CE 7.2, hosting a K3s Kubernetes cluster managed via Flux CD GitOps. It provides SSO-authenticated access to roughly 60 user-facing applications — 84 Deployments/StatefulSets in the 10 app namespaces, published on 74 distinct `*.becklab.cloud` hostnames — covering media, monitoring, secrets, CMS, identity/mail, gaming, security, 3D printing, a `micro` tools platform, a self-hosted Supabase platform, storefront, and home automation. All services are exposed through Traefik with Let's Encrypt TLS.
+BeckCloud is a self-hosted private cloud platform. It runs on bare metal hardware, virtualized through OpenNebula CE 7.2, hosting a K3s Kubernetes cluster managed via Flux CD GitOps. It provides SSO-authenticated access to roughly 60 user-facing applications — 90 Deployments/StatefulSets in the 11 app namespaces, published on 74 distinct `*.becklab.cloud` hostnames — covering media, monitoring, secrets, CMS, identity/mail, gaming, security, 3D printing, a `micro` tools platform, a self-hosted Supabase platform, storefront, file sync (Nextcloud), and home automation. All services are exposed through Traefik with Let's Encrypt TLS.
 
 ### Key Numbers
 - **2 K3s nodes** — server `ip-172-16-0-20`, worker `ip-192-168-100-11`, Ubuntu 24.04.4 LTS
 - **Kubernetes v1.32.0+k3s1** with Cilium v1.17.0 (+ cilium-envoy) CNI
-- **31 namespaces** — 10 app namespaces, the rest platform/system plus empty leftovers pending the kill list
-- **104 Deployments, 9 StatefulSets, 9 DaemonSets, 2 CronJobs** cluster-wide (124 workload objects); **84** Deployments+StatefulSets inside the 10 app namespaces
+- **32 namespaces** — 11 app namespaces, the rest platform/system plus empty leftovers pending the kill list
+- **110 Deployments, 9 StatefulSets, 9 DaemonSets, 2 CronJobs** cluster-wide (130 workload objects); **90** Deployments+StatefulSets inside the 11 app namespaces
 - **12 HelmReleases** — cert-manager, cilium, crowdsec, falco, kube-prometheus-stack, oauth2-proxy, oauth2-proxy-media, supabase, traefik, trivy-operator, velero, wazuh. Two caveats: **there is no Homepage HelmRelease** (`home.becklab.cloud` is Dashy), and **`security/trivy-operator` reports Ready while running zero pods** (`docs/services/trivy-operator.md`)
 - **4 Flux Kustomizations** — `flux-system`, `infrastructure`, `apps`, `cert-manager-config`
 - **57 TLS certificates** via cert-manager + `letsencrypt-prod` (regenerated 2026-12-08 13:40 UTC)
@@ -23,7 +23,7 @@ BeckCloud is a self-hosted private cloud platform. It runs on bare metal hardwar
 - **74 unique `*.becklab.cloud` hostnames** — 98 Traefik IngressRoute rules plus 5 plain `Ingress` objects (`identity/oauth2-proxy`, `identity/oauth2-proxy-media`, `monitoring/kps-prometheus`, `monitoring/kps-alertmanager`, `security/wazuh-dashboard`). Grepping only IngressRoutes misses those five. (`user-alice/alice-sbx` was converted to an IngressRoute on 2026-12-08.)
 - **13 Ansible playbooks** — `00-prereqs` … `09-backup-media-nfs`, `10-sops-rotate`, `11-opennebula-ldap`, `99-uninstall`
 
-Regenerate these numbers instead of trusting this page — every figure above came from these commands on 2026-12-08:
+Regenerate these numbers instead of trusting this page — every figure above came from these commands on 2026-12-08, final regen 17:00 UTC (after the `files`/Nextcloud namespace and admin-panel deployments landed):
 
 ```bash
 kubectl get ns --no-headers | wc -l
@@ -118,13 +118,14 @@ Traefik v3.4.3 (NodePort :80/:443) ← Cert-manager + Let's Encrypt
 
 | Namespace | Purpose | Key Services | Status |
 |-----------|---------|--------------|--------|
-| `3dprinting` | 3D printing stack | Manyfold + `manyfold-db` + `manyfold-redis`, FDM Monster, Spoolman, OrcaSlicer (**broken**, A4), BumpMesh | ✅ Active — `docs/namespaces/3dprinting.md` |
+| `3dprinting` | 3D printing stack | Manyfold + `manyfold-db` + `manyfold-redis`, FDM Monster, Spoolman, OrcaSlicer (**broken**, A4), BumpMesh | ✅ Active — [3dprinting.md](../namespaces/3dprinting.md) |
 | `cadam` | Browser CAD | `cadam` @ `cadam.becklab.cloud` | ✅ Active — page added 2026-12-08 |
 | `cert-manager` | TLS automation | cert-manager, cainjector, webhook | ✅ Active |
 | `cilium-secrets` | Cilium ambient-mode secrets | — | ✅ System |
-| `cms` | *(empty — Directus actually runs in `webapps`)* | — | ⚠️ Empty, kill-list B6 — `docs/namespaces/cms.md` |
+| `cms` | *(empty — Directus actually runs in `webapps`)* | — | ⚠️ Empty, kill-list B6 — [cms.md](../namespaces/cms.md) |
 | `crowdsec` | WAF / IP reputation | crowdsec-lapi, crowdsec-agent (DS), Traefik bouncer middleware | ✅ Active |
-| `default` | K8s default | `kubernetes` API Service + stray endpoint-less `auth-micro` Service (B5) | ⚠️ Cleanup pending — `docs/namespaces/default.md` |
+| `default` | K8s default | `kubernetes` API Service + stray endpoint-less `auth-micro` Service (B5) | ⚠️ Cleanup pending — [default.md](../namespaces/default.md) |
+| `files` | File sync | Nextcloud 35.0.3 + Postgres 17 (`files-db`) + valkey (`files-redis`), `files.becklab.cloud` behind `sso-admin-chain` | ✅ Active (2026-12-08) — [files.md](../namespaces/files.md) |
 | `flux-system` | GitOps | Flux controllers + the 4 Kustomizations | ✅ Active |
 | `gaming` | Minecraft | Crafty Controller, NodePort 31337→25565 | ✅ Active |
 | `gridspace` | Custom 3D tools | Deployment `gridspace` behind three routes: `kiri`/`mesh`/`void.becklab.cloud` | ✅ Active |
@@ -132,19 +133,19 @@ Traefik v3.4.3 (NodePort :80/:443) ← Cert-manager + Let's Encrypt
 | `kube-node-lease` | Lease objects | — | ✅ System |
 | `kube-public` | Public ConfigMap | — | ✅ System |
 | `kube-system` | Core + CNI + **GPU** | cilium, cilium-operator, cilium-envoy, hubble-relay, hubble-ui, coredns, local-path-provisioner, metrics-server, **nvidia-device-plugin-daemonset** | ✅ Active |
-| `llama-cpp` | Retired in-cluster LLM | 3 orphan PVCs (`llama-models` 5 TiB RWX, `unsloth-home`, `unsloth-storage`) | ⚠️ Remnants, kill-list B7 — `docs/namespaces/llama-cpp.md` |
-| `media` | Media stack | 13 Deployments + `mariadb` + `nzbget-qs-watchdog`; see `docs/namespaces/media.md` | ⚠️ Active, with dead parts (spotweb route, orphan DB, broken Bazarr) |
-| `micro` | Single-purpose tools | 19 Deployments, `*.tools.becklab.cloud`, hub at `tools.becklab.cloud` | ✅ Active — `docs/namespaces/micro.md` |
+| `llama-cpp` | Retired in-cluster LLM | 3 orphan PVCs (`llama-models` 5 TiB RWX, `unsloth-home`, `unsloth-storage`) | ⚠️ Remnants, kill-list B7 — [llama-cpp.md](../namespaces/llama-cpp.md) |
+| `media` | Media stack | 13 Deployments + `mariadb` + `nzbget-qs-watchdog`; see [media.md](../namespaces/media.md) | ⚠️ Active, with dead parts (spotweb route, orphan DB, broken Bazarr) |
+| `micro` | Single-purpose tools | 21 Deployments, 19 IngressRoute objects, `*.tools.becklab.cloud`, hub at `tools.becklab.cloud` | ✅ Active — [micro.md](../namespaces/micro.md) |
 | `monitoring` | Observability | kps-operator, Grafana, Prometheus + Alertmanager StatefulSets, kube-state-metrics, node-exporter | ✅ Active |
-| `nvidia` | *(empty — device plugin lives in `kube-system`)* | — | ⚠️ Empty, kill-list B6 — `docs/namespaces/nvidia.md` |
+| `nvidia` | *(empty — device plugin lives in `kube-system`)* | — | ⚠️ Empty, kill-list B6 — [nvidia.md](../namespaces/nvidia.md) |
 | `opennebula` | Hypervisor UI proxy | IngressRoute + ClusterIP Service `opennebula-sunstone:2616`; Sunstone itself runs on `becklab`, not in-cluster | ✅ Active (no workload here) |
 | `sbx-probe` | Sandbox probe (Tier S1 prototype) | short-lived probe namespace | 🧪 Sandbox pattern, card `aba310a5` |
-| `security` | Detection stack | Wazuh manager master+worker, indexer, dashboard, agent DS; Falco DS; Suricata DS; `trivy-operator` HelmRelease with **no pods** | ⚠️ Active, Trivy dead — `docs/namespaces/security.md` |
+| `security` | Detection stack | Wazuh manager master+worker, indexer, dashboard, agent DS; Falco DS; Suricata DS; `trivy-operator` HelmRelease with **no pods** | ⚠️ Active, Trivy dead — [security.md](../namespaces/security.md) |
 | `shop` | Storefront | `dopamine-shop` @ `shop.becklab.cloud` | ✅ Active — page added 2026-12-08 |
-| `supabase` | Self-hosted Supabase | 10 components via `HelmRelease supabase/supabase`, single edge through Kong at `supabase.becklab.cloud` | ✅ Active — `docs/namespaces/supabase.md` |
-| `toolbox` | *(empty — Kaniko never deployed)* | Unreferenced manifests in `flux/apps/toolbox/build-dashboard/` | ⚠️ Kill-list B1 — `docs/namespaces/toolbox.md` |
+| `supabase` | Self-hosted Supabase | 10 components via `HelmRelease supabase/supabase`, single edge through Kong at `supabase.becklab.cloud` | ✅ Active — [supabase.md](../namespaces/supabase.md) |
+| `toolbox` | *(empty — Kaniko never deployed)* | Unreferenced manifests in `flux/apps/toolbox/build-dashboard/` | ⚠️ Kill-list B1 — [toolbox.md](../namespaces/toolbox.md) |
 | `traefik` | Edge | Traefik v3.4.3 | ✅ Active |
-| `trivy-system` | *(empty)* | — | ⚠️ Kill-list A2 — `docs/namespaces/trivy-system.md` |
+| `trivy-system` | *(empty)* | — | ⚠️ Kill-list A2 — [trivy-system.md](../namespaces/trivy-system.md) |
 | `user-alice`, `user-bob` | Per-user sandbox namespaces (Tier S1: ResourceQuota, LimitRange, CiliumNetworkPolicy, RBAC, SSO) | Jupyter per user | 🧪 Sandbox pattern, card `aba310a5` |
 | `velero` | Backups | velero, node-agent DS, MinIO | ✅ Active |
 | `webapps` | Consolidated webapps | Affine (server/postgres/redis), bitwarden-secrets-manager, dashy, directus, home-assistant, landing-page + landing-page-gateway, searxng + valkey, services-page, silex, sudoku-meals, tooljet + postgres, admin-panel-api/frontend, emdr, openclaw-gateway (Service → `172.16.0.22`) | ✅ Active |
@@ -159,6 +160,7 @@ Currently exposed via Traefik IngressRoutes:
 | `affine.becklab.cloud` | webapps | affine-server | Admin SSO |
 | `bw.becklab.cloud` | webapps | bitwarden-secrets-manager:80 | None (Vaultwarden auth) |
 | `cms.becklab.cloud` | webapps | directus:8055 | Admin SSO |
+| `files.becklab.cloud` | files | IngressRoute `files` → Service `nextcloud:80` | Admin SSO (`sso-admin-chain`; WebDAV/desktop-client exceptions are a follow-up) |
 | `grafana.becklab.cloud` | monitoring | kube-prometheus-stack-grafana:80 | Admin SSO |
 | `ha.becklab.cloud` | webapps | home-assistant | Admin SSO (no-auth-header variant) |
 | `hubble.becklab.cloud` | monitoring | IngressRoute `hubble-ui` → `hubble-ui` Service in `kube-system` | Admin SSO |

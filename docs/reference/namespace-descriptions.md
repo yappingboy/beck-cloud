@@ -1,44 +1,45 @@
 # Namespace Descriptions
 
-**Last updated:** 2026-12-08 (workboard card `359df783`) — live inventory added, `micro` corrected, dead entries marked  
+**Last updated:** 2026-12-08 (workboard cards `359df783`, `dbd9d1db`) — live inventory added, `micro` corrected, dead entries marked, `files` namespace included in the 17:00Z regen  
 **Scope:** Purpose and service inventory for each Kubernetes namespace
 
 ---
 
-## Live inventory — 31 namespaces (measured 2026-12-08)
+## Live inventory — 32 namespaces (measured 2026-12-08 17:00 UTC)
 
-`kubectl get ns --no-headers | awk '{print $1}' | sort` is the only list that cannot go stale. Detail pages live in `docs/namespaces/<name>.md`; where a page is missing, this file plus `docs/reference/system-overview.md#namespaces--purpose` carry it.
+`kubectl get ns --no-headers | awk '{print $1}' | sort` is the only list that cannot go stale. Detail pages live in `docs/namespaces/<name>.md`. Where a page is missing, this file plus `docs/reference/system-overview.md#namespaces--purpose` carry it.
 
 | Namespace | State | Page |
 |---|---|---|
-| `3dprinting` | 7 workloads | `docs/namespaces/3dprinting.md` |
-| `cadam` | 1 workload, new since last audit | `docs/namespaces/cadam.md` |
-| `cert-manager` | platform | `docs/namespaces/cert-manager.md` |
-| `cilium-secrets` | Cilium ambient-mode secrets | `docs/namespaces/cilium-secrets.md` |
-| `cms` | **empty** — `cms.becklab.cloud` is served by `webapps/directus` | `docs/namespaces/cms.md` |
-| `crowdsec` | WAF | `docs/namespaces/crowdsec.md` |
-| `default` | API Service + stray endpoint-less `auth-micro` | `docs/namespaces/default.md` |
-| `flux-system` | GitOps | `docs/namespaces/flux-system.md` |
-| `gaming` | Crafty/Minecraft | `docs/namespaces/gaming.md` |
-| `gridspace` | 1 Deployment behind 3 routes | `docs/namespaces/gridspace.md` |
-| `identity` | SSO + mail relay | `docs/namespaces/identity.md` |
+| `3dprinting` | 7 workloads | [3dprinting.md](../namespaces/3dprinting.md) |
+| `cadam` | 1 workload, new since last audit | [cadam.md](../namespaces/cadam.md) |
+| `cert-manager` | platform | [cert-manager.md](../namespaces/cert-manager.md) |
+| `cilium-secrets` | Cilium ambient-mode secrets | [cilium-secrets.md](../namespaces/cilium-secrets.md) |
+| `cms` | **empty** — `cms.becklab.cloud` is served by `webapps/directus` | [cms.md](../namespaces/cms.md) |
+| `crowdsec` | WAF | [crowdsec.md](../namespaces/crowdsec.md) |
+| `default` | API Service + stray endpoint-less `auth-micro` | [default.md](../namespaces/default.md) |
+| `files` | Nextcloud file sync at `files.becklab.cloud`, 4 workloads | [files.md](../namespaces/files.md) |
+| `flux-system` | GitOps | [flux-system.md](../namespaces/flux-system.md) |
+| `gaming` | Crafty/Minecraft | [gaming.md](../namespaces/gaming.md) |
+| `gridspace` | 1 Deployment behind 3 routes | [gridspace.md](../namespaces/gridspace.md) |
+| `identity` | SSO + mail relay | [identity.md](../namespaces/identity.md) |
 | `kube-node-lease`, `kube-public` | system | respective pages |
-| `kube-system` | core, CNI, **and the NVIDIA device plugin** | `docs/namespaces/kube-system.md` |
-| `llama-cpp` | **3 orphan PVCs, no workloads** | `docs/namespaces/llama-cpp.md` |
-| `media` | 14 workloads + watchdog CronJob | `docs/namespaces/media.md` |
-| `micro` | 19 workloads, `*.tools.becklab.cloud` | `docs/namespaces/micro.md` |
-| `monitoring` | observability | `docs/namespaces/monitoring.md` |
-| `nvidia` | **empty** — plugin is in `kube-system` | `docs/namespaces/nvidia.md` |
-| `opennebula` | route + Service only, Sunstone runs on the hypervisor | `docs/namespaces/opennebula.md` |
+| `kube-system` | core, CNI, **and the NVIDIA device plugin** | [kube-system.md](../namespaces/kube-system.md) |
+| `llama-cpp` | **3 orphan PVCs, no workloads** | [llama-cpp.md](../namespaces/llama-cpp.md) |
+| `media` | 14 workloads + watchdog CronJob | [media.md](../namespaces/media.md) |
+| `micro` | 19 workloads, `*.tools.becklab.cloud` | [micro.md](../namespaces/micro.md) |
+| `monitoring` | observability | [monitoring.md](../namespaces/monitoring.md) |
+| `nvidia` | **empty** — plugin is in `kube-system` | [nvidia.md](../namespaces/nvidia.md) |
+| `opennebula` | route + Service only, Sunstone runs on the hypervisor | [opennebula.md](../namespaces/opennebula.md) |
 | `sbx-probe`, `user-alice`, `user-bob` | 🧪 per-user sandbox prototype namespaces (Tier S1: quota, LimitRange, CiliumNetworkPolicy, RBAC, SSO) | sandbox pattern docs, card `aba310a5` |
-| `security` | Wazuh + Falco + Suricata; Trivy HelmRelease with no pods | `docs/namespaces/security.md` |
-| `shop` | `dopamine-shop`, new since last audit | `docs/namespaces/shop.md` |
-| `supabase` | 10 components via HelmRelease, new since last audit | `docs/namespaces/supabase.md` |
-| `toolbox` | **empty** — Kaniko never deployed | `docs/namespaces/toolbox.md` |
-| `traefik` | edge | `docs/namespaces/traefik.md` |
-| `trivy-system` | **empty** | `docs/namespaces/trivy-system.md` |
-| `velero` | backups | `docs/namespaces/velero.md` |
-| `webapps` | 19 workloads | `docs/namespaces/webapps.md` |
+| `security` | Wazuh + Falco + Suricata; Trivy HelmRelease with no pods | [security.md](../namespaces/security.md) |
+| `shop` | `dopamine-shop`, new since last audit | [shop.md](../namespaces/shop.md) |
+| `supabase` | 10 components via HelmRelease, new since last audit | [supabase.md](../namespaces/supabase.md) |
+| `toolbox` | **empty** — Kaniko never deployed | [toolbox.md](../namespaces/toolbox.md) |
+| `traefik` | edge | [traefik.md](../namespaces/traefik.md) |
+| `trivy-system` | **empty** | [trivy-system.md](../namespaces/trivy-system.md) |
+| `velero` | backups | [velero.md](../namespaces/velero.md) |
+| `webapps` | 19 workloads | [webapps.md](../namespaces/webapps.md) |
 
 **Namespaces that no longer exist** but still appear in old prose: `affine`, `bitwarden`, `email`, `homepage`, `landing`, `llm`, `spotweb`, `torrent`. Do not add them back to any page.
 
@@ -221,7 +222,7 @@ Custom 3D design tools.
 
 ### `micro`
 
-BeckCloud Micro — **19 Deployments** (not 13) exposed to the internet under `*.tools.becklab.cloud`, plus a hub. Full routing table: `docs/namespaces/micro.md`.
+BeckCloud Micro — **19 Deployments** (not 13) exposed to the internet under `*.tools.becklab.cloud`, plus a hub. Full routing table: [micro.md](../namespaces/micro.md).
 
 | Service | Purpose |
 |---------|----------|
@@ -274,6 +275,6 @@ User-facing apps managed separately from infrastructure with a 5-minute sync int
 | Service | Purpose |
 |---------|---------|
 | user-invite | User provisioning/invitation app |
-| toolbox | ⚠️ Kaniko build containers **never deployed** — namespace empty, `build-dashboard/` unreferenced (`docs/namespaces/toolbox.md`) |
+| toolbox | ⚠️ Kaniko build containers **never deployed** — namespace empty, `build-dashboard/` unreferenced ([toolbox.md](../namespaces/toolbox.md)) |
 | cadam | CADAM app manifests (deployed; `cadam.becklab.cloud`) |
 | manyfold/, webapps/ | Present on disk; check `flux/apps/kustomization.yaml` before assuming they apply |

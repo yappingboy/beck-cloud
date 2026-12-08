@@ -1,6 +1,6 @@
 # BeckCloud — Private Cloud Platform
 
-A production-grade homelab running on bare-metal hardware, virtualized through OpenNebula, hosting K3s Kubernetes with ~60 user-facing applications (84 app workloads, 74 public hostnames) managed entirely via Flux CD GitOps.
+A production-grade homelab running on bare-metal hardware, virtualized through OpenNebula, hosting K3s Kubernetes with ~60 user-facing applications (90 app workloads, 74 public hostnames) managed entirely via Flux CD GitOps.
 
 **Built by one. Running for all.**
 
@@ -20,7 +20,7 @@ Bare Metal (AlmaLinux 9)
   → RAID6 (14× 6TB SAS, ~78TB) + LVM
     → OpenNebula 7.2 (KVM hypervisor)
       → K3s v1.32 + Cilium (2 VMs: 1 master, 1 worker)
-        → Flux CD GitOps → 84 app workloads in 10 app namespaces (31 namespaces total)
+        → Flux CD GitOps → 90 app workloads in 11 app namespaces (32 namespaces total)
 ```
 
 ## Key Numbers
@@ -30,9 +30,9 @@ Measured against the live cluster on **2026-12-08**. These numbers drift every r
 | Metric | Value |
 |--------|-------|
 | Kubernetes | v1.32.0+k3s1 with Cilium v1.17.0 CNI, 2 nodes (server + worker), Ubuntu 24.04.4 |
-| Namespaces | 31 total; 10 host applications, the rest platform/system or empty-and-pending-cleanup |
-| App workloads | 84 Deployments + StatefulSets in app namespaces |
-| Cluster workloads | 104 Deployments, 9 StatefulSets, 9 DaemonSets, 2 CronJobs |
+| Namespaces | 32 total; 11 host applications, the rest platform/system or empty-and-pending-cleanup |
+| App workloads | 90 Deployments + StatefulSets in app namespaces |
+| Cluster workloads | 110 Deployments, 9 StatefulSets, 9 DaemonSets, 2 CronJobs |
 | Public hosts | 74 unique `*.becklab.cloud` hostnames over 98 IngressRoute rules + 5 plain Ingress objects |
 | HelmReleases | 12 (cert-manager, cilium, crowdsec, falco, kube-prometheus-stack, oauth2-proxy ×2, supabase, traefik, trivy-operator, velero, wazuh) |
 | Kustomizations | 4 (`flux-system`, `infrastructure`, `apps`, `cert-manager-config`) |

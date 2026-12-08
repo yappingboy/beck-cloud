@@ -2,7 +2,7 @@
 
 **Purpose:** Single-purpose "tools" microservices behind `*.tools.becklab.cloud`.
 
-**Scale (live, 2026-12-08):** 19 Deployments in namespace `micro`, 21 route rules. This is the largest app namespace by workload count and the one the docs covered least — this page is the index; individual tool docs are still missing (see the coverage gap at the bottom).
+**Scale (live, 2026-12-08 17:00 UTC regen):** 21 Deployments in namespace `micro`, 19 IngressRoute objects (`image-editor-frontend-deployment` is the newest addition). This is the largest app namespace by workload count and the one the docs covered least — this page is the index; individual tool docs are still missing (see the coverage gap at the bottom).
 
 **Routing pattern:** one hostname per tool, plus a hub.
 
