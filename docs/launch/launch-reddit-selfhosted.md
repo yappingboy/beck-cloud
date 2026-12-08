@@ -30,7 +30,7 @@ Long-time lurker, first launch post. I know how this sounds — stay with me, th
 
 - Bare metal: AlmaLinux 9, 14× 6TB SAS in RAID6 (~78TB usable) + LVM
 - OpenNebula 7.2 as the KVM hypervisor; K3s v1.32 + Cilium on 2 VMs
-- ~40 services across 15 namespaces, 100% Flux CD GitOps — no kubectl against prod, ever. CI builds images to GHCR and the pipeline commits the digest bump back to the repo; Flux reconciles. What's in git is what's running.
+- ~60 apps on one 2-node K3s cluster, 100% Flux CD GitOps — no kubectl against prod, ever. CI builds images to GHCR and the pipeline commits the digest bump back to the repo; Flux reconciles. What's in git is what's running.
 - Traefik for ingress with per-service rate-limit middlewares, cert-manager + Let's Encrypt (44 certs), Prometheus + Grafana, Velero + MinIO for backups, Keycloak for accounts
 - Each tool is a single static Go binary under 10MB, no CGO, non-root with a read-only rootfs, `/healthz` + `/metrics` built in. The whole tool namespace has CPU/memory quotas so nothing noisy can starve the media stack.
 

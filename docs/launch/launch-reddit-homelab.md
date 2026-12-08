@@ -28,7 +28,7 @@ The annual "what are you running" energy, but pointed at one thing: I took my ho
 - AlmaLinux 9 bare metal, 14× 6TB SAS in RAID6 — ~78TB usable on LVM (tolerates two disk failures, because single failure anxiety was ruining my weekends)
 - OpenNebula 7.2 as the KVM layer (yes, OpenNebula — it's Proxmox with a control plane you script, and I script everything)
 - K3s v1.32 + Cilium on 2 VMs on top
-- Everything GitOps through Flux CD — ~40 services across 15 namespaces. GitHub Actions builds containers to GHCR, commits the image digest bump back to the repo, Flux reconciles the cluster to it. If it's not in git, it doesn't exist.
+- Everything GitOps through Flux CD — ~60 apps on one 2-node K3s cluster. GitHub Actions builds containers to GHCR, commits the image digest bump back to the repo, Flux reconciles the cluster to it. If it's not in git, it doesn't exist.
 - Traefik ingress, cert-manager + Let's Encrypt (44 certs and counting), Prometheus + Grafana, Velero + MinIO backups (multi-schedule + weekly full), Keycloak SSO, SOPS + age for secrets
 - [SCREENSHOT: rack / Grafana / status page]
 

@@ -25,7 +25,7 @@ thing itself):**
 
 ---
 
-I run a homelab (AlmaLinux bare metal, 78TB RAID6, OpenNebula KVM, K3s + Cilium, ~40 services, all Flux GitOps) and I got tired of maintaining five tiny SaaS dependencies for my side projects. So I built the versions I wanted and pointed them at the public internet.
+I run a homelab (AlmaLinux bare metal, 78TB RAID6, OpenNebula KVM, K3s + Cilium, ~60 apps, all Flux GitOps) and I got tired of maintaining five tiny SaaS dependencies for my side projects. So I built the versions I wanted and pointed them at the public internet.
 
 15 services now live: hashing, URL shortener, base64/converters, markdown→HTML, image resize, scheduled HTTP jobs (cron), DNS/HTTP/TLS monitoring, webhook fan-out, YAML/JSON format+diff, QR generation, a browser image editor, a small workflow engine, a request inspector, and two knitting-chart tools.
 
@@ -48,7 +48,7 @@ $ curl -sS -X POST https://hash.tools.becklab.cloud/api/v1/hash \
 
 Paid tiers are $3–12/mo (10k–1M calls); first 10 founding members are 50% off for life. The money buys disks, not a second office.
 
-Obvious questions I'll answer quickly: "is it open source" — see open questions below; "why not run these yourself" — you absolutely can, that's why they're tiny single binaries, and half the audience for a URL shortener is people who don't want another container to babysit; "will it live" — the homelab runs ~40 services for myself already, the public tier is a namespace with quotas, not a startup on life support.
+Obvious questions I'll answer quickly: "is it open source" — see open questions below; "why not run these yourself" — you absolutely can, that's why they're tiny single binaries, and half the audience for a URL shortener is people who don't want another container to babysit; "will it live" — the homelab runs ~60 apps for myself already, the public tier is a namespace with quotas, not a startup on life support.
 
 Roast away — especially on what I should add to the edge security story before this post ages.
 
