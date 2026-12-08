@@ -1133,3 +1133,138 @@ spec:
           capabilities:
             drop:
             - ALL
+
+---
+# Restored 2026-12-08 (launch checklist card d092c980): the two browser-facing
+# nginx frontends were lost from the Flux-applied set during the services/
+# consolidation (they lived only in the unapplied legacy service-deployments.yaml).
+# IngressRoutes route / -> frontend services, /api/ -> API services.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: image-editor-frontend-deployment
+  namespace: micro
+  labels:
+    app: image-editor-frontend
+    service: micro
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: image-editor-frontend
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: image-editor-frontend
+        service: micro
+    spec:
+      imagePullSecrets:
+      - name: ghcr-credentials
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+      - name: nginx
+        image: ghcr.io/yappingboy/image-editor-frontend@sha256:8906b7767f7be879ebf9e7f189e615cd5742dab21c7842a4093ec5acf50a2cfd
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 8080
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: 25m
+            memory: 16Mi
+          limits:
+            cpu: 100m
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: beckflow-frontend-deployment
+  namespace: micro
+  labels:
+    app: beckflow-frontend
+    service: micro
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: beckflow-frontend
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: beckflow-frontend
+        service: micro
+    spec:
+      imagePullSecrets:
+      - name: ghcr-credentials
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: nginx
+        image: ghcr.io/yappingboy/beckflow-frontend@sha256:acdc7f578ed05e7a5fe3891354f11edb2b923f7795b4d9d5e4ac97e5ffe3b6a8
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 80
+          name: http
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: 25m
+            memory: 16Mi
+          limits:
+            cpu: 100m
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+            add:
+            - NET_BIND_SERVICE

@@ -225,11 +225,11 @@ metadata:
   name: editor-frontend-service
   namespace: micro
   labels:
-    app: editor
+    app: image-editor-frontend
     service: micro
 spec:
   selector:
-    app: editor
+    app: image-editor-frontend
   ports:
     - port: 8080
       targetPort: 8080
@@ -242,11 +242,11 @@ metadata:
   name: beckflow-frontend-service
   namespace: micro
   labels:
-    app: beckflow
+    app: beckflow-frontend
     service: micro
 spec:
   selector:
-    app: beckflow
+    app: beckflow-frontend
   ports:
     - port: 80
       targetPort: 80
