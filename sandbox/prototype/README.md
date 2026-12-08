@@ -2,7 +2,9 @@
 
 Static manifests proving the isolation design from
 `docs/research/user-sandbox-isolation.md`; results + caveats in
-`docs/research/user-sandbox-prototype-report.md`.
+`docs/research/user-sandbox-prototype-report.md`. The pattern to copy per new
+tenant is `docs/reference/user-sandbox-pattern.md`; the create/destroy procedure
+is `docs/runbooks/user-sandbox-onboarding.md`.
 
 ```
 00-users.yaml     namespaces + ResourceQuota + LimitRange + SA/RoleBinding (alice, bob)

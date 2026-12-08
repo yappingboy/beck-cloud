@@ -19,6 +19,7 @@ All documentation for the BeckCloud homelab infrastructure.
 - [Flux Structure Guide](reference/flux-structure.md) — How Flux manifests are organized
 - [Docs Staleness Audit 2026-12-07](DOCS-AUDIT-2026-12-07.md) — per-page verdicts + the 2026-12-08 erratum
 - [Security Suite](reference/security-suite.md) — Wazuh, Trivy, Suricata, Falco
+- [Per-User Sandbox Pattern](reference/user-sandbox-pattern.md) — Tier S1 tenant design: quotas, network policy, RBAC, SSO edge (covers `user-alice`, `user-bob`, `sbx-probe`)
 
 ### Runbooks & Procedures
 - [Deployment Runbook](runbooks/deployment-runbook.md) — Bare-metal to running system
@@ -26,6 +27,7 @@ All documentation for the BeckCloud homelab infrastructure.
 - [Deploy Preview & Dry-Run](runbooks/deploy-preview.md) — Validate build+deploy changes before they hit the cluster
 - [Image Digest Bump Pipeline](runbooks/image-digest-bump.md) — GHCR → Flux digest flow
 - [Procedures & Runbook](runbooks/procedures-runbook.md) — Common ops tasks, troubleshooting, post-deploy checklist
+- [User Sandbox Onboarding](runbooks/user-sandbox-onboarding.md) — Create, verify, and destroy a per-user sandbox namespace
 
 ### Setup Guides
 - [Keycloak + LLDAP Setup](keycloak-setup.md) — Full IdP federation configuration
