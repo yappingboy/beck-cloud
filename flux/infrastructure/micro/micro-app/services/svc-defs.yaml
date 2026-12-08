@@ -339,3 +339,25 @@ spec:
       targetPort: 8080
       protocol: TCP
       name: http
+---
+# Alias for the pre-consolidation API name: the pinned image-editor-frontend
+# image has proxy_pass http://image-editor-api:8080 baked into its nginx conf.
+# External /api/ traffic goes straight to editor-service via the IngressRoute;
+# remove this alias only together with an image rebuild that renames the upstream.
+apiVersion: v1
+kind: Service
+metadata:
+  name: image-editor-api
+  namespace: micro
+  labels:
+    app: editor
+    service: micro
+    aliases: legacy-frontend-upstream
+spec:
+  selector:
+    app: editor
+  ports:
+    - port: 8080
+      targetPort: 8080
+      protocol: TCP
+      name: http

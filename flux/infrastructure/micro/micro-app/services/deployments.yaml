@@ -1163,6 +1163,7 @@ spec:
         app: image-editor-frontend
         service: micro
     spec:
+      automountServiceAccountToken: false
       imagePullSecrets:
       - name: ghcr-credentials
       securityContext:
@@ -1177,6 +1178,11 @@ spec:
         ports:
         - containerPort: 8080
           name: http
+        volumeMounts:
+        - name: nginx-cache
+          mountPath: /var/cache/nginx
+        - name: nginx-run
+          mountPath: /var/run
         readinessProbe:
           httpGet:
             path: /
@@ -1201,6 +1207,11 @@ spec:
           capabilities:
             drop:
             - ALL
+      volumes:
+      - name: nginx-cache
+        emptyDir: {}
+      - name: nginx-run
+        emptyDir: {}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -1226,6 +1237,7 @@ spec:
         app: beckflow-frontend
         service: micro
     spec:
+      automountServiceAccountToken: false
       imagePullSecrets:
       - name: ghcr-credentials
       securityContext:
@@ -1242,6 +1254,11 @@ spec:
         ports:
         - containerPort: 80
           name: http
+        volumeMounts:
+        - name: nginx-cache
+          mountPath: /var/cache/nginx
+        - name: nginx-run
+          mountPath: /var/run
         readinessProbe:
           httpGet:
             path: /
@@ -1268,3 +1285,8 @@ spec:
             - ALL
             add:
             - NET_BIND_SERVICE
+      volumes:
+      - name: nginx-cache
+        emptyDir: {}
+      - name: nginx-run
+        emptyDir: {}
