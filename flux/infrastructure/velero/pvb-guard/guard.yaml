@@ -1,0 +1,262 @@
+# orphan-pvb-guard — durable fix for card 636e5bc2 (workboard).
+#
+# Why: velero v1.15.0 leaves PodVolumeBackup CRs behind whenever a Backup
+# ends through the "timed out waiting for all PodVolumeBackups to complete"
+# path (PartiallyFailed). PVBs whose parent Backup is terminal (or gone) and
+# whose own phase is empty get requeued by node-agent forever: it logs
+# `msg="PodVolumeBackup starting"` (~200 lines/min observed 2026-12-10) and
+# silently drops them without ever setting a phase. With one data-path worker,
+# that hot loop plus any long upload starves live volume backups and wedges
+# schedules. Manual recovery (memory/2026-12-07.md) is: delete terminal-parent
+# PVBs, roll node-agent. This guard automates only the safe step 1.
+#
+# Policy per run (every 15 min):
+#   DELETE a PVB when all of:
+#     - its phase is empty (never Completed/Failed/InProgress PVBs)
+#     - age > MIN_AGE_SECONDS (default 3600, the card's "older than 1h")
+#     - its parent Backup (label velero.io/backup-name) is missing, or its
+#       phase is Completed/PartiallyFailed/Failed
+#   Never touches PVBs whose parent is still InProgress (legit queue — today's
+#   live case is a 10.5T first-backfill holding the single worker; deleting
+#   queued children would just PartiallyFail a healthy backup).
+#   EVENT "OrphanPVBSwept" (Warning) when anything was deleted, so the sweep
+#   is visible without reading Job logs.
+#   EVENT "PVBQueueStarved" (Warning) when a PVB has been InProgress longer
+#   than STARVE_SECONDS (default 7200): one upload hogging the only worker
+#   behind a still-live parent — informational, recovery is human (wait it
+#   out, or delete the wedged Backup per runbook).
+#   Idempotent, stdlib-only Python against the K8s REST API (same pattern as
+#   media/nzbget/qs-watchdog.yaml — no kubectl image; bitnami/kubectl tags are
+#   unreliable per the velero HelmRelease CRD-job comment).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pvb-guard
+  namespace: velero
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pvb-guard
+  namespace: velero
+rules:
+  - apiGroups: ["velero.io"]
+    resources: ["backups", "podvolumebackups"]
+    verbs: ["get", "list"]
+  - apiGroups: ["velero.io"]
+    resources: ["podvolumebackups"]
+    verbs: ["delete"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pvb-guard
+  namespace: velero
+subjects:
+  - kind: ServiceAccount
+    name: pvb-guard
+    namespace: velero
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pvb-guard
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pvb-guard
+  namespace: velero
+data:
+  orphan_pvb_guard.py: |
+    #!/usr/bin/env python3
+    """Sweep orphan PodVolumeBackups (card 636e5bc2). Stdlib only."""
+    import json
+    import os
+    import ssl
+    import sys
+    import time
+    import urllib.error
+    import urllib.request
+    from datetime import datetime, timezone
+
+    NS = "velero"
+    API = "https://kubernetes.default.svc"
+    TOKEN_PATH = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+    CA_PATH = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+    MIN_AGE = int(os.environ.get("MIN_AGE_SECONDS", "3600"))
+    STARVE = int(os.environ.get("STARVE_SECONDS", "7200"))
+    DRY = os.environ.get("DRY_RUN", "").lower() == "true"
+    TERMINAL = ("Completed", "PartiallyFailed", "Failed")
+
+
+    def log(msg):
+        print(time.strftime("%Y-%m-%dT%H:%M:%SZ ", time.gmtime()) + msg,
+              flush=True)
+
+
+    def api(method, path, body=None):
+        req = urllib.request.Request(API + path, method=method,
+                                     headers={"Authorization": "Bearer " +
+                                              open(TOKEN_PATH).read()})
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            req.add_header("Content-Type", "application/json")
+        ctx = ssl.create_default_context(cafile=CA_PATH)
+        try:
+            with urllib.request.urlopen(req, data=data, timeout=30,
+                                        context=ctx) as resp:
+                return resp.getcode(), json.loads(resp.read() or b"{}")
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read() or b"{}")
+        except Exception as exc:  # noqa: BLE001 - log, non-zero exit
+            log("API %s %s failed: %r" % (method, path, exc))
+            sys.exit(1)
+
+
+    def age_seconds(ts):
+        if not ts:
+            return 0
+        try:
+            dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        except ValueError:
+            return 0
+        return (datetime.now(timezone.utc) - dt).total_seconds()
+
+
+    def emit_event(reason, message):
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000000Z")
+        name = "pvb-guard.%d" % time.time()
+        _, out = api("POST", "/api/v1/namespaces/%s/events" % NS, {
+            "apiVersion": "v1", "kind": "Event",
+            "metadata": {"name": name, "namespace": NS},
+            "involvedObject": {"kind": "ServiceAccount", "name": "pvb-guard",
+                               "namespace": NS, "apiVersion": "v1"},
+            "reason": reason, "message": message, "type": "Warning",
+            "source": {"component": "pvb-guard"},
+            "firstTimestamp": now, "lastTimestamp": now, "count": 1,
+        })
+        log("event %s emitted" % reason)
+
+
+    def main():
+        code, bl = api("GET", "/apis/velero.io/v1/namespaces/%s/backups"
+                       % NS + "?limit=500")
+        if code != 200:
+            log("cannot list backups: %s" % str(bl)[:200])
+            sys.exit(1)
+        parents = {b["metadata"]["name"]:
+                   b.get("status", {}).get("phase", "")
+                   for b in bl.get("items", [])}
+        code, pl = api("GET", "/apis/velero.io/v1/namespaces/%s/"
+                       "podvolumebackups" % NS + "?limit=1000")
+        if code != 200:
+            log("cannot list pvbs: %s" % str(pl)[:200])
+            sys.exit(1)
+        pvbs = pl.get("items", [])
+        deleted, skipped_live, starved = [], 0, []
+        for p in pvbs:
+            name = p["metadata"]["name"]
+            phase = p.get("status", {}).get("phase", "")
+            parent = p["metadata"].get("labels", {}).get(
+                "velero.io/backup-name", "")
+            if phase == "InProgress":
+                started = p.get("status", {}).get("startTimestamp", "")
+                if age_seconds(started) > STARVE:
+                    starved.append(name)
+            if phase != "":
+                continue  # Completed/Failed/InProgress never swept
+            if age_seconds(p["metadata"]["creationTimestamp"]) <= MIN_AGE:
+                continue
+            parent_phase = parents.get(parent, "__missing__")
+            if parent_phase == "__missing__" or parent_phase in TERMINAL:
+                deleted.append((name, parent, parent_phase))
+            else:
+                skipped_live += 1
+        log("pvbs=%d sweep_candidates=%d skipped_live_parent=%d starved=%d"
+            % (len(pvbs), len(deleted), skipped_live, len(starved)))
+        for name, parent, parent_phase in deleted:
+            if DRY:
+                log("DRY: would delete %s (parent %s phase %r)"
+                    % (name, parent, parent_phase))
+                continue
+            code, out = api("DELETE", "/apis/velero.io/v1/namespaces/%s/"
+                            "podvolumebackups/%s" % (NS, name))
+            log("delete %s -> %s" % (name, code))
+            if code not in (200, 204, 404):
+                log("delete failed: %s" % str(out)[:200])
+        if deleted and not DRY:
+            emit_event("OrphanPVBSwept",
+                       "pvb-guard deleted %d orphan PVB(s) with "
+                       "terminal/missing parent Backups (older than %ss): %s"
+                       % (len(deleted), MIN_AGE,
+                          ", ".join(n for n, _, _ in deleted)[:1024]))
+        if starved:
+            emit_event("PVBQueueStarved",
+                       "PVB(s) InProgress longer than %ss — one restic upload"
+                       " likely holds the single node-agent worker: %s"
+                       % (STARVE, ", ".join(starved)[:1024]))
+        log("done dry_run=%s" % DRY)
+
+
+    main()
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pvb-guard
+  namespace: velero
+  labels:
+    app.kubernetes.io/name: pvb-guard
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: 3600
+      activeDeadlineSeconds: 300
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: pvb-guard
+        spec:
+          serviceAccountName: pvb-guard
+          restartPolicy: Never
+          containers:
+            - name: guard
+              image: python:3.12-alpine
+              command: ["python3", "/app/orphan_pvb_guard.py"]
+              # Flip to "true" to make the guard report-only (default is
+              # sweep). DRY_RUN=true was used for the rollout verification.
+              env:
+                - name: MIN_AGE_SECONDS
+                  value: "3600"
+                - name: STARVE_SECONDS
+                  value: "7200"
+                - name: DRY_RUN
+                  value: "false"
+              # Explicit resources: the velero-limits LimitRange would
+              # otherwise default this container to 500m/512Mi, and the tiny
+              # requests keep velero-quota untouched (Dec 07 LimitRange trap).
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 100m
+                  memory: 96Mi
+              volumeMounts:
+                - name: script
+                  mountPath: /app
+                  readOnly: true
+          volumes:
+            - name: script
+              configMap:
+                name: pvb-guard

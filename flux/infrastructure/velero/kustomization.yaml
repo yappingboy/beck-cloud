@@ -7,4 +7,5 @@ resources:
   - namespace.yaml
   - minio
   - velero-app
+  - pvb-guard
   - limits.yaml
