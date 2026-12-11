@@ -120,6 +120,8 @@ spec:
   - kind: Rule
     match: Host(`silex.becklab.cloud`)
     middlewares:
+    - name: inline-script-csp-override
+      namespace: traefik
     - name: security-headers
       namespace: traefik
     - name: sso-admin-chain

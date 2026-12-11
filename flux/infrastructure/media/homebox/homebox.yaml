@@ -103,6 +103,8 @@ spec:
     - name: homebox
       port: 7745
     middlewares:
+    - name: inline-script-csp-override
+      namespace: traefik
     - name: security-headers
       namespace: traefik
     - name: sso-admin-chain

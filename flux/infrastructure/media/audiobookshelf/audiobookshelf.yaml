@@ -103,6 +103,8 @@ spec:
   routes:
   - match: Host(`audio.becklab.cloud`) && (PathPrefix(`/audiobookshelf/api`) || PathPrefix(`/audiobookshelf/hls`) || PathPrefix(`/audiobookshelf/socket.io`) || PathPrefix(`/audiobookshelf/share`) || PathPrefix(`/audiobookshelf/public`) || PathPrefix(`/audiobookshelf/healthcheck`) || PathPrefix(`/healthcheck`))
     middlewares:
+      - name: inline-script-csp-override
+        namespace: traefik
       - name: security-headers
         namespace: traefik
     kind: Rule
@@ -115,6 +117,8 @@ spec:
     - name: audiobookshelf
       port: 80
     middlewares:
+    - name: inline-script-csp-override
+      namespace: traefik
     - name: security-headers
       namespace: traefik
     - name: sso-media-chain

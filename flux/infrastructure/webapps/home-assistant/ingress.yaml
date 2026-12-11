@@ -13,6 +13,8 @@ spec:
     - kind: Rule
       match: Host(`ha.becklab.cloud`)
       middlewares:
+        - name: inline-script-csp-override
+          namespace: traefik
         - name: security-headers
           namespace: traefik
         - name: sso-admin-chain-no-auth-header
@@ -25,6 +27,8 @@ spec:
     - kind: Rule
       match: Host(`ha.becklab.cloud`) && PathPrefix(`/esphome`)
       middlewares:
+        - name: inline-script-csp-override
+          namespace: traefik
         - name: security-headers
           namespace: traefik
         - name: sso-admin-chain-no-auth-header
@@ -38,6 +42,8 @@ spec:
     # This is needed for the companion app / Lovelace websocket
     - kind: Rule
       middlewares:
+        - name: inline-script-csp-override
+          namespace: traefik
         - name: security-headers
           namespace: traefik
       match: Host(`ha.becklab.cloud`) && Path(`/api/websocket`)
@@ -49,6 +55,8 @@ spec:
     - kind: Rule
       match: Host(`ha.becklab.cloud`) && PathPrefix(`/mqtt`)
       middlewares:
+        - name: inline-script-csp-override
+          namespace: traefik
         - name: security-headers
           namespace: traefik
         - name: mqtt-strip-prefix

@@ -107,6 +107,8 @@ spec:
     - name: nzbget
       port: 6789
     middlewares:
+    - name: inline-script-csp-override
+      namespace: traefik
     - name: security-headers
       namespace: traefik
     - name: sso-admin-chain
