@@ -32,7 +32,11 @@ containers. Full root access. $3/mo."
   their OpenNebula user record; templates never embed keys.
 - NIC: shared `k3s-ext` vnet (br0 LAN bridge). ⚠️ Customer VMs are currently
   L2 neighbours of the homelab. **Do not sell to strangers until network
-  isolation lands.**
+  isolation lands.** Isolation design + per-tenant provisioning: see
+  `vps-network-isolation.md` (card `ab23ce7b`); tier-template NICs stay on
+  `k3s-ext` until the pilot proofs there pass.
+- Console: `GRAPHICS LISTEN="127.0.0.1"` since 2026-12-11 — VNC binds loopback
+  only; Sunstone console works via the localhost noVNC proxy on this AIO host.
 
 ## Applying / re-applying
 
@@ -97,8 +101,10 @@ Disk capacity is not the constraint (`vps-store` on `vg_tank`: ~5.1 TiB free;
   `GROW_ROOTFS` root expansion inside a booted VPS; if cloud-init ignores
   `GROW_ROOTFS`, add a growpart/resize2fs `START_SCRIPT` to the templates.
 - Quotas per customer group (`onegroup`), mapped to tier entitlements.
-- Network isolation: vrouter + per-customer private nets, or VLANs; expose
-  only SSH/ICMP + customer ports. Public IPv4 strategy (currently LAN-only).
+- Network isolation: **designed, partially applied** — per-tenant private
+  bridge + TurnKey vrouter, inbound default-deny, public IPv4 options table in
+  `vps-network-isolation.md`. Open there: pilot e2e, template NIC cutover,
+  public IPv4 decision (Stephen).
 - Billing/metering (`oneshowback` exists in 7.2; pricing/Stripe side is open).
 - Self-service portal or documented API for customers (business-plan #11
   estimates ~3 h for a start/stop/console dashboard).
@@ -112,3 +118,6 @@ Disk capacity is not the constraint (`vps-store` on `vg_tank`: ~5.1 TiB free;
 - 2026-12-11: base image + 4 tier templates created and shared; e2e boot
   test passed; playbook `12-one-vps-templates.yml` + this doc committed
   (card `bf84f218`).
+- 2026-12-11: network isolation designed (`vps-network-isolation.md`), VNC
+  hardened to loopback on 24–27, playbook `13-one-vps-tenant-net.yml`
+  authored (card `ab23ce7b`).

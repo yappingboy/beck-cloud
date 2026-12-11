@@ -1,0 +1,213 @@
+---
+# 13-one-vps-tenant-net.yml — provision ONE isolated VPS customer tenant
+#
+# Implements the design in docs/reference/vps-network-isolation.md (card
+# ab23ce7b): per-tenant private Linux bridge + TurnKey Service Virtual
+# Router (VM template 21, already on this host) doing DHCP, NAT egress and
+# the only inbound DNAT path. Customer VMs never touch br0/k3s-ext.
+#
+# ⚠️ STATUS 2026-12-11: authored from the audited design, NOT yet proven
+# end-to-end. Run the pilot (tenant=demo slot=99) and the proof checklist in
+# the design doc BEFORE selling or cutting tier-template NICs over. The
+# appliance-specific bits to watch: DHCP4 pool derivation on eth0 and the
+# START_SCRIPT rule order (appliance re-applies its own iptables at boot —
+# our rules are re-injected via START_SCRIPT, which runs after network up).
+#
+# Usage (one run per tenant):
+#   ansible-playbook -i inventory/hosts.yml playbooks/13-one-vps-tenant-net.yml \
+#     -e tenant=alice -e slot=1 -e tier_template=vps-small-tpl -e vm_name=vps-alice-01
+#
+# Creates (idempotently):
+#   • k3s-ext address range "vps-gw" 172.16.0.30-39 (router LAN IPs, one/run)
+#   • vnet cust-<tenant>  : private bridge onev<slot>, 10.77.<slot>.10-100,
+#                           GW 10.77.<slot>.1, DNS 1.1.1.1 8.8.8.8,
+#                           shared chgrp users 660
+#   • vrouter vr-<tenant> : NIC0 cust-<tenant> (.1), NIC1 k3s-ext (vps-gw AR),
+#                           TurnKey appliance context (ROUTER4+NAT4+DHCP4),
+#                           START_SCRIPT boundary: deny 10.77 -> RFC1918,
+#                           deny inter-tenant, accept established, DNAT
+#                           <router-lan-ip>:2200+slot -> guest .10:22
+#   • VM  vps-<tenant>-01 : clone of the chosen tier template pinned to the
+#                           tenant net (instantiates immediately; set
+#                           instantiate=false to only create the plumbing)
+#
+# Idempotency = grep-guards on object names; re-running with the same
+# tenant/slot is a no-op. Slot allocation is manual (see docs); keep a
+# tenant→slot ledger in the card/issue until the portal exists.
+
+- name: Provision an isolated VPS tenant network + router
+  hosts: hypervisor
+  become: true
+  gather_facts: false
+
+  vars:
+    one_auth:
+      ONE_AUTH: /var/lib/one/.one/one_auth
+    tenant: demo                  # -e tenant=alice
+    slot: 99                      # -e slot=1          -> net 10.77.<slot>.0/24, ssh port 2200+slot
+    tier_template: vps-micro-tpl  # -e tier_template=vps-small-tpl
+    vm_name: "vps-{{ tenant }}-01"
+    instantiate: true
+    vr_vm_template_id: 21         # TurnKey Service Virtual Router (image 23)
+    wan_vnet: k3s-ext
+    gw_ar_name: vps-gw            # router LAN IPs on k3s-ext
+    gw_ar_first: 172.16.0.30
+    gw_ar_size: 10
+    tenant_vnet: "cust-{{ tenant }}"
+    vr_name: "vr-{{ tenant }}"
+    tenant_bridge: "onev{{ slot }}"
+    tenant_net: "10.77.{{ slot }}"
+    ssh_port: "{{ 2200 | int + slot | int }}"
+
+  tasks:
+    - name: Verify OpenNebula API is reachable
+      ansible.builtin.command: onehost list
+      environment: "{{ one_auth }}"
+      changed_when: false
+
+    # ── router LAN pool (idempotent, additive AR on k3s-ext) ──────────────
+    - name: Check vps-gw AR exists on k3s-ext
+      ansible.builtin.command: onevnet show {{ wan_vnet }}
+      environment: "{{ one_auth }}"
+      register: gw_ar_check
+      failed_when: false
+      changed_when: false
+
+    - name: Add vps-gw AR (172.16.0.30-39) to k3s-ext
+      # AR template file style per OpenNebula docs; oneadmin-writable tmp.
+      ansible.builtin.copy:
+        dest: /var/tmp/vps-gw-ar{{ slot }}.rpc
+        mode: "0644"
+        content: |
+          AR = [
+            AR_ID    = "auto",
+            NAME     = "{{ gw_ar_name }}",
+            TYPE     = "IP4",
+            IP       = "{{ gw_ar_first }}",
+            SIZE     = "{{ gw_ar_size }}",
+            PARENT_NETWORK_AR_ID = "0"
+          ]
+      when: gw_ar_first not in gw_ar_check.stdout
+      # Note: if NAME-based ARs are unsupported by this build, drop NAME and
+      # rely on the IP range check; verify on pilot run.
+      register: gw_ar_file
+
+    - name: Apply vps-gw AR
+      ansible.builtin.shell: |
+        set -e
+        onevnet addar {{ wan_vnet }} /var/tmp/vps-gw-ar{{ slot }}.rpc \
+          || onevnet addar {{ wan_vnet }} 172.16.0.30 {{ gw_ar_size }}
+        rm -f /var/tmp/vps-gw-ar{{ slot }}.rpc
+      environment: "{{ one_auth }}"
+      when: gw_ar_first not in gw_ar_check.stdout
+
+    # ── tenant vnet (private bridge; customers never see br0) ─────────────
+    - name: Check tenant vnet exists
+      ansible.builtin.shell: onevnet list | grep -w {{ tenant_vnet }}
+      environment: "{{ one_auth }}"
+      register: tvnet_check
+      failed_when: false
+      changed_when: false
+
+    - name: Create tenant vnet cust-<tenant>
+      ansible.builtin.shell: |
+        set -e
+        cat <<EOF | onevnet create
+        NAME            = "{{ tenant_vnet }}"
+        VN_MAD          = "bridge"
+        BRIDGE_TYPE     = "linux"
+        BRIDGE          = "{{ tenant_bridge }}"
+        GATEWAY         = "{{ tenant_net }}.1"
+        DNS             = "1.1.1.1 8.8.8.8"
+        NETWORK_ADDRESS = "{{ tenant_net }}.0"
+        NETWORK_MASK    = "255.255.255.0"
+        SECURITY_GROUPS = "0"
+        AR = [ NAME = "guests", TYPE = "IP4", IP = "{{ tenant_net }}.10", SIZE = "91" ]
+        EOF
+      environment: "{{ one_auth }}"
+      when: tvnet_check.rc != 0
+
+    - name: Share tenant vnet with customers group (um- 660)
+      ansible.builtin.shell: |
+        set -e
+        vid=$(onevnet list -x | python3 -c 'import sys,xml.etree.ElementTree as ET;\
+        p=ET.fromstring(sys.stdin.read());\
+        print([n.findtext("ID") for n in p.iter("VIRTUAL_NETWORK") if n.findtext("NAME")=="{{ tenant_vnet }}"][0])')
+        onevnet chown $vid oneadmin users
+        onevnet chmod $vid 660
+      environment: "{{ one_auth }}"
+      when: tvnet_check.rc != 0
+
+    # ── vrouter definition + appliance VM ─────────────────────────────────
+    - name: Check tenant vrouter exists
+      ansible.builtin.shell: onevrouter list | grep -w {{ vr_name }}
+      environment: "{{ one_auth }}"
+      register: vr_check
+      failed_when: false
+      changed_when: false
+
+    - name: Write vrouter boundary script (runs as root in appliance each boot)
+      # Order matters: established first, then tenant->RFC1918 deny,
+      # inter-tenant deny, then the single sold-port DNAT+allow.
+      # Appliance's own INPUT policy stays whatever TurnKey ships (deny-by-
+      # default except its mgmt); we only touch nat + forward here.
+      ansible.builtin.copy:
+        dest: /var/tmp/vr-{{ tenant }}-rules.sh
+        mode: "0755"
+        content: |
+          #!/bin/bash
+          # vps boundary {{ tenant }} (slot {{ slot }}) - idempotent
+          T="10.77.{{ slot }}"
+          iptables -t nat -C PREROUTING -p tcp --dport {{ ssh_port }} \
+            -j DNAT --to-destination {{ tenant_net }}.10:22 2>/dev/null || \
+          iptables -t nat -I PREROUTING 1 -p tcp --dport {{ ssh_port }} \
+            -j DNAT --to-destination {{ tenant_net }}.10:22
+          iptables -C FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT \
+            2>/dev/null || \
+          iptables -I FORWARD 1 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+          iptables -C FORWARD -s {{ tenant_net }}.0/24 -d 10.0.0.0/8 -j DROP 2>/dev/null || \
+          iptables -I FORWARD 2 -s {{ tenant_net }}.0/24 -d 10.0.0.0/8     -j DROP
+          iptables -C FORWARD -s {{ tenant_net }}.0/24 -d 172.16.0.0/12 -j DROP 2>/dev/null || \
+          iptables -I FORWARD 3 -s {{ tenant_net }}.0/24 -d 172.16.0.0/12 -j DROP
+          iptables -C FORWARD -s {{ tenant_net }}.0/24 -d 192.168.0.0/16 -j DROP 2>/dev/null || \
+          iptables -I FORWARD 4 -s {{ tenant_net }}.0/24 -d 192.168.0.0/16 -j DROP
+          iptables -C FORWARD -d {{ tenant_net }}.0/24 -p tcp --dport 22 -j ACCEPT 2>/dev/null || \
+          iptables -I FORWARD 5 -d {{ tenant_net }}.0/24 -p tcp --dport 22 -j ACCEPT
+          exit 0
+      # TODO(pilot): DNAT on --dport alone also catches traffic aimed at the
+      # router's own ssh on that port; scope with -d <router LAN IP> once the
+      # VR lease is pinned onevnet addleases-style (pilot records the final
+      # rule form here before production tenants).
+    - name: Create vrouter definition + appliance VM
+      ansible.builtin.shell: |
+        set -e
+        cat <<'EOF' | onevrouter create
+        NAME = "{{ vr_name }}"
+        NIC  = [ NETWORK="{{ tenant_vnet }}", NETWORK_UNAME="oneadmin", IP="{{ tenant_net }}.1", MODEL="virtio" ]
+        NIC  = [ NETWORK="{{ wan_vnet }}",   NETWORK_UNAME="oneadmin", MODEL="virtio" ]
+        EOF
+        onetemplate instantiate {{ vr_vm_template_id }} --name "{{ vr_name }}" --vnet "{{ tenant_vnet }}" --vrouter "{{ vr_name }}" --context "TOKEN=YES,ONEAPP_VNF_ROUTER4_ENABLED=YES,ONEAPP_VNF_NAT4_ENABLED=YES,ONEAPP_VNF_NAT4_INTERFACES_OUT=eth1,ONEAPP_VNF_DHCP4_ENABLED=YES,ONEAPP_VNF_DHCP4_INTERFACES=eth0"
+      environment: "{{ one_auth }}"
+      when: vr_check.rc != 0
+      # SSH_PUBLIC_KEY comes from template 21's own context
+      # ($USER[SSH_PUBLIC_KEY] resolved to the requesting user) - do NOT
+      # override it here; passing it via --context inside this heredoc is a
+      # shell-expansion trap.
+      # NOTE: START_SCRIPT injection - context var values are too fiddly for
+      # long inline scripts; the appliance's context agent supports
+      # context-referenced files inconsistently across builds. Pilot: either
+      # inline the script into START_SCRIPT (escaped) or add a one-shot
+      # `onevm ssh {{ vr_name }} --command "bash -s < /var/tmp/vr-...sh"`
+      # step after RUNNING. Record the working form here.
+
+    # ── customer VM on the tenant net ─────────────────────────────────────
+    - name: Instantiate customer VM from tier template on tenant net
+      ansible.builtin.shell: |
+        set -e
+        onetemplate list --filter NAME={{ tier_template }} | grep -q {{ tier_template }}
+        onetemplate instantiate {{ tier_template }} --name "{{ vm_name }}" \
+          --vnet "{{ tenant_vnet }}"
+      environment: "{{ one_auth }}"
+      when: instantiate | bool
+      register: vm_inst
+      failed_when: vm_inst.rc != 0 and instantiate | bool
