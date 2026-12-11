@@ -28,7 +28,7 @@ declared fields alone could not answer "is this actually root?".
 
 ## Patches applied (values only, no live edits)
 
-Seven workloads across four HelmReleases. All seven were **already** running unrooted,
+Six workloads (seven containers) across three HelmReleases. All were **already** running unrooted,
 so adding `runAsNonRoot`/`allowPrivilegeEscalation` cannot break them; it stops a future
 image or values change from silently reverting them.
 
@@ -36,8 +36,11 @@ image or values change from silently reverting them.
 | --- | --- | --- |
 | monitoring/kube-prometheus-stack | `prometheus-node-exporter.containerSecurityContext` | node-exporter (uid 65534) |
 | kube-system/cilium | `hubble.ui.frontend.securityContext`, `hubble.ui.backend.securityContext` | hubble-ui (uid 1001) |
-| security/wazuh | `dashboard.securityContext` | wazuh-dashboard (uid 1000) |
 | supabase/supabase | `deployment.{auth,imgproxy,kong,minio}.securityContext` | auth 1000, imgproxy 999, kong 1001, minio 65532 |
+
+wazuh-dashboard was patched and verified rendering, then **reverted** — that release cannot take
+any upgrade at all, for a reason unrelated to securityContext. See
+[Why wazuh could not be released](#why-wazuh-could-not-be-released).
 
 Chart value keys were never guessed. Each was checked against the *installed* release
 (`helm get values -a`), and pod-vs-container placement was read out of the chart
@@ -45,7 +48,6 @@ templates pulled from the release secret, because the name is not a hint:
 wazuh `dashboard.securityContext` renders container-level, while wazuh `indexer.securityContext`
 feeds the same-named value into a **pod**-shaped block (`fsGroup`). Copying one key to the
 other would have produced an invalid `capabilities` under a podSecurityContext.
-
 Verified before commit by rebuilding each installed chart from its release secret and
 diffing `helm template` baseline vs patched: only the intended workload changed in each
 release, zero collateral diffs. Render-noise control: two *identical* baseline renders of
@@ -54,7 +56,54 @@ because `helm template` has no cluster access for the chart's `lookup`-based CA 
 DaemonSet/StatefulSet/Deployment objects were byte-identical between identical renders,
 so the workload diffs belong to the patch and nothing else.
 
+## Why wazuh could not be released
+
+The dashboard patch was correct and fully verified: rendered container securityContext
+`{runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, allowPrivilegeEscalation: false,
+capabilities: {drop: [ALL]}}`, and the pod ran at `uid=1000(wazuh-dashboard) gid=1000(wazuh-dashboard)`
+with the service endpoint live. It was still reverted, because **no** upgrade of this release can
+finish — the failure is in the chart's post-upgrade hook, not in anything the patch touched:
+
+```text
+Helm upgrade failed for release security/wazuh with chart wazuh@2.0.0:
+  post-upgrade hooks failed: 1 error occurred:
+  * job wazuh-indexer failed: BackoffLimitExceeded
+
+# from the hook job (securityadmin.sh):
+Will connect to wazuh-indexer:9200 ... done
+ERR: An unexpected SSLHandshakeException occured: Received fatal alert: certificate_unknown
+```
+
+Flux rolls the release back on each failure (`Remediated=True RollbackSucceeded`), and every
+rollback rewrites the dashboard Deployment, which restarts the dashboard pod. Leaving the patch
+in place therefore cost a dashboard restart roughly every 8 minutes for no security gain. Same
+fault and same mitigation as earlier commits `45dee04` ("security-init hook job fails on any helm
+upgrade (SSL certificate_unknown vs long-lived cluster certs)") and `658dc74`, so this is a
+regression of a known defect rather than a new one; it also blocks every future wazuh change.
+
+Root cause, from the secrets:
+
+```text
+# secret admin-tls — used by securityadmin.sh, does NOT chain to the cluster CA
+issuer=CN=wazuh-admin, O=Wazuh      subject=CN=wazuh-admin, O=Wazuh   (self-signed)
+sha1 42:F8:B7:93:85:09:59:CD:07:61:7F:32:9E:58:E0:9E:ED:40:CE:4A
+openssl verify -CAfile <indexer root-ca> admin.crt  -> fails
+
+# live indexer CA, read from the pod
+subject=CN=wazuh-indexer, O=Wazuh   notAfter=Jul 28 13:34:57 2027 GMT
+sha1 54:D8:64:5C:A1:20:29:D3:F9:29:72:6E:B2:19:86:BA:A8:8C:E6:86
+openssl verify -CAfile <indexer root-ca> dashboard.crt -> OK
+```
+
+Only the admin credential is off-CA, which is exactly the one the hook authenticates with. The
+certs here are manually managed (no cert-manager `Certificate` exists for wazuh PKI in the
+`security` namespace — only the ingress cert), so the fix is to reissue `admin-tls` signed by
+the indexer CA rather than to switch a value. Follow-up tracked separately; until then wazuh
+stays on the pre-patch securityContext and its `runAsNonRoot` gap remains open.
+
+
 ## Intentional root / capability exceptions
+
 
 Left alone on purpose. These are not oversights:
 
@@ -79,8 +128,7 @@ Left alone on purpose. These are not oversights:
 ## Two things that actually broke on apply (read before adding more)
 
 1. **`runAsNonRoot` is not enough when the image USER is a name.** supabase auth
-   (`supabase/gotrue`), `kong/kong` and `wazuh/wazuh-dashboard` all set a *named*
-   USER, so kubelet refuses to admit them:
+   (`supabase/gotrue`), `kong/kong` and `wazuh/wazuh-dashboard` all set a *named*   USER, so kubelet refuses to admit them:
    `container has runAsNonRoot and image has non-numeric user (kong), cannot verify
    user is non-root` → the new ReplicaSet sits in `CreateContainerConfigError`
    forever and the HelmRelease times out (`context deadline exceeded`) while the
@@ -104,7 +152,11 @@ Left alone on purpose. These are not oversights:
 1. **supabase db / studio / storage / realtime / meta / rest** run as uid 0. Unlike the four
    patched services there is no evidence they can run unrooted: the images assume root at
    startup. Needs per-service uid work plus a restore/upgrade drill, not a values one-liner.
-2. **crowdsec** — blocked by the chart, see above.
+2. **crowdsec** — blocked by the chart, see above. **security/wazuh dashboard** — patch ready,
+   release blocked by the broken security-init hook (see
+   [Why wazuh could not be released](#why-wazuh-could-not-be-released)). Re-land the commented
+   block in `wazuh-values.yaml` only after `admin-tls` is reissued under the indexer CA; fixing
+   that also unblocks every other wazuh change.
 3. **Non-chart workloads missing drop-ALL** are out of this card's "HelmRelease values" scope
    and should be picked up as raw-manifest work: `identity/audit-sync` (CronJob + its child
    Jobs), `velero/pvb-guard` (CronJob), `shop/dopamine-shop`,

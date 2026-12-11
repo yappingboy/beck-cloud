@@ -149,29 +149,29 @@ spec:
       
     dashboard:
       enabled: true
-      # --- card 7c921c2f: dashboard container had no securityContext at all --
-      # Effective uid probed at 1000 (from the image USER directive), so
-      # runAsNonRoot states what is already true; OpenSearch Dashboards is a
-      # Node process on 5601 and needs no capabilities. Container-level key
-      # confirmed in wazuh 2.0.0 templates/dashboard/deployment.yaml, where
-      # `.Values.dashboard.securityContext` renders among the container's own
-      # fields (next to livenessProbe/volumeMounts), NOT the pod spec.
-      # NOTE: this chart's `securityContext` key naming is inconsistent - the
-      # indexer feeds the same-named key into a podSecurityContext-shaped value
-      # (fsGroup), so this key must not be copied to indexer.*.
-      # runAsUser/runAsGroup pin the numeric id behind the image's named USER
-      # 'wazuh-dashboard' (probed: uid=1000 gid=1000). Without a numeric id,
-      # runAsNonRoot is unverifiable by kubelet and the pod never starts:
-      # "image has non-numeric user (wazuh-dashboard), cannot verify user is
-      # non-root". Same value the image already uses, so nothing moves.
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 1000
-        runAsGroup: 1000
-        allowPrivilegeEscalation: false
-        capabilities:
-          drop:
-            - ALL
+      # --- card 7c921c2f: dashboard securityContext patch REVERTED, not dropped --
+      # The patch itself was correct and did render (rev 10 ran the dashboard at
+      # uid=1000 gid=1000 with drop ALL). It cannot be released: ANY upgrade of
+      # this HelmRelease fails on the chart's security-init post-upgrade hook,
+      # Flux then rolls back, and the rollback churns the dashboard Deployment
+      # every ~8 min. Same fault and same mitigation as 45dee04 / 658dc74.
+      # Hook failure, verbatim from the wazuh-indexer hook job:
+      #   ERR: An unexpected SSLHandshakeException occured: Received fatal
+      #   alert: certificate_unknown
+      #   job wazuh-indexer failed: BackoffLimitExceeded
+      # Cause: secret admin-tls holds a SELF-SIGNED admin cert
+      # (issuer=CN=wazuh-admin, sha1 42:F8:B7:...:CE:4A) that does not chain to
+      # the live indexer CA (CN=wazuh-indexer, sha1 54:D8:64:...:E6:86), so the
+      # indexer rejects securityadmin.sh. dashboard-tls verifies fine against
+      # that CA, so only the admin credential is off-CA. Pre-existing; unrelated
+      # to securityContext work. Tracked for re-land once the hook is fixed.
+      # Ready-to-apply patch (verified rendering, keep for the re-land):
+      #   securityContext:
+      #     runAsNonRoot: true
+      #     runAsUser: 1000      # named USER 'wazuh-dashboard' is non-numeric,
+      #     runAsGroup: 1000     # so kubelet needs the id pinned explicitly
+      #     allowPrivilegeEscalation: false
+      #     capabilities: {drop: [ALL]}
       livenessProbe:
         periodSeconds: 20
         timeoutSeconds: 5

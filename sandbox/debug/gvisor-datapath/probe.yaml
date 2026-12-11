@@ -1,0 +1,70 @@
+# Debug harness for card b4902ff7: reproduce F3 (gVisor netstack datapath leak)
+# with an isolated copy of the sandbox baseline CNP so results match user-alice
+# but quota/leftovers can't interfere. TEMPORARY – delete when done.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sbx-probe
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: sandbox-baseline
+  namespace: sbx-probe
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEndpoints:
+        - {}
+  egress:
+    - toEndpoints:
+        - {}
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+            - port: "443"
+              protocol: TCP
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: probe-runc
+  namespace: sbx-probe
+spec:
+  enableServiceLinks: false
+  nodeSelector: { kubernetes.io/hostname: ip-192-168-100-11 }
+  containers:
+    - name: shell
+      image: nicolaka/netshoot:v0.13
+      command: ["sleep", "infinity"]
+      resources:
+        requests: { cpu: 50m, memory: 64Mi }
+        limits: { cpu: "1", memory: 512Mi }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: probe-runsc
+  namespace: sbx-probe
+spec:
+  runtimeClassName: gvisor
+  enableServiceLinks: false
+  nodeSelector: { kubernetes.io/hostname: ip-192-168-100-11 }
+  containers:
+    - name: shell
+      image: nicolaka/netshoot:v0.13
+      command: ["sleep", "infinity"]
+      resources:
+        requests: { cpu: 50m, memory: 64Mi }
+        limits: { cpu: "1", memory: 512Mi }
