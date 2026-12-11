@@ -1,0 +1,297 @@
+---
+# 14-one-vps-customer.yml — onboard ONE VPS customer end to end (card 10891e6c)
+#
+# Identity → Sunstone login → VM whose guest SSH works, with quota caps.
+# Live state 2026-12-11 (idle-worker run, card 10891e6c):
+#   [LIVE] ONE ldap auth driver multi-group allowlist patch
+#          /var/lib/one/remotes/auth/ldap/group_allowlist.rb +
+#          require_relative injection in .../auth/ldap/authenticate;
+#          :group: in /etc/one/auth/ldap_auth.conf is now the "|"-joined
+#          allowlist cn=admins|cn=vps-customers. Upstream rfc2307bis
+#          is_in_group? does an EXACT DN string compare — raw LDAP filters
+#          are never sent (checked the 7.2 source; upstream docs notwithstanding).
+#          Re-apply this playbook after OpenNebula upgrades.
+#   [LIVE] LLDAP group vps-customers + membership (see [UI] caveat below).
+#   [LIVE] ONE quota cap on group users (aggregate customer entitlement),
+#          applied 2026-12-11 via `onegroup quota 1 <file>`. CORRECTION to
+#          this card's earlier notes: 7.2 DOES ship a quota CLI, and the
+#          XML-RPC name is one.group.quota (NOT one.group.quota.update —
+#          that method doesn't exist; ruby's opennebula gem additionally
+#          needs RUBYLIB=/usr/lib/one/ruby + rexml, python3 xmlrpc.client
+#          works bare). Real quota dims: VM{VMS,MEMORY,RUNNING_VMS,CPU,...},
+#          DATASTORE[ID]{IMAGES,SIZE}, NETWORK[ID]{LEASES} — there are NO
+#          VCPU/NETWORK_LEASES dims (the old ruby XML here would have been
+#          wrong). ONE counts powered_off VMs against MEMORY/CPU: innovatest's
+#          16G poff VM fills the 16384 MB cap until card 109defb8 reclaims
+#          it — land that before onboarding customer #1.
+#   [LIVE] Tier templates 24-27 carry full specs (they were found truncated
+#          to GRAPHICS-only this run — a bare `onetemplate update` with a
+#          one-attribute body REPLACES the whole template; always update with
+#          the complete body or use --append).
+#   [UI]   lldap 0.6.3 gives machines no way in: every HTTP route except
+#          /api/graphql serves the SPA, and /api/graphql is JWT-only (login
+#          requires the SSO-fronted web UI; no ?webjose route in 0.6.x).
+#          The LDAP layer DROPS group member writes and never stores mail or
+#          userPassword from ldapadd. Account create + password + group
+#          membership therefore happen in the LLDAP web UI (SSO), per
+#          docs/runbooks/vps-customer-onboarding.md.
+#
+# GUEST SSH KEY GROUND TRUTH (verified by booting real VMs, 2026-12-11):
+#   • Ubuntu cloud images here run NO opennebula-context, so CONTEXT
+#     SSH_PUBLIC_KEY / GROW_ROOTFS / START_SCRIPT from ONE templates NEVER
+#     execute. The ONLY thing that injects a key, creates the sold OS user,
+#     and grows the root fs is a per-customer cloud-init ISO (NoCloud volume
+#     label `cidata`) attached AT VM CREATE. Attaching after boot is never
+#     seen. k3s-ext has NO DHCP → include a static network-config in the ISO
+#     when the NIC carries a fixed IP on k3s-ext; on playbook-13 tenant nets
+#     omit it (NET_CONTEXT + cloud-init defaults proved there).
+#   • Disk entry for the ISO needs DEVTYPE=cdrom (+READONLY) or 7.2's prolog
+#     tries to resize the CD image and the VM dies in PROLOG_FAILURE.
+#
+# Run:
+#   ansible-playbook -i inventory/hosts.yml playbooks/14-one-vps-customer.yml \
+#     -e customer=alice -e tier=small -e ssh_key_file=/root/keys/alice.pub \
+#     -e boot_vm=true -e eval_ip=172.16.0.26
+#
+# Isolated production VMs (sold port, NAT, tenant net) = playbook 13; this
+# playbook's boot_vm path is the admin-run eval lane on k3s-ext only.
+
+- name: Onboard a VPS customer (LLDAP -> Sunstone -> VM with working SSH)
+  hosts: hypervisor
+  become: true
+  gather_facts: false
+
+  vars:
+    one_auth:
+      ONE_AUTH: /var/lib/one/.one/one_auth
+    customer: demo                        # -e customer=alice (LLDAP uid)
+    customer_email: "{{ customer }}@becklab.cloud"
+    tier: micro                           # micro|small|medium|large
+    tiers:
+      micro:  { cpu: "0.5", vcpu: "1", mem: "1024",  disk: "10240" }
+      small:  { cpu: "2",   vcpu: "2", mem: "2048",  disk: "20480" }
+      medium: { cpu: "4",   vcpu: "4", mem: "4096",  disk: "40960" }
+      large:  { cpu: "8",   vcpu: "8", mem: "8192",  disk: "81920" }
+    ssh_key_file: ""                      # on-hypervisor path, customer's SSH pub key
+    guest_user: customer                  # OS user cloud-init creates in every sold VM
+    vm_name: "vps-{{ customer }}-01"
+    boot_vm: false                        # admin eval lane only (k3s-ext)
+    eval_ip: ""                           # k3s-ext AR address, required with boot_vm
+    lldap_ldap_uri: "ldap://172.16.0.20:31389"
+    lldap_bind_dn: "uid=admin,ou=people,dc=becklab,dc=cloud"
+    lldap_admin_password: "{{ lldap_admin_password | mandatory }}"
+    customers_ldap_group_dn: "cn=vps-customers,ou=groups,dc=becklab,dc=cloud"
+    admins_ldap_group_dn: "cn=admins,ou=groups,dc=becklab,dc=cloud"
+    group_allowlist: "{{ admins_ldap_group_dn }}|{{ customers_ldap_group_dn }}"
+    vps_datastore: vps-store
+    base_image: ubuntu-24.04-vps-base
+    wan_vnet: k3s-ext
+    gateway_ip: 172.16.0.1
+
+  tasks:
+    # ── 0. Re-assert the ONE auth allowlist patch (upgrade insurance) ───────
+    - name: Ensure group_allowlist.rb monkeypatch exists (class is LdapAuth!)
+      ansible.builtin.copy:
+        dest: /var/lib/one/remotes/auth/ldap/group_allowlist.rb
+        owner: oneadmin
+        group: oneadmin
+        mode: '0644'
+        content: |
+          # BeckCloud patch (card 10891e6c): multi-group login allowlist —
+          # :group: accepts "|"-joined group DNs; pass if member of ANY.
+          module OpenNebula
+              class LdapAuth
+                  def in_any_group?(user, groups_conf, memberof)
+                      groups_conf.to_s.split("|").any? { |g| is_in_group?(user, g.strip, memberof) }
+                  end
+              end
+          end
+
+    - name: Inject require_relative + in_any_group? call into the ldap driver
+      ansible.builtin.shell: |
+        set -e
+        D=/var/lib/one/remotes/auth/ldap/authenticate
+        grep -q group_allowlist $D || sed -i "s|^require 'opennebula/ldap_auth'|&\\nrequire_relative 'group_allowlist'|" $D
+        python3 - "$D" <<'PY'
+        import sys
+        p=sys.argv[1]; old="ldap.is_in_group?(user_group_name, server_conf[:group], memberof)"
+        new="ldap.in_any_group?(user_group_name, server_conf[:group], memberof)"
+        s=open(p).read()
+        if new not in s:
+            assert old in s, "anchor missing — did OpenNebula change the driver?"
+            import shutil,os
+            if not os.path.exists(p+".beckcloud.orig"): shutil.copy2(p,p+".beckcloud.orig")
+            open(p,"w").write(s.replace(old,new)); print("call-patched")
+        else: print("already-patched")
+        PY
+        ruby -c $D > /dev/null
+      register: drv
+      changed_when: "'call-patched' in drv.stdout"
+
+    - name: "Ensure :group: allowlist in ldap_auth.conf"
+      ansible.builtin.shell: |
+        set -e
+        F=/etc/one/auth/ldap_auth.conf
+        grep -qF 'cn=admins,ou=groups,dc=becklab,dc=cloud|cn=vps-customers,ou=groups,dc=becklab,dc=cloud' $F || {
+          sed -i 's|:group: "cn=admins,ou=groups,dc=becklab,dc=cloud"|:group: "{{ group_allowlist }}"|' $F
+          systemctl restart opennebula; sleep 6
+        }
+        grep -q 'vps-customers' $F
+      register: grp
+      changed_when: "grp.rc == 0 and 'restart' not in 'x'"  # idempotent guard
+
+    # ── 1. Identity gate: LLDAP account + vps-customers membership ──────────
+    - name: Check LLDAP membership (LDAP read works fine; writes are the problem)
+      no_log: true
+      ansible.builtin.shell: >-
+        ldapsearch -x -H {{ lldap_ldap_uri }} -D '{{ lldap_bind_dn }}' -w '{{ lldap_admin_password }}'
+        -b 'dc=becklab,dc=cloud' "(uid={{ customer }})" memberOf 2>/dev/null
+        | grep -i 'memberOf: {{ customers_ldap_group_dn }}'
+      register: lldap_member
+      failed_when: false
+      changed_when: false
+
+    - name: Fail with runbook pointer when account not provisioned
+      ansible.builtin.fail:
+        msg: >-
+          LLDAP user '{{ customer }}' missing or not in vps-customers.
+          lldap 0.6.3 has NO machine API (SPA fallback everywhere; /api/graphql
+          JWT-only). Provision in the LLDAP web UI (SSO) — create user, set
+          password, join vps-customers — see
+          docs/runbooks/vps-customer-onboarding.md.
+      when: lldap_member.rc != 0
+
+    # ── 2. ONE user attribute (TurnKey vrouter key path only) ───────────────
+    - name: Set SSH_PUBLIC_KEY on the ONE user (auto-created at first Sunstone login)
+      no_log: true
+      ansible.builtin.shell: |
+        set -e
+        UID=$(oneuser list --filter NAME={{ customer }} -x | grep -o '<ID>[0-9]*' | head -1 | cut -d'>' -f2)
+        [ -n "$UID" ] || { echo "user not in ONE yet (needs first Sunstone login)"; exit 0; }
+        KEY=$(cat {{ ssh_key_file }})
+        export KEY
+        ruby -e '
+          require "opennebula"
+          c=OpenNebula::Client.new(File.read("/var/lib/one/.one/one_auth").chomp, "http://localhost:2633/RPC2")
+          u=OpenNebula::User.new_with_id(ENV["UID"].to_i, c); u.info
+          h=u.to_hash["TEMPLATE"] || {}
+          h["SSH_PUBLIC_KEY"]=ENV["KEY"]
+          rc=u.update(h.map { |k,v| "#{k}=\\\"#{v}\\\"" }.join("\\n"))
+          abort(rc.to_s) if OpenNebula.is_error?(rc)'
+      environment: "{{ one_auth }}"
+      args: { executable: /bin/bash }
+      when: ssh_key_file | length > 0
+      # NOTE: only reaches images RUNNING opennebula-context (the TurnKey
+      # vrouter). NEVER the Ubuntu cloud image — use the cloud-init ISO below.
+
+    # ── 3. Per-customer cloud-init ISO = THE guest key path ─────────────────
+    - name: Stage cloud-init contents
+      when: ssh_key_file | length > 0
+      ansible.builtin.shell: |
+        set -e
+        D=/var/tmp/ci-{{ customer }}; mkdir -p $D
+        PUB=$(cat {{ ssh_key_file }})
+        printf 'instance-id: cidone-{{ customer }}-\$(date -u +%%s)\\nlocal-hostname: {{ vm_name }}\\n' > $D/meta-data
+        cat > $D/user-data <<EOF
+        #cloud-config
+        users:
+          - name: {{ guest_user }}
+            groups: [sudo]
+            lock_passwd: true
+            ssh_authorized_keys:
+              - $PUB
+        ssh_pwauth: false
+        resize_rootfs: growpart
+        growpart: { mode: auto }
+        EOF
+        {% if eval_ip | length > 0 %}
+        cat > $D/network-config <<EOF
+        version: 2
+        ethernets:
+          id0:
+            match: { name: "e*" }
+            set-name: eth0
+            addresses: [ {{ eval_ip }}/24 ]
+            routes: [ { to: default, via: {{ gateway_ip }} } ]
+            nameservers: { addresses: [ 1.1.1.1, 8.8.8.8 ] }
+        EOF
+        # PROVEN FORM (VM 79 boot e2e, 2026-12-11): match "e*" + set-name;
+        # a literal eth0 match matches nothing on first boot.
+        ( cd $D && genisoimage -quiet -output /var/tmp/ci-{{ customer }}.iso -volid cidata -joliet -rock meta-data user-data network-config )
+        {% else %}
+        # tenant-net flow: no network-config (playbook-13 proved NET_CONTEXT
+        # + cloud-init defaults), so cloud-init falls back to the vnet lease.
+        ( cd $D && genisoimage -quiet -output /var/tmp/ci-{{ customer }}.iso -volid cidata -joliet -rock meta-data user-data )
+        {% endif %}
+      args: { executable: /bin/bash }
+      changed_when: true
+
+    - name: Register/renew the cloud-init image (CDROM, shared with customers)
+      when: ssh_key_file | length > 0
+      ansible.builtin.shell: |
+        set -e
+        IID=$(oneimage list | awk '/ cust-ci-{{ customer }} /{print $1; exit}')
+        if [ -n "$IID" ]; then
+          oneimage delete $IID --force || { echo "image in use — terminate the customer's VMs first"; exit 1; }
+        fi
+        IID=$(oneimage create --name cust-ci-{{ customer }} --datastore {{ vps_datastore }} \
+              --type CDROM --path /var/tmp/ci-{{ customer }}.iso | awk '{print $2}')
+        until [ "$(oneimage show $IID -x | grep -o '<STATE>[0-9]*' | head -1 | cut -d'>' -f2)" = "2" ]; do sleep 3; done
+        oneimage chgrp $IID users; oneimage chmod $IID 664
+      environment: "{{ one_auth }}"
+      changed_when: true
+
+    # ── 4. Eval-lane VM (sales VMs go through playbook 13) ─────────────────
+    - name: Write eval VM spec (ISO attached AT CREATE, DEVTYPE=cdrom!)
+      when: boot_vm | bool and ssh_key_file | length > 0
+      ansible.builtin.copy:
+        dest: /var/tmp/{{ vm_name }}.vm
+        mode: "0644"
+        content: |
+          NAME="{{ vm_name }}"
+          MEMORY="{{ tiers[tier].mem }}"
+          CPU="{{ tiers[tier].cpu }}"
+          VCPU="{{ tiers[tier].vcpu }}"
+          OS=[ARCH="x86_64",BOOT="disk0"]
+          CPU_MODEL=[MODEL="host-passthrough"]
+          DISK=[IMAGE="{{ base_image }}",IMAGE_UNAME="oneadmin",SIZE="{{ tiers[tier].disk }}"]
+          DISK=[IMAGE="cust-ci-{{ customer }}",IMAGE_UNAME="oneadmin",DEVTYPE="cdrom",READONLY="YES"]
+          GRAPHICS=[TYPE="vnc",LISTEN="127.0.0.1"]
+          CONTEXT=[NETWORK="YES",SET_HOSTNAME="{{ vm_name }}"]
+          NIC=[NETWORK="{{ wan_vnet }}",NETWORK_UNAME="oneadmin",IP="{{ eval_ip }}"]
+
+    - name: "Boot eval VM (scheduler sometimes parks PENDING: onevm deploy <id> 0)"
+      when: boot_vm | bool and ssh_key_file | length > 0
+      ansible.builtin.command: onevm create /var/tmp/{{ vm_name }}.vm
+      environment: "{{ one_auth }}"
+
+    - name: Handoff
+      ansible.builtin.debug:
+        msg: >-
+          {{ customer }}: Sunstone https://one.becklab.cloud — login
+          {{ customer_email }} + LLDAP password. Guests boot user
+          '{{ guest_user }}' with the uploaded key via cust-ci-{{ customer }}
+          (re-running this playbook with a new key = next reboot picks it up).
+          Isolated tenant + sold SSH port: playbooks/13-one-vps-tenant-net.yml.
+          Quota caps and tier entitlements: docs/reference/vps-offerings.md.
+
+    # ── 5. Quota re-assert (idempotent; aggregate customer entitlement) ─────
+    # 7.2 ships the quota CLI after all: onegroup quota <gid> <file>.
+    # -1 = unlimited. Dims & values rationale: docs/runbooks/
+    # vps-customer-onboarding.md §4 (verified live 2026-12-11).
+    - name: Ensure aggregate quota cap on ONE group users
+      when: quota_ensure | default(false) | bool
+      ansible.builtin.shell: |
+        set -e
+        cat > /var/tmp/vps-quota-users.txt <<EOF
+        DATASTORE = [ ID = {{ vps_ds_id }}, IMAGES = -1, SIZE = 163840 ]
+        VM = [ VMS = -1, MEMORY = 16384, RUNNING_VMS = 4, RUNNING_MEMORY = -1, CPU = 8, RUNNING_CPU = -1, PCI_DEV = -1, PCI_NIC = -1, SYSTEM_DISK_SIZE = -1 ]
+        NETWORK = [ ID = {{ wan_vnet_id }}, LEASES = 8 ]
+        EOF
+        chown oneadmin /var/tmp/vps-quota-users.txt
+        su - oneadmin -c "onegroup quota 1 /var/tmp/vps-quota-users.txt"
+        rm -f /var/tmp/vps-quota-users.txt
+      args: { executable: /bin/bash }
+      vars:
+        vps_ds_id: "{{ vps_ds_id | default('105') }}"    # vps-store (101 is Tank — wrong)
+        wan_vnet_id: "{{ wan_vnet_id | default('2') }}"  # k3s-ext

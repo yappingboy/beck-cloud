@@ -7,6 +7,14 @@
 #   • Ensures ldap is in AUTH_MAD's AUTHN list
 #   • Configures /etc/one/auth/ldap_auth.conf to talk to LLDAP via NodePort
 #     (only users in the "admins" LDAP group can authenticate)
+#   • UPDATE 2026-12-11 (card 10891e6c): the live :group: is now a MULTI-GROUP
+#     allowlist "cn=admins,…|cn=vps-customers,…" — upstream rfc2307bis
+#     is_in_group? is an exact-DN string compare, so /var/lib/one/remotes/auth/
+#     ldap/group_allowlist.rb monkeypatches in in_any_group? (class is
+#     LdapAuth!). VPS customer access is managed by
+#     playbooks/14-one-vps-customer.yml, which re-asserts patch + allowlist.
+#     Sunstone login for customers also requires LLDAP-DB group membership
+#     (web UI or runbook sqlite fallback — LLDAP drops LDAP group writes).
 #   • Creates symlink for auto-user-creation on first login
 #   • Sets FireEdge :auth: opennebula so the web UI delegates to ONE auth
 #   • Restarts OpenNebula services

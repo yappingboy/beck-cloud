@@ -1,0 +1,141 @@
+# VPS Customer Onboarding — LLDAP → Sunstone → first VM
+
+Runbook for selling a BeckCloud VPS (business-plan revenue stream #11).
+Companion playbooks: `14-one-vps-customer.yml` (this flow), `13-one-vps-tenant-net.yml`
+(isolated tenant net + sold SSH port), `12-one-vps-templates.yml` (tier templates).
+Card 10891e6c, validated live 2026-12-11.
+
+## Architecture facts this runbook depends on (all verified 2026-12-11)
+
+1. **Sunstone login gating.** `/etc/one/auth/ldap_auth.conf` `:group:` is a
+   BeckCloud **allowlist patch** (`group_allowlist.rb`, `"|"`-joined DNs):
+   `cn=admins,…|cn=vps-customers,…`. Upstream OpenNebula 7.2 with
+   `rfc2307bis: true` compares the user's `memberOf` DNs against **one**
+   exact DN string — no raw LDAP filters are sent despite upstream docs.
+   Users passing the gate land in ONE group `users` (mapping_default 1);
+   existing admins keep their hand-placed ONE groups.
+   Proof a login works end-to-end without touching Sunstone:
+   ```bash
+   python3 -c "import sys,xml.sax.saxutils as s;print(f'<AUTHN><USERNAME>{s.escape(sys.argv[1])}</USERNAME><SECRET>{s.escape(sys.argv[2])}</SECRET></AUTHN>',end='')" \
+     'user@becklab.cloud' 'PASSWORD' | /var/lib/one/remotes/auth/ldap/authenticate
+   # success prints: ldap <urlencoded-user> <urlencoded-user-dn> <ONE group ids>
+   ```
+   2026-12-11: test-customer (vps-customers member) passed the group gate and
+   reached the password stage; wrong passwords are rejected with
+   `Bad user/password`; admins unaffected.
+
+2. **lldap 0.6.3 has NO machine API** (exhaustively probed 2026-12-11):
+   every HTTP route except `/api/graphql` serves the SPA; `/api/graphql`
+   answers 401 `WWW-Authenticate: Bearer` for every operation including
+   login mutations; the legacy `POST /api?webjose` login route no longer
+   exists. The LDAP layer **drops** group `member` writes (silently at add,
+   `Invalid DN syntax` at modify), never persists `mail`/`userPassword` from
+   `ldapadd`, and rejects RFC3062 pwd-modify (`PasswordModifyRequestBer`
+   parse error). ⇒ Account create, password set, and group membership go
+   through the **LLDAP web UI** (SSO-fronted https://lldap.becklab.cloud) —
+   a human step. One-time ask of Stephen, then he hands the account its
+   password; Nova never sees it.
+   ⚠ Group membership lives ONLY in the LLDAP DB (sqlite `memberships`).
+   Groups created via raw LDAP (e.g. `cn=vps-customers`) exist for reads but
+   have no member list. The offline fallback (used once, DB backed up first
+   to `/data/users.db.c108916.*`): scale lldap to 0, insert
+   `INSERT INTO memberships (user_id, group_id) VALUES ('<uid>', <gid>);`
+   via a one-off pod on PVC `lldap-data`, remove `users.db-wal/-shm`, scale
+   back up. Prefer the web UI; sqlite edits are identity-plane surgery.
+
+3. **Guest SSH keys do NOT come from ONE context** on sold images. The
+   Ubuntu 24.04 cloud image runs no opennebula-context, so `SSH_PUBLIC_KEY`,
+   `GROW_ROOTFS`, `START_SCRIPT` context never execute (this finally explains
+   the old "ssh as oneadmin/ubuntu fails immediately post-boot" mystery from
+   the bf84f218 e2e). Canonical mechanism: **per-customer cloud-init ISO**
+   (`-volid cidata`) attached **at VM create** with
+   `DISK=[ …, DEVTYPE="cdrom", READONLY="YES" ]` — omitting DEVTYPE gets
+   `PROLOG_FAILURE: Error resizing image`. cloud-init creates OS user
+   `customer` (sudo group, key-only), and `resize_rootfs: growpart` grows
+   the sold disk (GROW_ROOTFS was proven inert the same way).
+   `$USER[SSH_PUBLIC_KEY]` remains the key path for the **TurnKey vrouter**
+   (it runs confit) — set it on the ONE user too (playbook 14 step 2).
+   k3s-ext has **no DHCP**: k3s-ext eval VMs need a static `network-config`
+   in the ISO (netplan `match: { name: "e*" }` + `set-name` — matching a
+   literal `eth0` matches nothing on first boot). Tenant-net VMs (playbook
+   13, NET_CONTEXT) need none.
+
+4. **Quotas.** OpenNebula 7.2 **does ship a quota CLI** (`onegroup
+   quota|batchquota|defaultquota` — an earlier draft of this runbook and
+   playbook 14 claimed the opposite and hand-rolled XML-RPC with nonexistent
+   method names and fake dims like `VCPU`/`NETWORK_LEASES`; corrected live
+   2026-12-11). Aggregate customer entitlement (one shared cap across the
+   tier ladder, host has ~15 GiB free next to K3s until the Innovatest VMs
+   are reclaimed — see card 109defb8), applied to ONE group `users` and
+   verified live:
+
+   ```
+   DATASTORE = [ ID = 105, IMAGES = -1, SIZE = 163840 ]   # vps-store, NOT Tank(101)
+   VM = [ VMS = -1, MEMORY = 16384, RUNNING_VMS = 4, RUNNING_MEMORY = -1, CPU = 8, RUNNING_CPU = -1, PCI_DEV = -1, PCI_NIC = -1, SYSTEM_DISK_SIZE = -1 ]
+   NETWORK = [ ID = 2, LEASES = 8 ]                       # k3s-ext
+   ```
+
+   Apply: `onegroup quota 1 <file>` as oneadmin; `-1` = unlimited. Real
+   quota dims are MEMORY/CPU-shares/RUNNING_VMS + per-DS SIZE + per-NET
+   LEASES. `onegroup show 1` verification (2026-12-11): `MEMORY 16G/16G,
+   CPU 1.0/8.00, RUN VMS 0/4, DS 105 3.5G/160G, net 2 LEASES 1/8`.
+   ⚠ ONE counts powered_off VMs against MEMORY/CPU: innovatest's 16G poff
+   VM (VM 63) already consumes the whole 16384 MB cap — reclaim the
+   Innovatest VMs (card 109defb8) before onboarding customer #1, or their
+   first boot dies on quota.
+   Tier groups `vps-tier-micro/small/medium/large` (ONE 100–103) exist as
+   placeholders for per-customer caps (`oneuser chgrp` after sale); their
+   LLDAP DNs are already in the `:group:` allowlist for a future
+   tier-driven login path. Per-tier cap values hang on the billing
+   decision (card c07d1e82).
+
+5. **Template integrity.** A bare `onetemplate update <id> <file>` **replaces
+   the whole template** — templates 24–27 were found truncated to
+   `GRAPHICS=[LISTEN="127.0.0.1"]` on 2026-12-11 (the VNC hardening applied
+   that way; restored same run, card 10891e6c). Always send the full body,
+   or use `onetemplate update --append`.
+
+## Onboarding steps
+
+1. **LLDAP account** *(human, web UI)* — users.becklab… via SSO: add user
+   `<customer>`, email `<customer>@becklab.cloud`, set password (or enable
+   self-service reset), join group **vps-customers**.
+2. **First login** — customer signs in at https://one.becklab.cloud (FireEdge,
+   LDAP auth). ONE user auto-creates in group `users` (cloud view).
+3. **SSH key** — save the customer's public key on the hypervisor and run
+   playbook 14 (`-e customer=<uid> -e ssh_key_file=…`): registers
+   `cust-ci-<customer>` ISO image + sets the ONE user attribute (vrouter path).
+4. **Provision the VM** — sales: playbook 13 (tenant net, vrouter, sold port
+   `2200+slot`); admin eval: playbook 14 with `-e boot_vm=true -e eval_ip=…`.
+   Hand the customer: `ssh customer@<endpoint>`.
+5. **Bill** — tier price per business-plan #11; quota caps are group-wide,
+   per-customer metering is card c07d1e82 (decision pending).
+
+## Teardown / rotation
+
+- Rotate key: re-run playbook 14 with the new pub key → new ISO; takes
+  effect at next VM reboot (VM recreations pick it up immediately).
+- Offboard: terminate VMs → `oneimage delete cust-ci-<customer> --force` →
+  remove from ONE (`oneuser delete`) → disable in LLDAP UI.
+
+## Evidence (2026-12-11)
+
+- Allowlist patch + `:group:` allowlist: live, `ruby -c` clean, oned+fireedge
+  active, driver negative/positive proofs in card 10891e6c comments.
+- vps-customers group + test-customer member: LDAP `memberOf` verified.
+- Templates 24–27: restored full bodies (micro/small/medium/large specs +
+  loopback VNC), `onetemplate show` verified.
+- LLDAP DB backup: `/data/users.db.c108916.1796970022` (pre-edit snapshot).
+- Boot-level e2e of the cloud-init ISO path, proven by the follow-up
+  idle-worker run (VM 79 `vps-e2e-x`, k3s-ext 172.16.0.26, image
+  `cust-ci-e2e` attached AT CREATE with `DEVTYPE="cdrom",READONLY="YES"`):
+  `ssh customer@172.16.0.26` with the staged test key →
+  `uid=1000(customer) gid=1000(customer) groups=1000(customer),27(sudo)`,
+  `cloud-init status: done`, root fs `/dev/sda1 8.7G` on the sold 10 GiB
+  disk (grown from the ~2G base — cloud-init `resize_rootfs: growpart`
+  works, ONE `GROW_ROOTFS` does not). Test artifacts destroyed after the
+  proof: VM 79 terminated, `cust-ci-e2e` image deleted,
+  `/var/tmp/ci-cust*`, `vps-test-key*`, `vps-e2e-x.vm` removed.
+- FireEdge unit is `opennebula-fireedge.service` (enabled, node listening
+  on 0.0.0.0:2616) — `systemctl is-active fireedge` finds nothing and is a
+  misleading health check.
