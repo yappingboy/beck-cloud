@@ -159,8 +159,15 @@ spec:
       # NOTE: this chart's `securityContext` key naming is inconsistent - the
       # indexer feeds the same-named key into a podSecurityContext-shaped value
       # (fsGroup), so this key must not be copied to indexer.*.
+      # runAsUser/runAsGroup pin the numeric id behind the image's named USER
+      # 'wazuh-dashboard' (probed: uid=1000 gid=1000). Without a numeric id,
+      # runAsNonRoot is unverifiable by kubelet and the pod never starts:
+      # "image has non-numeric user (wazuh-dashboard), cannot verify user is
+      # non-root". Same value the image already uses, so nothing moves.
       securityContext:
         runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
         allowPrivilegeEscalation: false
         capabilities:
           drop:

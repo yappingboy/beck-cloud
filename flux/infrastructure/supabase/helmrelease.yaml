@@ -89,8 +89,19 @@ spec:
         # The remaining supabase services (db, studio, storage, realtime, meta,
         # rest) run as root today and are deliberately NOT changed here - see
         # docs/research/securitycontext-helm-audit.md.
+        #
+        # runAsUser/runAsGroup are NOT redundant with runAsNonRoot here: gotrue,
+        # kong and wazuh-dashboard set a *named* USER in their images, and kubelet
+        # rejects a runAsNonRoot container whose image USER is not numeric
+        # ("container has runAsNonRoot and image has non-numeric user (kong),
+        # cannot verify user is non-root" -> CreateContainerConfigError). Pinning
+        # the numeric ids the images already use (probed with `id` in the running
+        # containers) makes runAsNonRoot verifiable while leaving the runtime
+        # identity byte-identical.
         securityContext:
           runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
           allowPrivilegeEscalation: false
           capabilities:
             drop:
@@ -124,6 +135,8 @@ spec:
         enabled: true
         securityContext:
           runAsNonRoot: true
+          runAsUser: 65532   # image user 'nonroot'
+          runAsGroup: 65532
           allowPrivilegeEscalation: false
           capabilities:
             drop:
@@ -132,6 +145,8 @@ spec:
         enabled: true
         securityContext:
           runAsNonRoot: true
+          runAsUser: 999     # image user 'imgproxy'
+          runAsGroup: 999
           allowPrivilegeEscalation: false
           capabilities:
             drop:
@@ -140,6 +155,8 @@ spec:
         enabled: true
         securityContext:
           runAsNonRoot: true
+          runAsUser: 1001    # image user 'kong'
+          runAsGroup: 1001
           allowPrivilegeEscalation: false
           capabilities:
             drop:

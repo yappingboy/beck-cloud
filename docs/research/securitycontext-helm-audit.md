@@ -71,6 +71,29 @@ Left alone on purpose. These are not oversights:
   based images (see `s6-capabilities-crashloop` runbook) that must start as root to chown and
   setuid; `runAsNonRoot: true` puts them straight into CrashLoop. Documented exceptions.
 
+## Two things that actually broke on apply (read before adding more)
+
+1. **`runAsNonRoot` is not enough when the image USER is a name.** supabase auth
+   (`supabase/gotrue`), `kong/kong` and `wazuh/wazuh-dashboard` all set a *named*
+   USER, so kubelet refuses to admit them:
+   `container has runAsNonRoot and image has non-numeric user (kong), cannot verify
+   user is non-root` → the new ReplicaSet sits in `CreateContainerConfigError`
+   forever and the HelmRelease times out (`context deadline exceeded`) while the
+   old ReplicaSet keeps serving, so nothing looks broken from the outside.
+   Fix: pin `runAsUser`/`runAsGroup` to the numeric ids the image already uses
+   (probe with `kubectl exec <old-pod> -- id`): gotrue 1000/1000, kong 1001/1001,
+   wazuh-dashboard 1000/1000, imgproxy 999/999, minio 65532/65532.
+   imgproxy and minio were fine without it - their images use numeric USERs.
+   Always confirm the rollout, not just the rendered spec: a spec-level audit
+   passes while the pods never start.
+2. **Editing the cilium HelmRelease rolls the CNI agent.** Any values change bumps
+   the chart's hubble TLS checksum (leaf certs regenerate every render under the
+   existing CA), so `cilium-agent` pods restart on both nodes. Verified harmless
+   here - `cilium status` OK, zero x509 errors, `cilium-ca` byte-identical
+   (uid + sha256 unchanged) - but it is a cluster-wide network-datapath restart,
+   so do it deliberately, not as a drive-by, and check
+   `kubectl -n kube-system logs -l k8s-app=cilium | grep x509` afterwards.
+
 ## Still open (deliberately not touched here)
 
 1. **supabase db / studio / storage / realtime / meta / rest** run as uid 0. Unlike the four
