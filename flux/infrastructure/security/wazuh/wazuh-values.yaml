@@ -149,6 +149,22 @@ spec:
       
     dashboard:
       enabled: true
+      # --- card 7c921c2f: dashboard container had no securityContext at all --
+      # Effective uid probed at 1000 (from the image USER directive), so
+      # runAsNonRoot states what is already true; OpenSearch Dashboards is a
+      # Node process on 5601 and needs no capabilities. Container-level key
+      # confirmed in wazuh 2.0.0 templates/dashboard/deployment.yaml, where
+      # `.Values.dashboard.securityContext` renders among the container's own
+      # fields (next to livenessProbe/volumeMounts), NOT the pod spec.
+      # NOTE: this chart's `securityContext` key naming is inconsistent - the
+      # indexer feeds the same-named key into a podSecurityContext-shaped value
+      # (fsGroup), so this key must not be copied to indexer.*.
+      securityContext:
+        runAsNonRoot: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
       livenessProbe:
         periodSeconds: 20
         timeoutSeconds: 5

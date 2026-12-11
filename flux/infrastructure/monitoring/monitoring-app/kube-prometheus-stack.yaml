@@ -24,6 +24,24 @@ spec:
     crds:
       enabled: true
 
+    # --- card 7c921c2f: capability-drop gap on node-exporter -----------------
+    # The chart already pins podSecurityContext (runAsNonRoot/runAsUser 65534)
+    # and the container's readOnlyRootFilesystem, but ships no capability drop,
+    # so the container kept the full default bounding set. Node-exporter binds
+    # 9100 (unprivileged) and adds no capabilities, so drop ALL is functionally
+    # inert here - it only closes the bounding set. Key semantics were verified
+    # against the *installed* release (prometheus-node-exporter 4.40.0 inside
+    # kube-prometheus-stack 65.5.0): containerSecurityContext renders at
+    # container level, proven by readOnlyRootFilesystem already appearing on the
+    # live pod's container rather than its pod spec.
+    prometheus-node-exporter:
+      containerSecurityContext:
+        readOnlyRootFilesystem: true   # preserved from chart default
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+
     alertmanager:
       alertmanagerSpec:
         storage:

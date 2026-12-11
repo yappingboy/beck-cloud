@@ -28,6 +28,29 @@ spec:
         enabled: true
       ui:
         enabled: true
+        # --- card 7c921c2f: hubble-ui containers shipped with empty ----------
+        # container securityContext. Pod level already pins
+        # runAsUser/runAsGroup/fsGroup 1001 (chart default) and the effective
+        # uid was probed at 1001, so non-root is already true in practice; this
+        # only closes the capability bounding set and forbids setuid. Both
+        # containers are plain HTTP/gRPC servers on unprivileged ports
+        # (frontend 8081, backend 8090) and add no caps. Keys verified
+        # container-level in the installed cilium 1.17.0 template
+        # templates/hubble-ui/deployment.yaml (frontend/backend blocks).
+        frontend:
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+        backend:
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
     operator:
       replicas: 1
       resources:

@@ -1,0 +1,96 @@
+# securityContext coverage on Helm-managed workloads
+
+Card: `7c921c2f` (follow-up to `6ec3adbb`, which covered repo-authored manifests).
+Audited: 2026-12-11, K3s 1.30.14, 12 HelmReleases, 173 workload objects.
+
+## What was actually missing
+
+The earlier card counted `securityContext:` present in repo YAML (25/53 files). That
+metric never covered Helm-rendered workloads, where hardening has to go through
+HelmRelease values. Live audit of every Deployment/StatefulSet/DaemonSet/CronJob
+(terminal Jobs excluded, `initContainers` included):
+
+| | count |
+| --- | --- |
+| live workloads audited | 102 |
+| already `capabilities.drop: [ALL]` on every container | 72 |
+| missing drop-ALL | 30 |
+| ...of those, effective uid 0 in-pod | 14 |
+| ...already running unrooted | 10 |
+| ...undeterminable (distroless, no shell to probe) | 6 |
+
+Effective uid came from `kubectl exec <pod> -- id -u`. `pod.status.containerStatuses[].user`
+is unset on this cluster (needs the SupplementalGroupsPolicy gate, not on 1.30), so the
+declared fields alone could not answer "is this actually root?".
+
+## Patches applied (values only, no live edits)
+
+Seven workloads across four HelmReleases. All seven were **already** running unrooted,
+so adding `runAsNonRoot`/`allowPrivilegeEscalation` cannot break them; it stops a future
+image or values change from silently reverting them.
+
+| HelmRelease | key | workloads |
+| --- | --- | --- |
+| monitoring/kube-prometheus-stack | `prometheus-node-exporter.containerSecurityContext` | node-exporter (uid 65534) |
+| kube-system/cilium | `hubble.ui.frontend.securityContext`, `hubble.ui.backend.securityContext` | hubble-ui (uid 1001) |
+| security/wazuh | `dashboard.securityContext` | wazuh-dashboard (uid 1000) |
+| supabase/supabase | `deployment.{auth,imgproxy,kong,minio}.securityContext` | auth 1000, imgproxy 999, kong 1001, minio 65532 |
+
+Chart value keys were never guessed. Each was checked against the *installed* release
+(`helm get values -a`), and pod-vs-container placement was read out of the chart
+templates pulled from the release secret, because the name is not a hint:
+wazuh `dashboard.securityContext` renders container-level, while wazuh `indexer.securityContext`
+feeds the same-named value into a **pod**-shaped block (`fsGroup`). Copying one key to the
+other would have produced an invalid `capabilities` under a podSecurityContext.
+
+Verified before commit by rebuilding each installed chart from its release secret and
+diffing `helm template` baseline vs patched: only the intended workload changed in each
+release, zero collateral diffs. (`Secret` diffs appear between two *identical* baseline
+renders: `helm template` has no cluster access, so cilium's `lookup`-based CA reuse cannot
+fire. Real Flux upgrades do reuse `cilium-ca`.)
+
+## Intentional root / capability exceptions
+
+Left alone on purpose. These are not oversights:
+
+- **cilium-agent, cilium-nodeinit, cilium-operator** — eBPF/datapath control plane; the
+  chart ships explicit per-container capability sets (`securityContext.capabilities.ciliumAgent`)
+  and a deliberate operator `securityContext: {}`. Blast radius is the whole cluster.
+- **falco, wazuh-agent** — host visibility agents; wazuh's chart sets
+  `agent.securityContext.privileged: true` by design.
+- **wazuh-manager-master/worker** — run as root and drop per-worker; chart adds `SYS_CHROOT`.
+- **velero, velero node-agent** — node-agent pinned `runAsUser: 0` by chart default (backs up
+  host-mounted volumes); velero server chowns RWO backup volumes at runtime.
+- **crowdsec-agent, crowdsec-lapi** — agent reads host logs/docker socket. Additionally the
+  crowdsec chart exposes **zero** securityContext value keys, so it is not patchable from
+  values at all; needs an upstream key or a chart fork.
+- **local-path-provisioner** (helm-managed outside any HelmRelease, provisioned at bootstrap)
+  — writes host paths under `/var/lib/rancher`, needs root.
+- **manyfold, manyfold-db/redis, orcaslicer, spoolman-app, bumpmesh, nextcloud\*** — these
+  already `drop: [ALL]` and re-add `CHOWN,DAC_OVERRIDE,FOWNER,SETGID,SETUID`. They are s6/s6-rc
+  based images (see `s6-capabilities-crashloop` runbook) that must start as root to chown and
+  setuid; `runAsNonRoot: true` puts them straight into CrashLoop. Documented exceptions.
+
+## Still open (deliberately not touched here)
+
+1. **supabase db / studio / storage / realtime / meta / rest** run as uid 0. Unlike the four
+   patched services there is no evidence they can run unrooted: the images assume root at
+   startup. Needs per-service uid work plus a restore/upgrade drill, not a values one-liner.
+2. **crowdsec** — blocked by the chart, see above.
+3. **Non-chart workloads missing drop-ALL** are out of this card's "HelmRelease values" scope
+   and should be picked up as raw-manifest work: `identity/audit-sync` (CronJob + its child
+   Jobs), `velero/pvb-guard` (CronJob), `shop/dopamine-shop`,
+   `user-alice/jupyter`, `user-bob/jupyter`, `user-bob/web`.
+4. Undetermined set (distroless, no shell): `cilium-operator`, `supabase-rest`,
+   `velero`, `velero-node-agent`, plus the two CronJobs. Re-probe with an ephemeral
+   debug container (`kubectl debug --target`) rather than guessing from image names.
+
+## Re-audit recipe
+
+```bash
+kubectl get deploy,sts,ds,cronjob,job -A -o json   # flag containers without capabilities.drop ALL
+helm get values -n <ns> <release> -a              # keys the INSTALLED chart version accepts
+# templates + deployed config live in the release secret; note the double base64:
+kubectl get secret sh.helm.release.v1.<rel>.v<rev> -n <ns> \
+  -o jsonpath='{.data.release}' | base64 -d | base64 -d | gunzip
+```

@@ -78,6 +78,23 @@ spec:
         enabled: true
       auth:
         enabled: true
+        # --- card 7c921c2f: container-level hardening -------------------------
+        # auth/imgproxy/kong/minio were the four supabase services already
+        # running unrooted, so pinning them costs nothing and stops a future
+        # image or values change from silently reverting them to root. Effective
+        # uids probed in-pod: auth 1000, imgproxy 999, kong 1001, minio 65532.
+        # `deployment.<svc>.securityContext` is the CONTAINER key in supabase
+        # 0.7.2 (templates/auth/deployment.yaml renders it beside startupProbe);
+        # `podSecurityContext` is the separate pod-level key, left untouched.
+        # The remaining supabase services (db, studio, storage, realtime, meta,
+        # rest) run as root today and are deliberately NOT changed here - see
+        # docs/research/securitycontext-helm-audit.md.
+        securityContext:
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
       db:
         enabled: true
         # Mount a custom pg_hba.conf that adds a trust rule for the reserved
@@ -105,10 +122,28 @@ spec:
         enabled: true
       minio:
         enabled: true
+        securityContext:
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
       imgproxy:
         enabled: true
+        securityContext:
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
       kong:
         enabled: true
+        securityContext:
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
       vector:
         enabled: false
 
