@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sudoku Meals</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #1a1714;
+    --surface: #252119;
+    --surface2: #2f2a20;
+    --border: #3d372a;
+    --text: #e8e0d4;
+    --text-dim: #9a8e7e;
+    --accent-protein: #d4735b;
+    --accent-protein-bg: rgba(212,115,91,0.12);
+    --accent-veg: #6db86e;
+    --accent-veg-bg: rgba(109,184,110,0.12);
+    --accent-starch: #d4a843;
+    --accent-starch-bg: rgba(212,168,67,0.12);
+    --accent-spice: #9b7bd4;
+    --accent-spice-bg: rgba(155,123,212,0.12);
+    --accent-shopping: #43a8d4;
+    --accent-shopping-bg: rgba(67,168,212,0.12);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-weight: 300;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* Grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    opacity: 0.03;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    background-size: 256px;
+  }
+
+  .app {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem 6rem;
+  }
+
+  /* Header */
+  .header {
+    text-align: center;
+    margin-bottom: 3rem;
+    padding-bottom: 2rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .header h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 2.8rem;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.5rem;
+    background: linear-gradient(135deg, var(--accent-protein), var(--accent-starch));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .header p {
+    color: var(--text-dim);
+    font-size: 0.95rem;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* Navigation Tabs */
+  .tabs {
+    display: flex;
+    gap: 0.25rem;
+    margin-bottom: 2rem;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0;
+    overflow-x: auto;
+  }
+
+  .tab-btn {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.8rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 0.75rem 1.25rem;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    transition: color 0.2s, border-color 0.2s;
+    white-space: nowrap;
+  }
+
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active {
+    color: var(--text);
+    border-bottom-color: var(--accent-protein);
+  }
+
+  /* Sections */
+  .section { display: none; }
+  .section.active { display: block; }
+
+  /* Grid Config */
+  .grid-config {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2rem;
+  }
+
+  /* Sudoku grid */
+  .sudoku-grid {
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    gap: 0;
+    border: 3px solid var(--text-dim);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+
+  @media (max-width: 768px) {
+    .sudoku-grid {
+      grid-template-columns: 1fr;
+      width: 100%;
+    }
+  }
+
+  /* Category labels */
+  .sudoku-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem 1rem;
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.1rem;
+    text-align: center;
+    line-height: 1.3;
+  }
+  .sudoku-label.protein-label {
+    background: var(--accent-protein-bg);
+    color: var(--accent-protein);
+    border-right: 3px solid var(--text-dim);
+  }
+  .sudoku-label.veg-label {
+    background: var(--accent-veg-bg);
+    color: var(--accent-veg);
+    border-right: 3px solid var(--text-dim);
+  }
+  .sudoku-label.starch-label {
+    background: var(--accent-starch-bg);
+    color: var(--accent-starch);
+    border-right: 3px solid var(--text-dim);
+  }
+
+  /* Sudoku cell groups (3 columns per row) */
+  .sudoku-row-group {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 0;
+    background: var(--surface);
+  }
+
+  .sudoku-cell {
+    position: relative;
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0.75rem 0.5rem;
+    min-height: 100px;
+    transition: background 0.15s;
+  }
+  .sudoku-cell:hover { background: var(--surface2); }
+
+  /* Thick borders between column groups */
+  .sudoku-cell:nth-child(3n+1) { border-left: 3px solid var(--text-dim); }
+  .sudoku-cell:nth-child(3n) { border-right: 3px solid var(--text-dim); }
+
+  /* Slot number */
+  .cell-slot {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 0.4rem;
+  }
+
+  .sudoku-cell input[type="text"] {
+    width: 100%;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 0.4rem 0.5rem;
+    color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 0.95rem;
+    font-weight: 500;
+    text-align: center;
+    outline: none;
+    transition: border-color 0.2s, background 0.15s;
+  }
+  .sudoku-cell input[type="text"]:focus {
+    border-color: var(--text-dim);
+    background: var(--surface2);
+  }
+  .sudoku-cell.protein-cell input[type="text"]:focus { border-color: var(--accent-protein); }
+  .sudoku-cell.veg-cell input[type="text"]:focus { border-color: var(--accent-veg); }
+  .sudoku-cell.starch-cell input[type="text"]:focus { border-color: var(--accent-starch); }
+
+  .sudoku-cell.protein-cell input[type="text"] { color: var(--accent-protein); }
+  .sudoku-cell.veg-cell input[type="text"] { color: var(--accent-veg); }
+  .sudoku-cell.starch-cell input[type="text"] { color: var(--accent-starch); }
+
+  .remove-cell-btn {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 0.9rem;
+    line-height: 1;
+    opacity: 0;
+    transition: opacity 0.15s, color 0.15s;
+    padding: 2px;
+  }
+  .sudoku-cell:hover .remove-cell-btn { opacity: 0.6; }
+  .remove-cell-btn:hover { opacity: 1 !important; color: var(--accent-protein); }
+
+  /* Empty cell add button */
+  .add-cell-btn {
+    width: 100%;
+    background: transparent;
+    border: 2px dashed var(--border);
+    border-radius: 4px;
+    padding: 1.5rem 0.5rem;
+    color: var(--text-dim);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s, background 0.15s;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .add-cell-btn:hover {
+    border-color: var(--text-dim);
+    color: var(--text);
+    background: var(--surface2);
+  }
+  .add-cell-btn .plus {
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  /* Legend */
+  .sudoku-legend {
+    display: flex;
+    gap: 2rem;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 1rem;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+  }
+  .legend-dot.protein-dot { background: var(--accent-protein); }
+  .legend-dot.veg-dot { background: var(--accent-veg); }
+  .legend-dot.starch-dot { background: var(--accent-starch); }
+
+  /* Combo preview */
+  .combo-preview {
+    margin-top: 1.5rem;
+    padding: 1rem 1.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    text-align: center;
+  }
+  .combo-preview .label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 0.5rem;
+  }
+  .combo-preview .combo {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.2rem;
+    color: var(--text);
+  }
+  .combo-preview .combo .protein-text { color: var(--accent-protein); }
+  .combo-preview .combo .veg-text { color: var(--accent-veg); }
+  .combo-preview .combo .starch-text { color: var(--accent-starch); }
+  .combo-preview .count {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    margin-top: 0.4rem;
+  }
+
+  /* Spice Profiles */
+  .spice-section { margin-top: 2rem; }
+
+  .spice-section h3 {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent-spice);
+    margin-bottom: 1rem;
+  }
+
+  .spice-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 1rem;
+  }
+
+  @media (max-width: 768px) {
+    .spice-grid { grid-template-columns: 1fr; }
+  }
+
+  .spice-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--accent-spice);
+    border-radius: 8px;
+    padding: 1.25rem;
+    cursor: pointer;
+    transition: border-color 0.2s, transform 0.15s;
+  }
+  .spice-card:hover {
+    border-color: var(--accent-spice);
+    transform: translateY(-1px);
+  }
+  .spice-card.selected {
+    border-color: var(--accent-spice);
+    background: var(--accent-spice-bg);
+  }
+
+  .spice-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.75rem;
+  }
+
+  .spice-card h4 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.1rem;
+    font-weight: 400;
+  }
+
+  .spice-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .spice-tag {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 0.2rem 0.5rem;
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    font-family: 'IBM Plex Mono', monospace;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .spice-tag:hover { border-color: var(--accent-spice); color: var(--text); }
+  .spice-tag.selected {
+    background: var(--accent-spice);
+    color: var(--bg);
+    border-color: var(--accent-spice);
+  }
+
+  .spice-pairs {
+    margin-top: 0.5rem;
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    font-style: italic;
+  }
+
+  .custom-spice-row {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  .custom-spice-row input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.4rem 0.6rem;
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.8rem;
+    outline: none;
+  }
+  .custom-spice-row input:focus { border-color: var(--accent-spice); }
+
+  .custom-spice-btn {
+    background: var(--accent-spice);
+    border: none;
+    border-radius: 4px;
+    padding: 0.4rem 0.8rem;
+    color: var(--bg);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.75rem;
+    cursor: pointer;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  /* Meal Matrix */
+  .matrix-container {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 2rem;
+  }
+
+  .matrix-header {
+    display: grid;
+    grid-template-columns: 60px 1fr 1fr 1fr;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .matrix-header div {
+    padding: 0.75rem 1rem;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .matrix-row {
+    display: grid;
+    grid-template-columns: 60px 1fr 1fr 1fr;
+    border-bottom: 1px solid var(--border);
+  }
+  .matrix-row:last-child { border-bottom: none; }
+
+  .matrix-row.protein-label {
+    background: var(--accent-protein-bg);
+  }
+  .matrix-row.veg-label {
+    background: var(--accent-veg-bg);
+  }
+  .matrix-row.starch-label {
+    background: var(--accent-starch-bg);
+  }
+
+  .matrix-num {
+    padding: 0.75rem 1rem;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    border-right: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+  }
+
+  .matrix-cell {
+    padding: 0.75rem 1rem;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+    transition: background 0.15s;
+    min-height: 44px;
+  }
+  .matrix-cell:hover { background: var(--surface2); }
+
+  .matrix-cell.protein-cell { color: var(--accent-protein); font-weight: 500; }
+  .matrix-cell.veg-cell { color: var(--accent-veg); }
+  .matrix-cell.starch-cell { color: var(--accent-starch); font-weight: 500; }
+
+  .matrix-cell.empty-cell {
+    color: var(--text-dim);
+    font-style: italic;
+    font-size: 0.8rem;
+  }
+
+  /* Meal checkboxes */
+  .meal-check {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--border);
+    border-radius: 3px;
+    cursor: pointer;
+    flex-shrink: 0;
+    position: relative;
+    transition: all 0.15s;
+  }
+  .meal-check:hover { border-color: var(--text-dim); }
+  .meal-check:checked {
+    background: var(--accent-veg);
+    border-color: var(--accent-veg);
+  }
+  .meal-check:checked::after {
+    content: '✓';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: var(--bg);
+    font-size: 0.7rem;
+    font-weight: 700;
+  }
+
+  /* Meal row dimming */
+  .matrix-row.dimmed { opacity: 0.35; }
+
+  /* Recipe Display */
+  .recipe-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.5rem;
+    margin-bottom: 2rem;
+  }
+
+  .recipe-panel h3 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.3rem;
+    margin-bottom: 1rem;
+    color: var(--text);
+  }
+
+  .recipe-detail {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  @media (max-width: 768px) {
+    .recipe-detail { grid-template-columns: 1fr; }
+  }
+
+  .recipe-detail-item {
+    padding: 0.75rem;
+    border-radius: 6px;
+  }
+  .recipe-detail-item.protein-detail {
+    background: var(--accent-protein-bg);
+    border-left: 3px solid var(--accent-protein);
+  }
+  .recipe-detail-item.veg-detail {
+    background: var(--accent-veg-bg);
+    border-left: 3px solid var(--accent-veg);
+  }
+  .recipe-detail-item.starch-detail {
+    background: var(--accent-starch-bg);
+    border-left: 3px solid var(--accent-starch);
+  }
+
+  .recipe-detail-item .label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 0.25rem;
+  }
+
+  .recipe-detail-item .value {
+    font-size: 1rem;
+    font-weight: 400;
+  }
+
+  .recipe-detail-item.protein-detail .value { color: var(--accent-protein); }
+  .recipe-detail-item.veg-detail .value { color: var(--accent-veg); }
+  .recipe-detail-item.starch-detail .value { color: var(--accent-starch); }
+
+  .recipe-placeholder {
+    text-align: center;
+    padding: 3rem;
+    color: var(--text-dim);
+    font-style: italic;
+  }
+
+  /* Shopping List */
+  .shopping-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.5rem;
+  }
+
+  @media (max-width: 768px) {
+    .shopping-grid { grid-template-columns: 1fr; }
+  }
+
+  .shopping-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.25rem;
+  }
+  .shopping-card.protein-s { border-top: 3px solid var(--accent-protein); }
+  .shopping-card.veg-s { border-top: 3px solid var(--accent-veg); }
+  .shopping-card.starch-s { border-top: 3px solid var(--accent-starch); }
+  .shopping-card.spice-s { border-top: 3px solid var(--accent-spice); }
+
+  .shopping-card h4 {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 1rem;
+  }
+
+  .shopping-card.protein-s h4 { color: var(--accent-protein); }
+  .shopping-card.veg-s h4 { color: var(--accent-veg); }
+  .shopping-card.starch-s h4 { color: var(--accent-starch); }
+  .shopping-card.spice-s h4 { color: var(--accent-spice); }
+
+  .shopping-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0;
+  }
+
+  .shop-check {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--border);
+    border-radius: 3px;
+    cursor: pointer;
+    flex-shrink: 0;
+    position: relative;
+    transition: all 0.15s;
+  }
+  .shop-check:hover { border-color: var(--text-dim); }
+  .shop-check:checked {
+    background: var(--accent-shopping);
+    border-color: var(--accent-shopping);
+  }
+  .shop-check:checked::after {
+    content: '✓';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: var(--bg);
+    font-size: 0.65rem;
+    font-weight: 700;
+  }
+
+  .shopping-item span {
+    font-size: 0.9rem;
+    transition: all 0.15s;
+  }
+  .shopping-item span.checked-item {
+    text-decoration: line-through;
+    color: var(--text-dim);
+  }
+
+  .add-spice-btn {
+    background: none;
+    border: 1px dashed var(--border);
+    border-radius: 4px;
+    padding: 0.4rem 0.8rem;
+    color: var(--text-dim);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.75rem;
+    cursor: pointer;
+    margin-top: 0.5rem;
+    transition: all 0.2s;
+    width: 100%;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .add-spice-btn:hover { border-color: var(--accent-spice); color: var(--text); }
+
+  /* Stats bar */
+  .stats-bar {
+    display: flex;
+    gap: 2rem;
+    justify-content: center;
+    margin-bottom: 2rem;
+    flex-wrap: wrap;
+  }
+
+  .stat {
+    text-align: center;
+  }
+
+  .stat-number {
+    font-family: 'DM Serif Display', serif;
+    font-size: 2rem;
+    background: linear-gradient(135deg, var(--accent-protein), var(--accent-starch));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .stat-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  /* Action buttons */
+  .action-row {
+    display: flex;
+    gap: 1rem;
+    margin-top: 2rem;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .action-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.6rem 1.5rem;
+    color: var(--text-dim);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .action-btn:hover {
+    border-color: var(--text-dim);
+    color: var(--text);
+  }
+  .action-btn.primary {
+    background: var(--accent-protein);
+    border-color: var(--accent-protein);
+    color: var(--bg);
+    font-weight: 500;
+  }
+  .action-btn.primary:hover {
+    opacity: 0.9;
+  }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    .header h1 { font-size: 2rem; }
+    .matrix-header { grid-template-columns: 40px 1fr 1fr 1fr; }
+    .matrix-row { grid-template-columns: 40px 1fr 1fr 1fr; }
+    .matrix-num { padding: 0.5rem 0.5rem; }
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="header">
+    <h1>Sudoku Meals</h1>
+    <p>3 proteins × 3 vegetables × 3 starches = 27 meals</p>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="config">Grid</button>
+    <button class="tab-btn" data-tab="spices">Spice Profiles</button>
+    <button class="tab-btn" data-tab="meals">Meal Matrix</button>
+    <button class="tab-btn" data-tab="shopping">Shopping List</button>
+  </div>
+
+  <!-- GRID CONFIG -->
+  <div id="tab-config" class="section active">
+    <div class="grid-config">
+      <div class="sudoku-grid">
+        <!-- Protein row -->
+        <div class="sudoku-label protein-label">PROTEINS</div>
+        <div class="sudoku-row-group" id="protein-grid"></div>
+
+        <!-- Vegetable row -->
+        <div class="sudoku-label veg-label">VEGETABLES</div>
+        <div class="sudoku-row-group" id="veg-grid"></div>
+
+        <!-- Starch row -->
+        <div class="sudoku-label starch-label">STARCHES</div>
+        <div class="sudoku-row-group" id="starch-grid"></div>
+      </div>
+    </div>
+
+    <div class="sudoku-legend">
+      <div class="legend-item"><div class="legend-dot protein-dot"></div> Protein</div>
+      <div class="legend-item"><div class="legend-dot veg-dot"></div> Vegetable</div>
+      <div class="legend-item"><div class="legend-dot starch-dot"></div> Starch</div>
+    </div>
+
+    <div class="combo-preview" id="combo-preview">
+      <div class="label">Combinations</div>
+      <div class="combo"><span class="protein-text">—</span> × <span class="veg-text">—</span> × <span class="starch-text">—</span></div>
+      <div class="count" id="combo-count"></div>
+    </div>
+
+    <div class="action-row">
+      <button class="action-btn primary" data-action="save-config">Save Grid</button>
+      <button class="action-btn" data-action="reset-config">Reset to Default</button>
+    </div>
+  </div>
+
+  <!-- SPICE PROFILES -->
+  <div id="tab-spices" class="section">
+    <div class="spice-section">
+      <h3>Spice Profiles — click a card to select, then pick spices</h3>
+      <div class="spice-grid" id="spice-grid"></div>
+    </div>
+    <div class="action-row">
+      <button class="action-btn primary" data-action="save-spices">Save Spice Selection</button>
+    </div>
+  </div>
+
+  <!-- MEAL MATRIX -->
+  <div id="tab-meals" class="section">
+    <div class="stats-bar">
+      <div class="stat">
+        <div class="stat-number" id="stat-total">0</div>
+        <div class="stat-label">Total Meals</div>
+      </div>
+      <div class="stat">
+        <div class="stat-number" id="stat-used">0</div>
+        <div class="stat-label">Used This Week</div>
+      </div>
+      <div class="stat">
+        <div class="stat-number" id="stat-remaining">0</div>
+        <div class="stat-label">Remaining</div>
+      </div>
+    </div>
+
+    <div class="matrix-container" id="meal-matrix"></div>
+
+    <div class="recipe-panel" id="recipe-panel">
+      <div class="recipe-placeholder">Click a meal to see details</div>
+    </div>
+  </div>
+
+  <!-- SHOPPING LIST -->
+  <div id="tab-shopping" class="section">
+    <div class="shopping-grid" id="shopping-grid"></div>
+    <div class="action-row">
+      <button class="action-btn" data-action="reset-shopping">Reset Checkoffs</button>
+      <button class="action-btn" data-action="export-shopping">Copy to Clipboard</button>
+    </div>
+  </div>
+</div>
+
+  <script src="/app.js" defer></script>
+
+</body>
+</html>

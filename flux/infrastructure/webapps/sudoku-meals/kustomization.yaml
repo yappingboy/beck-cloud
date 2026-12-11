@@ -1,5 +1,20 @@
+namespace: webapps
+
 resources:
   - ingress.yaml
   - certificate.yaml
   - service.yaml
   - deployment.yaml
+
+# Static assets live in static/ so the app can be served as separate files.
+# CSP at the edge is `script-src 'self'`: an inline <script> or an inline on*
+# handler in index.html is refused, so the page renders and never hydrates.
+# index.html therefore loads /app.js and wires every button through
+# data-action + a delegated listener (see static/js/app.js).
+configMapGenerator:
+  - name: sudoku-meals-html
+    files:
+      - index.html=static/index.html
+      - app.js=static/js/app.js
+    options:
+      disableNameSuffixHash: true
