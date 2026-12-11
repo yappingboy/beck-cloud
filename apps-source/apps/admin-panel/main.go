@@ -703,7 +703,7 @@ func handleTicketsList(w http.ResponseWriter, r *http.Request) {
 
 	path := "/admin/collections/bc_tickets/items?fields=*,user_email,service&sort=-created_at&page=1&limit=100"
 	if filter := r.URL.Query().Get("status"); filter != "" {
-		path = fmt.Sprintf("/admin/collections/bc_tickets/items?filter[status][eq]=%s&fields=*,user_email,service&sort=-created_at&page=1&limit=100", filter)
+		path = fmt.Sprintf("/admin/collections/bc_tickets/items?filter[status][_eq]=%s&fields=*,user_email,service&sort=-created_at&page=1&limit=100", filter)
 	}
 
 	data, err := directusGet(path)
@@ -800,7 +800,7 @@ func handleAuditLogList(w http.ResponseWriter, r *http.Request) {
 
 	path := "/admin/collections/bc_audit_log/items?fields=*&sort=-timestamp&page=1&limit=100"
 	if filter := r.URL.Query().Get("type"); filter != "" && filter != "all" {
-		path = fmt.Sprintf("/admin/collections/bc_audit_log/items?filter[type][eq]=%s&fields=*&sort=-timestamp&page=1&limit=100", filter)
+		path = fmt.Sprintf("/admin/collections/bc_audit_log/items?filter[type][_eq]=%s&fields=*&sort=-timestamp&page=1&limit=100", filter)
 	}
 
 	data, err := directusGet(path)
