@@ -264,6 +264,24 @@ async function handle(req, res) {
     if (!claim) return writeJSON(res, 404, { error: 'no founding claim for that email' });
     return writeJSON(res, 200, { claim });
   }
+  // Same-origin script: the edge CSP is `script-src 'self'` (traefik security-headers),
+  // which refuses an inline <script>, so the page's JS has to be served as a file
+  // (card 5b9edc12). The pattern is an allowlist, so no path traversal.
+  const asset = /^\/([a-z0-9-]+\.js)$/.exec(p);
+  if (m === 'GET' && asset) {
+    const file = path.join(PUBLIC_DIR, asset[1]);
+    fs.readFile(file, (err, buf) => {
+      if (err) {
+        res.writeHead(404);
+        res.end('not found');
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.end(buf);
+    });
+    return;
+  }
   if (m === 'GET' && (p === '/' || p === '/index.html')) {
     const file = path.join(PUBLIC_DIR, 'index.html');
     fs.readFile(file, (err, buf) => {

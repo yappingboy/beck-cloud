@@ -37,6 +37,12 @@ const version = "2026.12.08-1"
 //go:embed static/index.html
 var indexHTML []byte
 
+// The edge CSP is `script-src 'self'` (traefik security-headers middleware), which refuses
+// an inline <script>, so the portal's JS ships as a same-origin file (card 5b9edc12).
+//
+//go:embed static/app.js
+var appJS []byte
+
 // ---------- config ----------
 
 var (
@@ -849,6 +855,11 @@ func main() {
 	mux.HandleFunc("POST /api/instance/start", func(w http.ResponseWriter, r *http.Request) { s.hScale(w, r, 1) })
 	mux.HandleFunc("POST /api/instance/stop", func(w http.ResponseWriter, r *http.Request) { s.hScale(w, r, 0) })
 	mux.HandleFunc("DELETE /api/instance", s.hDelete)
+	mux.HandleFunc("GET /app.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(appJS)
+	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			writeErr(w, 405, "method not allowed")
