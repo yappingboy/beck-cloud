@@ -8,19 +8,30 @@ Audited: 2026-12-11, K3s 1.30.14, 12 HelmReleases, 173 workload objects.
 The earlier card counted `securityContext:` present in repo YAML (25/53 files). That
 metric never covered Helm-rendered workloads, where hardening has to go through
 HelmRelease values. Live audit of every Deployment/StatefulSet/DaemonSet/CronJob
-(terminal Jobs excluded, `initContainers` included):
+(terminal Jobs excluded), counted two ways because init containers do not behave like main
+containers:
 
-| | count |
-| --- | --- |
-| live workloads audited (Deploy/STS/DS/CronJob; terminal Jobs excluded) | 132 |
-| every container already `capabilities.drop: [ALL]` | 102 |
-| missing drop-ALL | 30 |
-| ...of those, effective uid 0 in-pod | 14 |
-| ...already running unrooted | 10 |
-| ...undeterminable (distroless, no shell to probe) | 6 |
+| | baseline | after this card |
+| --- | --- | --- |
+| live workloads audited | 132 | 132 |
+| main container already `drop: [ALL]` | 102 | 108 |
+| **main container missing drop-ALL** | **30** | **24** |
+| workloads whose only gap is an init container | 3 | 3 |
+| missing drop-ALL counting init containers too | 33 | 27 |
+| ...of the 30, effective uid 0 in-pod | 14 | not re-probed |
+| ...already running unrooted | 10 | not re-probed |
+| ...undeterminable (distroless, no shell to probe) | 6 | not re-probed |
 
-After this card: **23 remain** (re-audited live), all of them either intentional
-exceptions below or the raw-manifest/out-of-scope list.
+The 30 to 24 delta is exactly the six patched workloads: hubble-ui, node-exporter and supabase
+auth/imgproxy/kong/minio. The three init-container-only workloads are
+`monitoring/kube-prometheus-stack-grafana` (init-chown-data), `supabase/supabase-supabase-auth`
+(init-db) and `kube-system/cilium` (config, mount-bpf-fs), and none is patchable from values -
+the supabase chart contains no `initContainers` string anywhere in its 88 templates, so those
+init specs are hardcoded rather than values-driven.
+
+State the counting basis when re-auditing: comparing the main-container baseline against an
+init-inclusive re-audit makes it look like 3 workloads regressed when nothing did, which is
+exactly the sort of arithmetic error that ends up as a bogus "gap closed" claim.
 
 Effective uid came from `kubectl exec <pod> -- id -u`. `pod.status.containerStatuses[].user`
 is unset on this cluster (needs the SupplementalGroupsPolicy gate, not on 1.30), so the
@@ -28,7 +39,11 @@ declared fields alone could not answer "is this actually root?".
 
 ## Patches applied (values only, no live edits)
 
-Six workloads (seven containers) across three HelmReleases. All were **already** running unrooted,
+Six workloads (seven containers) across three HelmReleases, all verified in the live spec *and*
+by `kubectl exec … -- id` afterwards: node-exporter uid 65534, hubble-ui 1001, auth 1000,
+imgproxy 999, kong 1001, minio 65532. Prometheus confirms both node-exporter targets still
+scrape (`up{job=~".*node-exporter.*"}` = 1 on both nodes), and `readOnlyRootFilesystem: true`
+survived on node-exporter rather than being replaced. All were **already** running unrooted,
 so adding `runAsNonRoot`/`allowPrivilegeEscalation` cannot break them; it stops a future
 image or values change from silently reverting them.
 
