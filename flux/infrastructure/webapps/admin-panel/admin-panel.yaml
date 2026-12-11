@@ -116,7 +116,7 @@ spec:
             - name: DIRECTUS_URL
               value: "http://directus.webapps:8055"
             - name: DIRECTUS_EMAIL
-              value: "admin@becklab.cloud"
+              value: "admin-panel@becklab.cloud"
             - name: DIRECTUS_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -191,7 +191,7 @@ metadata:
         app: admin-panel
 type: Opaque
 stringData:
-    directus-password: ENC[AES256_GCM,data:83Na15i+AVxH9q7EN/FpSoTl6jb0zZmn,iv:AIzD24WGQHXQY6ClKe5T3pcnkRElOq9JIj2uzPvy+7g=,tag:kzL/Sx4JxtMD5QSLDES1jQ==,type:str]
+    directus-password: ENC[AES256_GCM,data:2y3NoI0OscjRQQL8pLnBLMl3Lg2wQbh9g2c6sW7D5h5nIcdnVW1zVIpB6Qs=,iv:++ODmEj25F4tTQKWFSu/gh6xdWFoVzXdmR97uqoXs0E=,tag:37Rw2C7RlDqdk7qRuJVEJA==,type:str]
     kc-client-secret: ENC[AES256_GCM,data:EmwlYXDZmbdnkcrllHUu+Xnmeb1GRpDu3VSLegR1D/M=,iv:TJQtU5RGbxI3n+aygt9jPoVCryGhh8tv9R4KomWThkM=,tag:6C1rAHwcpELOvI12o2gfCw==,type:str]
     lldap-admin-password: ENC[AES256_GCM,data:Ui3wpqWjsBZdqw==,iv:EJj78bi4gPCcP1ms5WC/dHYzbYDGMKM8BBGRi333GKU=,tag:qZ/WsYT2tE+Qh0Y5RMV2Fw==,type:str]
     kc-admin-password: ENC[AES256_GCM,data:G1B1VLb57kKQgbGNz6q6M5yX6VrQ+TlI,iv:ZsAcOMKWfpex4dxvexqB9H+HmyLpPe92peUqQ+U18M0=,tag:5h6V6kLsBhGcM0isTR8d0Q==,type:str]
@@ -207,8 +207,8 @@ sops:
             -----END AGE ENCRYPTED FILE-----
           recipient: age1yhl457qt9vxad0zvwuyweqz4vdhfm372y9cypkvrsqnx028cyqvqrq4u8w
     encrypted_regex: ^(data|stringData)$
-    lastmodified: "2026-12-07T06:46:54Z"
-    mac: ENC[AES256_GCM,data:RMxHn3DTy7ZSgETs/qm4mcVOVxPy1JlZroFk/dtypYmaBsFyCRtYbRXyKWerO/QIN4ZmmfqM92pLunfkVLzvaWOV6Ot+MMK6o0ngsvJUuE+AatnGnFnUBxdZ0FrS3Tob8xkHaFdR6rn5jKM33VgE710gfeaUheakakys/U/nIBE=,iv:eSIT6oL0Lkx6rLLnrHWzf7cwMzBXEtTxdxB+N1821EU=,tag:fe2jJ5esbgpcTWm4bLGlQQ==,type:str]
+    lastmodified: "2026-12-11T17:24:46Z"
+    mac: ENC[AES256_GCM,data:wOa71Mg1Tr76OAS4sXvLg93drwfEbAhWT95oL9csVo4NP2nvo3GVMkfgpvduXWhUlxG7sxMALypxD79l3FA8j5Ng33NODNu2MiygM/S7KN/wlIGeeuM3zyDWJtXPT5iY0KFpV71TgbJAWVONfUQ+97NZ9HmNXj6rVxr86laiaXE=,iv:+Vu4VlNbXwaKftXuJKcpYF/kWBb9f0BV0jfw6/LG2Jw=,tag:Gz80VXvdhSBU8s5E2TE9cA==,type:str]
     version: 3.13.2
 ---
 # ─── ServiceAccount ──────────────────────────────────────────

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,10 +57,17 @@ func getDirectusToken() (string, error) {
 		return adminToken, nil
 	}
 
-	url := cfg.directusURL + "/admin/auth/login/v2"
+	if cfg.directusPass == "" {
+		return "", fmt.Errorf("DIRECTUS_PASSWORD is not configured")
+	}
+
+	// Directus 10/11 login endpoint; the v9 /admin/auth/login/v2 route is gone
+	// and now falls through to the SPA catch-all (returns HTML, not JSON).
+	url := cfg.directusURL + "/auth/login"
 	payload := map[string]string{
-		"identifier": cfg.directusEmail,
-		"password":   cfg.directusPass,
+		"email":    cfg.directusEmail,
+		"password": cfg.directusPass,
+		"mode":     "json",
 	}
 
 	body, err := json.Marshal(payload)
@@ -66,34 +75,68 @@ func getDirectusToken() (string, error) {
 		return "", err
 	}
 
-	resp, err := http.Post(url, "application/json", strings.NewReader(string(body)))
+	resp, err := http.Post(url, "application/json", bytes.NewReader(body))
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("directus auth failed: %d", resp.StatusCode)
+		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return "", fmt.Errorf("directus auth failed: %d: %s", resp.StatusCode, strings.TrimSpace(string(detail)))
 	}
 
 	var result struct {
 		Data struct {
-			Token string `json:"token"`
+			AccessToken string `json:"access_token"`
 		} `json:"data"`
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return "", err
+		return "", fmt.Errorf("directus auth returned non-JSON response: %w", err)
 	}
 
-	if result.Data.Token == "" {
-		return "", fmt.Errorf("no token in response")
+	if result.Data.AccessToken == "" {
+		return "", fmt.Errorf("no access_token in directus auth response")
 	}
 
-	adminToken = result.Data.Token
-	// Token valid for 1 year - set expiry to 23h to be safe
-	tokenExpiry = time.Now().Add(23 * time.Hour)
+	adminToken = result.Data.AccessToken
+	// Access tokens are short-lived JWTs (ACCESS_TOKEN_TTL, default 15 min).
+	// Align the cache with the token's own exp claim, 60s of slack; fall back
+	// to a conservative 10 min if the JWT shape ever changes.
+	tokenExpiry = time.Now().Add(10 * time.Minute)
+	if exp, ok := jwtExpiry(adminToken); ok {
+		tokenExpiry = exp.Add(-60 * time.Second)
+	}
 	return adminToken, nil
+}
+
+// jwtExpiry reads the exp claim from the access token (a JWT). Signature is
+// not verified - the value only sizes our refresh window.
+func jwtExpiry(token string) (time.Time, bool) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return time.Time{}, false
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return time.Time{}, false
+	}
+	var claims struct {
+		Exp int64 `json:"exp"`
+	}
+	if err := json.Unmarshal(raw, &claims); err != nil || claims.Exp == 0 {
+		return time.Time{}, false
+	}
+	return time.Unix(claims.Exp, 0), true
+}
+
+// legacyItemsPath maps Directus v9 admin CRUD routes onto the v10+/11 native
+// REST API, e.g. /admin/collections/bc_users/items?fields=x -> /items/bc_users?fields=x
+var legacyItemsPath = regexp.MustCompile(`^/admin/collections/([^/]+)/items`)
+
+func directusPath(path string) string {
+	return legacyItemsPath.ReplaceAllString(path, "/items/$1")
 }
 
 // ---- Directus API Helpers ----
@@ -104,7 +147,7 @@ func directusGet(path string) ([]byte, error) {
 		return nil, err
 	}
 
-	url := cfg.directusURL + path
+	url := cfg.directusURL + directusPath(path)
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return nil, err
@@ -133,8 +176,8 @@ func directusPost(path string, body interface{}) ([]byte, error) {
 	}
 
 	data, _ := json.Marshal(body)
-	url := cfg.directusURL + path
-	req, err := http.NewRequest("POST", url, strings.NewReader(string(data)))
+	url := cfg.directusURL + directusPath(path)
+	req, err := http.NewRequest("POST", url, bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
@@ -163,8 +206,8 @@ func directusPatch(path string, body interface{}) ([]byte, error) {
 	}
 
 	data, _ := json.Marshal(body)
-	url := cfg.directusURL + path
-	req, err := http.NewRequest("PATCH", url, strings.NewReader(string(data)))
+	url := cfg.directusURL + directusPath(path)
+	req, err := http.NewRequest("PATCH", url, bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +235,7 @@ func directusDelete(path string) ([]byte, error) {
 		return nil, err
 	}
 
-	url := cfg.directusURL + path
+	url := cfg.directusURL + directusPath(path)
 	req, err := http.NewRequest("DELETE", url, nil)
 	if err != nil {
 		return nil, err
@@ -774,13 +817,18 @@ func handleAuditLogList(w http.ResponseWriter, r *http.Request) {
 
 func logAudit(w http.ResponseWriter, entryType, action, target interface{}) {
 	payload := map[string]interface{}{
-		"type":    entryType,
-		"action":  action,
-		"target":  target,
-		"ip":      "127.0.0.1",
+		"type":      entryType,
+		"action":    action,
+		"target":    target,
+		"ip":        "127.0.0.1",
+		"timestamp": time.Now().UTC().Format(time.RFC3339Nano),
 	}
 
-	_, _ = directusPost("/admin/collections/bc_audit_log/items", payload)
+	// Audit loss must be loud: a swallowed error here hid broken auth for
+	// every mutation in the panel for over a week (card 8f4e9bdd).
+	if _, err := directusPost("/admin/collections/bc_audit_log/items", payload); err != nil {
+		log.Printf("AUDIT WRITE FAILED (entry=%v action=%v target=%v): %v", entryType, action, target, err)
+	}
 }
 
 func handleBackupStatus(w http.ResponseWriter, r *http.Request) {
@@ -2478,8 +2526,8 @@ func corsMiddleware(next http.HandlerFunc) http.HandlerFunc {
 func main() {
 	cfg = config{
 		directusURL:   getEnv("DIRECTUS_URL", "http://directus.webapps:8055"),
-		directusEmail: getEnv("DIRECTUS_EMAIL", "admin@becklab.cloud"),
-		directusPass:  getEnv("DIRECTUS_PASSWORD", "suCNJ5CtDdHEdy3Zhy6azwgG"),
+		directusEmail: getEnv("DIRECTUS_EMAIL", "admin-panel@becklab.cloud"),
+		directusPass:  getEnv("DIRECTUS_PASSWORD", ""),
 		keycloakURL:   getEnv("KEYCLOAK_URL", "http://keycloak.identity:8080"),
 		k8sAPI:        getEnv("K8S_API", "https://172.16.0.20:6443"),
 		redisHost:     getEnv("REDIS_HOST", "10.43.139.161"),
@@ -2496,6 +2544,13 @@ func main() {
 	log.Printf("Directus: %s", cfg.directusURL)
 	log.Printf("Keycloak: %s", cfg.keycloakURL)
 	log.Printf("LLDAP: %s", cfg.lldapURL)
+
+	// Pre-auth with Directus: fail fast and visibly instead of no-oping audits
+	if _, err := getDirectusToken(); err != nil {
+		log.Printf("Directus auth failed on startup: %v", err)
+	} else {
+		log.Printf("Directus token cached (expires %s)", tokenExpiry.Format(time.RFC3339))
+	}
 
 	// Pre-auth with LLDAP
 	if cfg.lldapAdminUser != "" && cfg.lldapAdminPass != "" {
