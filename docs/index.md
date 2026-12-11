@@ -56,6 +56,7 @@ Dated records — cite with their date, don't expect live accuracy:
 - [User Sandbox Prototype Report](research/user-sandbox-prototype-report.md) — What the `sbx-probe`/`user-*` prototype proved
 - [Strata Inference Hardening](research/strata-inference-hardening.md) — Nova's own inference host runbook (2026-11-10)
 - [Nextcloud vs ownCloud Decision](research/nextcloud-vs-owncloud-decision.md) — Why greenfield Nextcloud (2026-12-08)
+- [LLDAP vs OpenLDAP Decision](research/lldap-vs-openldap-decision.md) — Keep LLDAP; reopen triggers + contingency plan (2026-12-11)
 
 ### Launch (Phase 5 — drafts pending Stephen's go-ahead, NOT published)
 - [Launch Blog Post hub](launch-blog-post.md) — Venue drafts index + shared pre-publish blockers
