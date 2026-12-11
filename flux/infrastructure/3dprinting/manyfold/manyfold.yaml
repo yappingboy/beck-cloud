@@ -184,7 +184,13 @@ spec:
           type: RuntimeDefault
       containers:
       - name: manyfold
-        image: ghcr.io/manyfold3d/manyfold@sha256:f5fd40e90e21cbc91d5b0fe18f1e0d856edcbf06e14b328327806ebb854da0c2
+        # Repinned 2026-12-11 (card 6111924c): digest f5fd40e9 (captured from a
+        # live container in security wave 8e7203c; that container itself came
+        # from nonexistent tag 1.15.0) ships a 0-byte /usr/local/bin/ruby —
+        # entrypoint loops "bundle: line 9: require: not found", nothing binds
+        # :3214. Pod looked Running (no probes + Authelia 401 at edge). Down
+        # since the 2026-11-29 reschedule. 0.109.0 = real upstream release.
+        image: ghcr.io/manyfold3d/manyfold@sha256:ab55c4470242c3697c9b004c0dadc860ed172d1ac8a8a3fa6f5b72bc2d88b751
         resources:
           limits:
             cpu: '2'
@@ -217,6 +223,25 @@ spec:
         - containerPort: 3214
           name: http
           protocol: TCP
+        # Added 2026-12-11: the broken-ruby crash-loop hid for 12 days because
+        # the Pod had no probes and edge auth (Authelia) returns 401 before
+        # Traefik ever reaches the app. Probes hit the app directly on :3214.
+        readinessProbe:
+          httpGet:
+            path: /
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 4
+        livenessProbe:
+          httpGet:
+            path: /
+            port: http
+          initialDelaySeconds: 300
+          periodSeconds: 60
+          timeoutSeconds: 10
+          failureThreshold: 5
         volumeMounts:
         - name: libraries
           mountPath: /data/libraries
