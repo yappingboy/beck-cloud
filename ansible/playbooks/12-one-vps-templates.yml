@@ -1,0 +1,228 @@
+---
+# 12-one-vps-templates.yml — BeckCloud VPS offerings: base image + tier templates
+#
+# Implements business-plan.md revenue stream #11 "OpenNebula VM Hosting
+# (Hypervisor-as-a-Service)" — card bf84f218, applied live 2026-12-11.
+#
+# Creates (idempotently):
+#   • ubuntu-24.04-vps-base image (Ubuntu 24.04 LTS cloud image w/ cloud-init)
+#     imported into "vps-store", a purpose-built fs/local image datastore
+#     (see WHY below), NOT Tank: a VM's image datastores must share the
+#     system datastore's transfer mode (local on this AIO); Tank is
+#     shared-TM, so it can only serve attach-only data disks — the same
+#     reason the K3s VM roots live on `default` (which is nearly full at
+#     ~26 GiB free). vps-store = fs/local DS bind-mounted from the 50 TiB
+#     vg_tank LVM volume (≈5 TiB free) so sold disks land on big storage.
+#   • vps-micro-tpl / vps-small-tpl / vps-medium-tpl / vps-large-tpl VM templates
+#     per business-plan pricing: Micro 1vCPU/1G/10G $3, Small 2/2/20 $7,
+#     Medium 4/4/40 $15, Large 8/8/80 $25
+#   • Sharing: chgrp users + chmod 660 on templates, base image, and the
+#     k3s-ext vnet so customers (LDAP users in ONE group "users") can
+#     instantiate. NOTE: k3s-ext is a br0 LAN bridge — customers are L2
+#     neighbours of the homelab. Network isolation is a prerequisite before
+#     selling to strangers (workboard follow-up).
+#
+# Scheduling caveat: OpenNebula 7.2 emits quoted AUTOMATIC_DS_REQUIREMENTS
+# (("CLUSTERS/ID" @> 0)) the scheduler can't evaluate (already documented in
+# 04-one-vms.yml), so instantiated VMs sit PENDING until `onevm deploy <id> 0`
+# is issued manually. Same applies to these templates; the e2e recipe below
+# includes the manual deploy. Scheduler fix is a separate follow-up.
+#
+# Auth model: customers authenticate via LLDAP (see 11-opennebula-ldap.yml);
+# their SSH key comes from the ONE user attribute SSH_PUBLIC_KEY, injected
+# into template CONTEXT via $USER[SSH_PUBLIC_KEY].
+#
+# Resource caps (host 172.16.0.7, single node): ~15 GiB RAM free with K3s
+# running as of 2026-12-11 — enforces business-plan "4 medium or equivalent"
+# cap until the two poweroff Innovatest test VMs (16.5 GiB) are reclaimed.
+#
+# Run: ansible-playbook -i inventory/hosts.yml playbooks/12-one-vps-templates.yml
+
+- name: Create VPS offering templates on OpenNebula
+  hosts: hypervisor
+  become: true
+  gather_facts: true
+
+  vars:
+    one_auth:
+      ONE_AUTH: /var/lib/one/.one/one_auth
+    vps_base_image: ubuntu-24.04-vps-base
+    vps_base_image_url: https://cloud-images.ubuntu.com/releases/noble/release/ubuntu-24.04-server-cloudimg-amd64.img
+    vps_datastore: vps-store
+    vps_ds_backing: /var/lib/one/datastores/101/vps-store
+    vps_vnet: k3s-ext
+    vps_customer_group: users
+    # cpu = host CPU share units (1.0 = 1 core-equivalent), vcpu = guest vCPUs.
+    # Micro is sold as shared-CPU, hence cpu < vcpu ratio matches k3s-style
+    # oversubscription; paid tiers are 1:1 (dedicated per business plan).
+    vps_tiers:
+      - { tier: micro,  cpu: 0.5, vcpu: 1, ram_mb: 1024, disk_mb: 10240,  price_usd: 3 }
+      - { tier: small,  cpu: 2,   vcpu: 2, ram_mb: 2048, disk_mb: 20480,  price_usd: 7 }
+      - { tier: medium, cpu: 4,   vcpu: 4, ram_mb: 4096, disk_mb: 40960,  price_usd: 15 }
+      - { tier: large,  cpu: 8,   vcpu: 8, ram_mb: 8192, disk_mb: 81920,  price_usd: 25 }
+
+  tasks:
+    - name: Verify OpenNebula API is reachable
+      ansible.builtin.command: onehost list
+      environment: "{{ one_auth }}"
+      changed_when: false
+
+    # ── vps-store datastore (fs/local on the big vg_tank volume) ─────────
+    - name: Check vps-store datastore exists
+      ansible.builtin.command: onedatastore show {{ vps_datastore }}
+      environment: "{{ one_auth }}"
+      register: vps_ds_check
+      failed_when: false
+      changed_when: false
+
+    - name: Create vps-store datastore
+      ansible.builtin.shell: |
+        set -e
+        printf 'NAME = "{{ vps_datastore }}"\nDS_MAD = "fs"\nTM_MAD = "local"\nDISK_TYPE = "FILE"\nTYPE = "IMAGE_DS"\n' > /tmp/{{ vps_datastore }}.tmpl
+        id=$(onedatastore create /tmp/{{ vps_datastore }}.tmpl | awk '{print $2}')
+        sleep 5
+        mkdir -p {{ vps_ds_backing }} && chown oneadmin:oneadmin {{ vps_ds_backing }} && chmod 0750 {{ vps_ds_backing }}
+        mkdir -p /var/lib/one/datastores/$id
+        mount --bind {{ vps_ds_backing }} /var/lib/one/datastores/$id
+        grep -q one-vps-store-bind /etc/fstab || echo "{{ vps_ds_backing }} /var/lib/one/datastores/$id none bind,nofail 0 0 # one-vps-store-bind" >> /etc/fstab
+      environment: "{{ one_auth }}"
+      when: vps_ds_check.rc != 0
+
+    # ── Base image ─────────────────────────────────────────────────────
+    - name: Check if VPS base image exists
+      ansible.builtin.command: oneimage show {{ vps_base_image }}
+      environment: "{{ one_auth }}"
+      register: vps_img_check
+      failed_when: false
+      changed_when: false
+
+    - name: Download Ubuntu 24.04 cloud image
+      ansible.builtin.get_url:
+        url: "{{ vps_base_image_url }}"
+        dest: "/var/tmp/{{ vps_base_image }}.img"
+        timeout: 600
+        mode: '0644'
+      when: vps_img_check.rc != 0
+
+    - name: Write base image definition
+      ansible.builtin.copy:
+        content: |
+          NAME   = "{{ vps_base_image }}"
+          PATH   = "/var/tmp/{{ vps_base_image }}.img"
+          TYPE   = "OS"
+          FORMAT = "qcow2"
+        dest: /var/tmp/{{ vps_base_image }}.tmpl
+        mode: '0644'
+      when: vps_img_check.rc != 0
+
+    - name: Import base image into vps-store
+      ansible.builtin.command: oneimage create /var/tmp/{{ vps_base_image }}.tmpl --datastore {{ vps_datastore }}
+      environment: "{{ one_auth }}"
+      when: vps_img_check.rc != 0
+
+    - name: Wait for base image READY
+      ansible.builtin.shell: |
+        for i in $(seq 1 60); do
+          state=$(oneimage show "{{ vps_base_image }}" --json \
+            | python3 -c "import sys,json;d=json.load(sys.stdin);print((d.get('IMAGE') or d.get('DRIVE'))['STATE'])" 2>/dev/null)
+          case "$state" in 1|2|3) exit 0;; esac
+          sleep 5
+        done
+        exit 1
+      environment: "{{ one_auth }}"
+      when: vps_img_check.rc != 0
+
+    - name: Resolve base image id
+      ansible.builtin.command: >-
+        oneimage show {{ vps_base_image }} --json
+      environment: "{{ one_auth }}"
+      register: vps_img
+      changed_when: false
+
+    - name: Share base image with customer group
+      vars:
+        img_id: "{{ (vps_img.stdout | from_json).get('IMAGE', {}).get('ID', (vps_img.stdout | from_json).DRIVE.ID) }}"
+      ansible.builtin.shell: |
+        oneimage chgrp {{ img_id }} {{ vps_customer_group }}
+        oneimage chmod {{ img_id }} 660
+      environment: "{{ one_auth }}"
+
+    # ── Tier templates ─────────────────────────────────────────────────────
+    - name: Write tier template files
+      ansible.builtin.copy:
+        content: |
+          NAME        = "vps-{{ item.tier }}-tpl"
+          DESCRIPTION = "BeckCloud VPS {{ item.tier }} — {{ item.vcpu }} vCPU / {{ (item.ram_mb / 1024) | int }} GiB RAM / {{ (item.disk_mb / 1024) | int }} GiB disk / ${{ item.price_usd }}/mo — see docs/reference/business-plan.md #11"
+          MEMORY      = "{{ item.ram_mb }}"
+          CPU         = "{{ item.cpu }}"
+          VCPU        = "{{ item.vcpu }}"
+          OS          = [ ARCH = "x86_64", BOOT = "disk0" ]
+          # host-passthrough: same rationale as 04-one-vms.yml (x86-64-v2 guests)
+          CPU_MODEL   = [ MODEL = "host-passthrough" ]
+          DISK        = [
+            IMAGE       = "{{ vps_base_image }}",
+            IMAGE_UNAME = "oneadmin",
+            SIZE        = "{{ item.disk_mb }}"
+          ]
+          NIC         = [ NETWORK = "{{ vps_vnet }}", NETWORK_UNAME = "oneadmin" ]
+          CONTEXT     = [
+            NETWORK        = "YES",
+            SET_HOSTNAME   = "$NAME",
+            SSH_PUBLIC_KEY  = "$USER[SSH_PUBLIC_KEY]",
+            GROW_ROOTFS    = "YES"
+          ]
+          GRAPHICS    = [ LISTEN = "0.0.0.0", TYPE = "VNC" ]
+        dest: "/tmp/vps-{{ item.tier }}-tpl.tmpl"
+        mode: '0644'
+      loop: "{{ vps_tiers }}"
+      loop_control: { label: "{{ item.tier }}" }
+
+    - name: Check existing tier templates
+      ansible.builtin.command: onetemplate show vps-{{ item.tier }}-tpl
+      environment: "{{ one_auth }}"
+      register: vps_tpl_check
+      failed_when: false
+      changed_when: false
+      loop: "{{ vps_tiers }}"
+      loop_control: { label: "{{ item.tier }}" }
+
+    - name: Create tier templates
+      ansible.builtin.command: onetemplate create /tmp/vps-{{ item.item.tier }}-tpl.tmpl
+      environment: "{{ one_auth }}"
+      when: item.rc != 0
+      loop: "{{ vps_tpl_check.results }}"
+      loop_control: { label: "{{ item.item.tier }}" }
+
+    - name: Update tier templates
+      ansible.builtin.command: onetemplate update vps-{{ item.item.tier }}-tpl /tmp/vps-{{ item.item.tier }}-tpl.tmpl
+      environment: "{{ one_auth }}"
+      when: item.rc == 0
+      loop: "{{ vps_tpl_check.results }}"
+      loop_control: { label: "{{ item.item.tier }}" }
+
+    - name: Resolve tier template ids
+      ansible.builtin.command: onetemplate show vps-{{ item.tier }}-tpl --json
+      environment: "{{ one_auth }}"
+      register: vps_tpl
+      changed_when: false
+      loop: "{{ vps_tiers }}"
+      loop_control: { label: "{{ item.tier }}" }
+
+    - name: Share tier templates and vnet with customer group
+      ansible.builtin.shell: |
+        onetemplate chgrp {{ (item.stdout | from_json).VMTEMPLATE.ID }} {{ vps_customer_group }}
+        onetemplate chmod {{ (item.stdout | from_json).VMTEMPLATE.ID }} 660
+      environment: "{{ one_auth }}"
+      loop: "{{ vps_tpl.results }}"
+      loop_control: { label: "{{ (item.stdout | from_json).VMTEMPLATE.NAME | default('?') }}" }
+
+    - name: Share VPS vnet with customer group
+      ansible.builtin.shell: |
+        onevnet chgrp {{ vps_vnet }} {{ vps_customer_group }}
+        onevnet chmod {{ vps_vnet }} 660
+      environment: "{{ one_auth }}"
+
+    # Boot test is deliberately NOT part of this playbook (it instantiates a
+    # billable-resource VM). Manual e2e: onetemplate instantiate vps-micro-tpl
+    # --name vps-e2e-test; if it lingers PENDING, onevm deploy <id> 0 (7.2
+    # scheduler bug, see header); then onevm terminate when done.
