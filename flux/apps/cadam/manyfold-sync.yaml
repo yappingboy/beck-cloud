@@ -1,0 +1,431 @@
+# CADAM -> Manyfold pull-sync (card 6111924c, epic f374cc76 leg 1).
+#
+# CADAM persists every generated/uploaded model to Supabase Storage bucket
+# `meshes` at {user_id}/{conversation_id}/{mesh_id}.{ext} with a `meshes`
+# row (src: cadam-src src/components/TextAreaChat.tsx uploadMeshAsync). This
+# CronJob pulls those objects into Manyfold (ns 3dprinting) via OAuth2
+# client_credentials + Tus v1 uploads -- zero CADAM code changes, mirroring
+# the proven flow of workspace/upload-to-manyfold.py.
+#
+# Talks in-cluster only (supabase kong svc, manyfold svc) -- no edge, no SSO.
+# Idempotent: state PVC + deterministic model names `cadam-<meshid8>-<slug>`
+# (names already in Manyfold are skipped, survives state-file loss).
+# Secrets: SUPABASE_SERVICE_KEY from cadam-build-env; Manyfold OAuth client in
+# manyfold-sync-creds (SOPS). Design: docs/research/3dprint-workflow-design.md sec 3 leg (1).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cadam-manyfold-sync
+  namespace: cadam
+  labels:
+    app.kubernetes.io/name: cadam-manyfold-sync
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cadam-manyfold-sync-state
+  namespace: cadam
+  labels:
+    app.kubernetes.io/name: cadam-manyfold-sync
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 100Mi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cadam-manyfold-sync
+  namespace: cadam
+  labels:
+    app.kubernetes.io/name: cadam-manyfold-sync
+data:
+  cadam_manyfold_sync.py: |
+    #!/usr/bin/env python3
+    """CADAM -> Manyfold pull-sync (stdlib only).
+
+    CADAM (text-to-CAD app, ns cadam) persists every generated/uploaded model
+    client-side to Supabase Storage bucket `meshes` at
+    `{user_id}/{conversation_id}/{mesh_id}.{ext}` with a `meshes` row
+    (status/file_type/prompt). This job pulls those objects and pushes them into
+    Manyfold (ns 3dprinting) via OAuth2 client_credentials + Tus v1 uploads,
+    mirroring the proven flow of workspace/upload-to-manyfold.py. Zero CADAM
+    code changes; scheduled as a CronJob.
+
+    Idempotency: deterministic model name `cadam-<meshid8>-<slug>` plus a state
+    file on a PVC; a mesh is uploaded once and never again. Model names already
+    present in Manyfold are also skipped (survives state loss).
+
+    Env:
+      SUPABASE_BASE        e.g. http://supabase-supabase-kong.supabase.svc.cluster.local:8000
+      SUPABASE_SERVICE_KEY service_role JWT (secret cadam-build-env)
+      MANYFOLD_BASE        e.g. http://manyfold.3dprinting.svc.cluster.local:3214
+      MANYFOLD_CLIENT_ID / MANYFOLD_CLIENT_SECRET
+      STATE_FILE           default /state/state.json
+      MAX_MB               skip objects larger than this (default 400)
+      PAGE_SIZE            supabase rows per page (default 100)
+      DRY_RUN              "true" = no writes to Manyfold
+    """
+    import base64
+    import json
+    import os
+    import re
+    import sys
+    import time
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    SUPABASE_BASE = os.environ.get("SUPABASE_BASE", "").rstrip("/")
+    SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
+    MANYFOLD_BASE = os.environ.get("MANYFOLD_BASE", "").rstrip("/")
+    MF_ID = os.environ.get("MANYFOLD_CLIENT_ID", "")
+    MF_SECRET = os.environ.get("MANYFOLD_CLIENT_SECRET", "")
+    STATE_FILE = os.environ.get("STATE_FILE", "/state/state.json")
+    MAX_MB = float(os.environ.get("MAX_MB", "400"))
+    PAGE_SIZE = int(os.environ.get("PAGE_SIZE", "100"))
+    DRY_RUN = os.environ.get("DRY_RUN", "").lower() == "true"
+    EXT_BY_TYPE = {"glb": ".glb", "stl": ".stl", "obj": ".obj", "fbx": ".fbx"}
+    ALL_EXTS = [".glb", ".stl", ".obj", ".fbx"]
+    MAX_ATTEMPTS = 5
+    TIMEOUT = 60
+
+
+    def log(msg):
+        print(time.strftime("%Y-%m-%dT%H:%M:%SZ ", time.gmtime()) + str(msg), flush=True)
+
+
+    def http(method, url, headers=None, body=None, expect=(200, 201, 204), timeout=TIMEOUT):
+        """Request with 429/5xx backoff. Returns (status, headers, bytes)."""
+        attempt = 0
+        while True:
+            attempt += 1
+            req = urllib.request.Request(url, data=body, method=method, headers=headers or {})
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    return resp.status, dict(resp.headers), resp.read()
+            except urllib.error.HTTPError as e:
+                payload = e.read()
+                if e.code in (429, 500, 502, 503) and attempt <= 6:
+                    wait = int(e.headers.get("Retry-After") or min(2 ** (attempt + 2), 60))
+                    log(f"  {e.code} on {method} {url}, retry in {wait}s")
+                    time.sleep(wait)
+                    continue
+                if e.code not in expect and e.code not in (404,):
+                    log(f"  HTTP {e.code} on {method} {url}: {payload[:200]!r}")
+                return e.code, dict(e.headers), payload
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+                if attempt <= 4:
+                    wait = min(2 ** (attempt + 1), 30)
+                    log(f"  {type(e).__name__} on {method} {url}, retry in {wait}s")
+                    time.sleep(wait)
+                    continue
+                raise
+
+
+    def load_state():
+        try:
+            with open(STATE_FILE) as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                data.setdefault("done", {})
+                data.setdefault("fail", {})
+                return data
+        except FileNotFoundError:
+            pass
+        except Exception as e:
+            log(f"state unreadable ({e}), starting fresh")
+        return {"done": {}, "fail": {}}
+
+
+    def save_state(state):
+        tmp = STATE_FILE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(state, f, indent=0, sort_keys=True)
+        os.replace(tmp, STATE_FILE)
+
+
+    # ---------- supabase ----------
+
+    def sb_headers():
+        return {"apikey": SERVICE_KEY, "Authorization": f"Bearer {SERVICE_KEY}"}
+
+
+    def list_meshes():
+        rows, offset = [], 0
+        while True:
+            q = urllib.parse.urlencode({
+                "select": "id,created_at,status,file_type,user_id,conversation_id,prompt",
+                "status": "eq.success",
+                "order": "created_at.asc",
+                "limit": PAGE_SIZE,
+                "offset": offset,
+            })
+            st, _, body = http("GET", f"{SUPABASE_BASE}/rest/v1/meshes?{q}", sb_headers())
+            if st != 200:
+                raise RuntimeError(f"meshes query HTTP {st}")
+            page = json.loads(body)
+            rows.extend(page)
+            if len(page) < PAGE_SIZE:
+                return rows
+            offset += PAGE_SIZE
+
+
+    def download_object(path):
+        """Return (bytes, ext) trying file path first then sibling extensions."""
+        stem, ext = os.path.splitext(path)
+        tried = []
+        order = [ext] + [e for e in ALL_EXTS if e != ext] if ext in ALL_EXTS else ALL_EXTS
+        for e in order:
+            url = f"{SUPABASE_BASE}/storage/v1/object/meshes/" + urllib.parse.quote(stem + e, safe="/")
+            st, hdr, body = http("GET", url, sb_headers())
+            if st == 200 and body:
+                return body, e
+            tried.append(f"{e}:{st}")
+        raise RuntimeError(f"object not found ({', '.join(tried)})")
+
+
+    # ---------- manyfold ----------
+
+    MF_API = "application/vnd.manyfold.v0+json"
+
+
+    def mf_token():
+        form = urllib.parse.urlencode({
+            "grant_type": "client_credentials",
+            "scope": "public read write upload",
+            "client_id": MF_ID,
+            "client_secret": MF_SECRET,
+        }).encode()
+        st, _, body = http("POST", f"{MANYFOLD_BASE}/oauth/token",
+                           {"Content-Type": "application/x-www-form-urlencoded"}, form)
+        if st != 200:
+            raise RuntimeError(f"manyfold token HTTP {st}: {body[:200]!r}")
+        return json.loads(body)["access_token"]
+
+
+    def mf_existing_names(token):
+        names, url = set(), f"{MANYFOLD_BASE}/models"
+        while url:
+            st, _, body = http("GET", url, {"Authorization": f"Bearer {token}", "Accept": MF_API})
+            if st != 200:
+                raise RuntimeError(f"models list HTTP {st}")
+            data = json.loads(body)
+            for m in data.get("member", []):
+                if m.get("name"):
+                    names.add(m["name"])
+            nxt = data.get("view", {}).get("next")
+            url = urllib.parse.urljoin(MANYFOLD_BASE + "/", nxt) if nxt else None
+        return names
+
+
+    def mf_upload(token, data_bytes, filename):
+        st, hdr, body = http("POST", f"{MANYFOLD_BASE}/upload", {
+            "Authorization": f"Bearer {token}",
+            "Tus-Resumable": "1.0.0",
+            "Upload-Length": str(len(data_bytes)),
+            "Upload-Metadata": f"filename {base64.b64encode(filename.encode()).decode()}",
+        }, expect=(200, 201))
+        if st not in (200, 201) or "Location" not in hdr:
+            raise RuntimeError(f"tus create HTTP {st}: {body[:200]!r}")
+        loc = hdr["Location"]
+        if not loc.startswith("http"):
+            loc = MANYFOLD_BASE + loc
+        offset = 0
+        while offset < len(data_bytes):
+            chunk = data_bytes[offset:offset + 1048576]
+            st, hdr2, body = http("PATCH", loc, {
+                "Authorization": f"Bearer {token}",
+                "Tus-Resumable": "1.0.0",
+                "Upload-Offset": str(offset),
+                "Content-Type": "application/offset+octet-stream",
+            }, chunk, expect=(200, 201, 204))
+            if st not in (200, 201, 204):
+                raise RuntimeError(f"tus patch HTTP {st}: {body[:200]!r}")
+            offset = int(hdr2.get("Upload-Offset", offset + len(chunk)))
+        return loc
+
+
+    def mf_create_model(token, name, upload_url, filename):
+        def post(with_tags):
+            payload = {"name": name, "files": [{"id": upload_url, "name": filename}]}
+            if with_tags:
+                payload["tags"] = ["cadam"]
+            st, hdr, body = http("POST", f"{MANYFOLD_BASE}/models", {
+                "Authorization": f"Bearer {token}",
+                "Content-Type": MF_API,
+                "Accept": MF_API,
+            }, json.dumps(payload).encode(), expect=(200, 201, 400, 422))
+            return st, hdr, body
+        st, hdr, body = post(True)
+        if st not in (200, 201):
+            st, hdr, body = post(False)  # tags unsupported on this Manyfold build
+        if st not in (200, 201):
+            raise RuntimeError(f"model create HTTP {st}: {body[:300]!r}")
+        return hdr.get("Location", "").rstrip("/").split("/")[-1]
+
+
+    # ---------- names ----------
+
+    def slugify(text, maxlen=40):
+        text = (text or "").strip().splitlines()[0] if text else ""
+        text = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+        return text[:maxlen].strip("-") or "mesh"
+
+
+    def sanitize(name):
+        return re.sub(r"_+", "_", name.replace("/", "+").replace("\\", "+").replace("#", "_")
+                      .replace(":", "_")).strip("_")
+
+
+    def model_name(row):
+        mid = row["id"].replace("-", "")[:8]
+        prompt = row.get("prompt") or {}
+        if isinstance(prompt, str):
+            try:
+                prompt = json.loads(prompt)
+            except Exception:
+                prompt = {}
+        slug = slugify(prompt.get("text") if isinstance(prompt, dict) else "")
+        return sanitize(f"cadam-{mid}-{slug}")[:100]
+
+
+    # ---------- main ----------
+
+    def main():
+        for var in ("SUPABASE_BASE", "SUPABASE_SERVICE_KEY", "MANYFOLD_BASE",
+                    "MANYFOLD_CLIENT_ID", "MANYFOLD_CLIENT_SECRET"):
+            if not os.environ.get(var):
+                log(f"FATAL: {var} unset")
+                sys.exit(2)
+        state = load_state()
+        rows = list_meshes()
+        log(f"supabase meshes(status=success): {len(rows)}; already synced: {len(state['done'])}")
+        todo = [r for r in rows if r["id"] not in state["done"]
+                and state["fail"].get(r["id"], {}).get("attempts", 0) < MAX_ATTEMPTS]
+        if not todo:
+            log("nothing new")
+            return
+        token = mf_token()
+        existing = mf_existing_names(token)
+        uploaded = failed = skipped = 0
+        for row in todo:
+            mid = row["id"]
+            name = model_name(row)
+            if name in existing:
+                log(f"{mid[:8]} skip (name exists in manyfold)")
+                state["done"][mid] = {"name": name, "synced_at": "pre-existing"}
+                skipped += 1
+                continue
+            try:
+                data, ext = download_object(
+                    f"{row['user_id']}/{row['conversation_id']}/{mid}"
+                    + EXT_BY_TYPE.get(row.get("file_type") or "", ""))
+                if len(data) > MAX_MB * 1024 * 1024:
+                    raise RuntimeError(f"object {len(data)/1e6:.0f}MB > MAX_MB {MAX_MB}")
+                filename = f"{name}{ext}"
+                log(f"{mid[:8]} -> {name}{ext} ({len(data)/1024:.0f} KiB)")
+                if DRY_RUN:
+                    continue
+                upload_url = mf_upload(token, data, filename)
+                model_id = mf_create_model(token, name, upload_url, filename)
+                state["done"][mid] = {"name": name, "model_id": model_id,
+                                      "synced_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+                existing.add(name)
+                uploaded += 1
+            except Exception as e:
+                f = state["fail"].get(mid, {})
+                state["fail"][mid] = {"attempts": f.get("attempts", 0) + 1, "error": str(e)[:300]}
+                failed += 1
+                log(f"{mid[:8]} FAILED: {e}")
+            save_state(state)
+        save_state(state)
+        log(f"done: uploaded={uploaded} skipped={skipped} failed={failed} "
+            f"pending_total={len(todo)}")
+        if failed and uploaded == 0:
+            sys.exit(1)
+
+
+    if __name__ == "__main__":
+        main()
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cadam-manyfold-sync
+  namespace: cadam
+  labels:
+    app.kubernetes.io/name: cadam-manyfold-sync
+spec:
+  schedule: "*/30 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 900
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 172800
+      template:
+        metadata:
+          labels:
+            app: cadam-manyfold-sync
+        spec:
+          restartPolicy: Never
+          serviceAccountName: cadam-manyfold-sync
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: sync
+              image: python:3.12-alpine
+              command: ["python", "/app/cadam_manyfold_sync.py"]
+              env:
+                - name: SUPABASE_BASE
+                  value: "http://supabase-supabase-kong.supabase.svc.cluster.local:8000"
+                - name: MANYFOLD_BASE
+                  value: "http://manyfold.3dprinting.svc.cluster.local:3214"
+                - name: STATE_FILE
+                  value: "/state/state.json"
+              envFrom:
+                - secretRef:
+                    name: cadam-build-env
+                - secretRef:
+                    name: manyfold-sync-creds
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 384Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: script
+                  mountPath: /app
+                  readOnly: true
+                - name: state
+                  mountPath: /state
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: script
+              configMap:
+                name: cadam-manyfold-sync
+            - name: state
+              persistentVolumeClaim:
+                claimName: cadam-manyfold-sync-state
+            - name: tmp
+              emptyDir: {}

@@ -6,3 +6,5 @@ resources:
   - build-env-secret.yaml
   - app.yaml
   - schema-job.yaml
+  - manyfold-sync.yaml
+  - manyfold-sync-secret.yaml
