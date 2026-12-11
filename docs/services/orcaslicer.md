@@ -1,13 +1,13 @@
 # orcaslicer
 
-**Status: BROKEN SINCE THE securityContext HARDENING (kill-list A4).** Pod reports `1/1 Running` in `3dprinting`, but the container log is a repeating crash loop of the s6 stage that drops privileges (`kubectl logs -n 3dprinting deploy/orcaslicer`, 2026-12-08):
+**Status: FIXED 2026-12-11** (cards `9db1502a` / `7b964ecc`; beck-cloud `76ed89f` + `e748063`). Historical fault, kept for the record: pod reports `1/1 Running` in `3dprinting`, but the container log is a repeating crash loop of the s6 stage that drops privileges (`kubectl logs -n 3dprinting deploy/orcaslicer`, 2026-12-08):
 
 ```
 s6-applyuidgid: fatal: unable to set supplementary group list: Operation not permitted
 2026/12/08 00:59:50 [emerg] 240285#240285: chown("/var/lib/nginx/body", 33) failed (1: Operation not permitted)
 ```
 
-The linuxserver image needs `SETGID`/`SETUID`-style privileges that the hardened `securityContext` (and `runAsNonRoot`) no longer grants, so nginx inside never binds. `slicer.becklab.cloud` is effectively down. Fix options: add the minimum capabilities this image requires, or switch to an image that runs cleanly as a single non-root UID. Removal/keep decision: card `21807ae9`. Related failure mode: skill note `s6-capabilities-crashloop`.
+The 2026-11-29 drop-ALL hardening left this s6/PUID image with zero capability keeps, so the bundled nginx never bound 3001 and `slicer.becklab.cloud` was effectively down. Fix applied: `add:[CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]` on top of `drop:[ALL]` — the family keeps set (spoolman/manyfold/bumpmesh) plus `CHOWN` for nginx chowning its temp dirs to the worker uid; no `NET_BIND_SERVICE` (this nginx binds 3001). Verified 2026-12-11: logs free of fatals, `https://127.0.0.1:3001/` answers 200 in-pod (`<title>OrcalSlicer`), and `slicer.becklab.cloud` returns 401 from `sso-admin-chain` only. Time-boxed: `SETUID`/`SETGID` re-open part of the hardening until the headless slice-service decision (card `72a5998d`, Stephen's call). Old removal/keep card `21807ae9` no longer exists on the board. Related failure mode: skill note `s6-capabilities-crashloop`.
 
 **Purpose:** OrcaSlicer — browser-accessible 3D slicing engine for FDM printers.
 

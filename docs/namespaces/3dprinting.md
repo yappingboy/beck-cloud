@@ -12,7 +12,7 @@
 | `fdmmonster` | `fdm.becklab.cloud` (incl. `/api`) | Multi-printer monitor |
 | `bumpmesh` | `bump.becklab.cloud` | Bed-mesh / klipper helper |
 | `spoolman-app` | see `docs/services/spoolman-app.md` | Filament spool inventory |
-| `orcaslicer` | `slicer.becklab.cloud` | **Broken** since the securityContext hardening — kill-list A4, see `docs/services/orcaslicer.md` |
+| `orcaslicer` | `slicer.becklab.cloud` | Fixed 2026-12-11 (was broken since the securityContext hardening, kill-list A4) — s6 capability keeps added; see `docs/services/orcaslicer.md` |
 
 **Docs:** `docs/services/manyfold.md`, `manyfold-db.md`, `manyfold-redis.md`, `fdmmonster.md`, `bumpmesh.md`, `spoolman-app.md`, `orcaslicer.md`. OAuth2 API credentials for Manyfold are documented in the workspace TOOLS notes and `docs/reference/networking-ingress.md` (the SSO bypass paths above are what make the Tus `/upload` protocol work).
 

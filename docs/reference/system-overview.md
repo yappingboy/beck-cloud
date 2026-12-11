@@ -118,7 +118,7 @@ Traefik v3.4.3 (NodePort :80/:443) ← Cert-manager + Let's Encrypt
 
 | Namespace | Purpose | Key Services | Status |
 |-----------|---------|--------------|--------|
-| `3dprinting` | 3D printing stack | Manyfold + `manyfold-db` + `manyfold-redis`, FDM Monster, Spoolman, OrcaSlicer (**broken**, A4), BumpMesh | ✅ Active — [3dprinting.md](../namespaces/3dprinting.md) |
+| `3dprinting` | 3D printing stack | Manyfold + `manyfold-db` + `manyfold-redis`, FDM Monster, Spoolman, OrcaSlicer (fixed 2026-12-11, was A4), BumpMesh | ✅ Active — [3dprinting.md](../namespaces/3dprinting.md) |
 | `cadam` | Browser CAD | `cadam` @ `cadam.becklab.cloud` | ✅ Active — page added 2026-12-08 |
 | `cert-manager` | TLS automation | cert-manager, cainjector, webhook | ✅ Active |
 | `cilium-secrets` | Cilium ambient-mode secrets | — | ✅ System |
