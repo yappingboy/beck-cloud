@@ -226,9 +226,12 @@ spec:
         # Added 2026-12-11: the broken-ruby crash-loop hid for 12 days because
         # the Pod had no probes and edge auth (Authelia) returns 401 before
         # Traefik ever reaches the app. Probes hit the app directly on :3214.
+        # Path is /favicon.ico: this instance is SSO-only, so HTML routes
+        # redirect-loop (/ -> /users/sign_in -> /) and API routes 401; the
+        # static favicon is the only authless unconditional 200.
         readinessProbe:
           httpGet:
-            path: /
+            path: /favicon.ico
             port: http
           initialDelaySeconds: 30
           periodSeconds: 30
@@ -236,7 +239,7 @@ spec:
           failureThreshold: 4
         livenessProbe:
           httpGet:
-            path: /
+            path: /favicon.ico
             port: http
           initialDelaySeconds: 300
           periodSeconds: 60
