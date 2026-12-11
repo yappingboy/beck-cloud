@@ -28,7 +28,7 @@ data:
         { "name": "BeckCloud Tina2S PLA", "sub_path": "filament/beckcloud_tina2s_pla.json" }
       ]
     }
-  machine/kingroon_tina2s.json: |
+  kingroon_tina2s.json: |
     {
       "type": "machine_model",
       "name": "Kingroon Tina2S",
@@ -41,7 +41,7 @@ data:
       "hotend_model": "",
       "default_materials": "BeckCloud Tina2S PLA"
     }
-  machine/kingroon_tina2s_0.4_nozzle.json: |
+  kingroon_tina2s_0.4_nozzle.json: |
     {
       "type": "machine",
       "name": "Kingroon Tina2S 0.4 nozzle",
@@ -70,7 +70,7 @@ data:
       "before_layer_change_gcode": ";BEFORE_LAYER_CHANGE\n;[layer_z]\nG92 E0\nM117 Layer [layer_num]/[total_layer_count]\nM73 P[progress]\n",
       "machine_end_gcode": ";(**** end.gcode for Kingroon Tina2S (BeckCloud) ****)\nM203 Z15\nM104 S0 ; nozzle off\nM140 S0 ; bed off\nM107 ; fan off\nG92 E0\nG0 E-1 F300 ; release pressure\nG28 Z F300 ; home Z\nG28 X Y ; home X/Y\nG1 Y90 F1000 ; park"
     }
-  process/0.20mm_standard_tina2s.json: |
+  0.20mm_standard_tina2s.json: |
     {
       "type": "process",
       "name": "0.20mm Standard @BeckCloud Tina2S",
@@ -99,7 +99,7 @@ data:
       "top_surface_speed": "50",
       "travel_speed": "80"
     }
-  filament/beckcloud_tina2s_pla.json: |
+  beckcloud_tina2s_pla.json: |
     {
       "type": "filament",
       "name": "BeckCloud Tina2S PLA",
