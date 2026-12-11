@@ -201,6 +201,17 @@ spec:
         env:
         - name: RAILS_ENV
           value: production
+        # Multiuser mode is required for the OAuth2/Tus API on this instance:
+        # in single-user mode (2026-11 build) devise's authenticate_user! runs
+        # before doorkeeper and 401s every Bearer request ("You need to sign
+        # in or sign up before continuing"), so no token-based upload is
+        # possible. Multiuser + REGISTRATION unset (default off) = login form
+        # only, no public signup; the whole host stays behind Authelia.
+        # Without this there is no CADAM->Manyfold sync (card 6111924c).
+        # Humans now sign in to manyfold itself (existing yappingboy devise
+        # password) once per browser session after the Authelia wall.
+        - name: MULTIUSER
+          value: enabled
         - name: DATABASE_URL
           valueFrom:
             secretKeyRef:
