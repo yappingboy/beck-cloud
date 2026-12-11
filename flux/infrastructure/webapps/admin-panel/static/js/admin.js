@@ -512,7 +512,7 @@ function renderDashboard() {
 function renderQuickActions(containerId) {
   const container = document.getElementById(containerId);
   container.innerHTML = QUICK_ACTIONS.map(action => `
-    <button class="quick-action-btn" onclick="handleQuickAction('${action.section}', '${action.label}')">
+    <button class="quick-action-btn" data-action="handleQuickAction" data-args='["${ja(action.section)}","${ja(action.label)}"]'>
       <div class="quick-action-icon" style="background:${action.color}; color:${action.actionColor}">${action.icon}</div>
       <span class="quick-action-label">${action.label}</span>
       <span class="quick-action-desc">${action.desc}</span>
@@ -580,7 +580,7 @@ function renderUsers() {
 
     return `
       <tr>
-        <td><input type="checkbox" data-bulk-id="${encodeURIComponent(user.id)}" ${bulkSelected.has(String(user.id)) ? 'checked' : ''} onchange="toggleUserSel(this.dataset.bulkId, this.checked)" aria-label="Select ${escapeHtml(user.name)}"></td>
+        <td><input type="checkbox" data-bulk-id="${encodeURIComponent(user.id)}" ${bulkSelected.has(String(user.id)) ? 'checked' : ''} data-change="toggleUserSel" data-args='["@bulkId","@checked"]' aria-label="Select ${escapeHtml(user.name)}"></td>
         <td>
           <div class="user-cell">
             <div class="user-cell-avatar">${initials}</div>
@@ -595,9 +595,9 @@ function renderUsers() {
         <td style="color:var(--text-secondary); font-size:0.8125rem;">${lastLogin}</td>
         <td>
           <div style="display:flex; gap:0.375rem;">
-            <button class="btn btn-secondary btn-sm" onclick="openUserDetail('email','${encodeURIComponent(user.email)}')">Detail</button>
-            <button class="btn btn-secondary btn-sm" onclick="editUser('${user.id}')">Edit</button>
-            <button class="btn btn-danger btn-sm" onclick="deleteUser('${user.id}')">Delete</button>
+            <button class="btn btn-secondary btn-sm" data-action="openUserDetail" data-args='["email","${ja(encodeURIComponent(user.email))}"]'>Detail</button>
+            <button class="btn btn-secondary btn-sm" data-action="editUser" data-args='["${ja(user.id)}"]'>Edit</button>
+            <button class="btn btn-danger btn-sm" data-action="deleteUser" data-args='["${ja(user.id)}"]'>Delete</button>
           </div>
         </td>
       </tr>
@@ -647,7 +647,7 @@ function renderKcSearchRows(hits) {
     const initials = name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
     return `
       <tr>
-        <td><input type="checkbox" data-bulk-id="${encodeURIComponent(hit.id)}" ${bulkSelected.has(String(hit.id)) ? 'checked' : ''} onchange="toggleUserSel(this.dataset.bulkId, this.checked)" aria-label="Select ${escapeHtml(name)}"></td>
+        <td><input type="checkbox" data-bulk-id="${encodeURIComponent(hit.id)}" ${bulkSelected.has(String(hit.id)) ? 'checked' : ''} data-change="toggleUserSel" data-args='["@bulkId","@checked"]' aria-label="Select ${escapeHtml(name)}"></td>
         <td>
           <div class="user-cell">
             <div class="user-cell-avatar">${initials}</div>
@@ -662,7 +662,7 @@ function renderKcSearchRows(hits) {
         <td style="color:var(--text-secondary); font-size:0.8125rem;">${hit.createdTimestamp ? new Date(hit.createdTimestamp).toLocaleDateString() : '—'}</td>
         <td>
           <div style="display:flex; gap:0.375rem;">
-            <button class="btn btn-secondary btn-sm" onclick="openUserDetail('id','${encodeURIComponent(hit.id)}')">Detail</button>
+            <button class="btn btn-secondary btn-sm" data-action="openUserDetail" data-args='["id","${ja(encodeURIComponent(hit.id))}"]'>Detail</button>
           </div>
         </td>
       </tr>
@@ -710,9 +710,9 @@ async function openUserDetail(kind, value) {
     <div class="form-group"><div class="form-label">Assigned Services</div>${servicesHtml}</div>
     <div class="form-group"><div class="form-label">Account Actions</div>
       <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-        <button class="btn btn-secondary btn-sm" onclick="kcSetPassword('${res.id}')">Set Password</button>
-        <button class="btn btn-secondary btn-sm" ${res.email ? '' : 'disabled title="No email on file — use Set Password"'} onclick="kcSendResetEmail('${res.id}')">Send Reset Email</button>
-        <button class="btn ${res.enabled ? 'btn-danger' : 'btn-secondary'} btn-sm" onclick="kcToggleEnabled('${res.id}', ${res.enabled ? 'false' : 'true'})">${res.enabled ? 'Disable Account' : 'Enable Account'}</button>
+        <button class="btn btn-secondary btn-sm" data-action="kcSetPassword" data-args='["${ja(res.id)}"]'>Set Password</button>
+        <button class="btn btn-secondary btn-sm" ${res.email ? '' : 'disabled title="No email on file — use Set Password"'} data-action="kcSendResetEmail" data-args='["${ja(res.id)}"]'>Send Reset Email</button>
+        <button class="btn ${res.enabled ? 'btn-danger' : 'btn-secondary'} btn-sm" data-action="kcToggleEnabled" data-args='["${ja(res.id)}",${!res.enabled}]'>${res.enabled ? 'Disable Account' : 'Enable Account'}</button>
       </div>
       <div class="form-hint" id="kc-action-result"></div>
     </div>
@@ -1094,7 +1094,7 @@ function renderGroupMembers() {
     ? members.map(m => `
       <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.375rem 0; border-bottom:1px solid var(--border-subtle);">
         <span>${escapeHtml(m.name)}<br><span style="font-size:0.75rem; color:var(--text-tertiary)">${escapeHtml(m.id)}</span></span>
-        <button class="btn btn-danger btn-sm" onclick="removeGroupMember('${escapeHtml(m.id)}')">Remove</button>
+        <button class="btn btn-danger btn-sm" data-action="removeGroupMember" data-args='["${ja(escapeHtml(m.id))}"]'>Remove</button>
       </div>
     `).join('')
     : `<div class="empty-state">No members in this group yet.</div>`;
@@ -1196,9 +1196,9 @@ function renderGroups() {
       <td style="font-size:0.75rem; color:var(--text-tertiary)">${(g.users || []).slice(0,3).map(u => escapeHtml(u)).join(', ')}${g.memberCount > 3 ? '...' : ''}</td>
       <td>
         <div style="display:flex; gap:0.375rem;">
-          <button class="btn btn-secondary btn-sm" onclick="openGroupMembers('${g.id}')">Members</button>
-          <button class="btn btn-secondary btn-sm" onclick="editGroup('${g.id}')">Edit</button>
-          <button class="btn btn-danger btn-sm" onclick="deleteGroup('${g.id}')">Delete</button>
+          <button class="btn btn-secondary btn-sm" data-action="openGroupMembers" data-args='["${ja(g.id)}"]'>Members</button>
+          <button class="btn btn-secondary btn-sm" data-action="editGroup" data-args='["${ja(g.id)}"]'>Edit</button>
+          <button class="btn btn-danger btn-sm" data-action="deleteGroup" data-args='["${ja(g.id)}"]'>Delete</button>
         </div>
       </td>
     </tr>
@@ -1351,7 +1351,7 @@ function renderTickets() {
   };
 
   container.innerHTML = filtered.map(ticket => `
-    <div class="audit-entry" style="cursor:pointer;" onclick="viewTicket(${ticket.id})">
+    <div class="audit-entry" style="cursor:pointer;" data-action="viewTicket" data-args='[${ticket.id}]'>
       <div style="display:flex; align-items:center; gap:0.75rem; flex:1;">
         <div style="flex-shrink:0;">
           <span class="badge badge-${ticket.status}">${ticket.status}</span>
@@ -1602,3 +1602,62 @@ document.addEventListener('keydown', (e) => {
 
 // Start
 init();
+
+
+// ----- CSP-safe action wiring (card 5b9edc12, edge CSP inline-script audit) -------------
+// The edge CSP is `script-src 'self'` (traefik security-headers middleware), which refuses
+// inline on* attributes. Markup and generated rows therefore carry data-action /
+// data-change / data-input plus a JSON arg list, and the three delegated listeners below
+// call the named global function. "@checked" / "@bulkId" in an arg list are filled from the
+// element at call time. Names are allowlisted so nothing outside this file is reachable.
+function ja(v) {
+  return JSON.stringify(v === null || v === undefined ? '' : String(v))
+    .slice(1, -1)
+    .replace(/['"<>]/g, (c) => ({ '"': '&quot;', "'": '&#39;', '<': '&lt;', '>': '&gt;' }[c]));
+}
+
+const CSP_ALLOWED_ACTIONS = new Set(["addGroupMember", "applyFilters", "bulkAddToGroup", "bulkSendResetEmails", "bulkSetPassword", "clearBulkSelection", "closeGroupMembers", "closeModal", "deleteGroup", "deleteUser", "editGroup", "editUser", "filterAuditLog", "filterTickets", "filterUsers", "goPortal", "handleQuickAction", "kcSendResetEmail", "kcSetPassword", "kcToggleEnabled", "navigateTo", "openFilterModal", "openGroupMembers", "openGroupModal", "openTicketModal", "openUserDetail", "openUserModal", "refreshHealth", "removeGroupMember", "saveGroup", "saveTicket", "saveUser", "toggleAllUsers", "toggleUserSel", "viewTicket"]);
+
+function cspArgs(el) {
+  let args = [];
+  try {
+    args = JSON.parse(el.dataset.args || '[]');
+  } catch (err) {
+    console.warn('admin-panel: bad data-args on', el, err);
+    return [];
+  }
+  return args.map((a) => {
+    if (a === '@checked') return el.checked;
+    if (a === '@bulkId') return el.dataset.bulkId;
+    return a;
+  });
+}
+
+function cspDispatch(el, attr) {
+  const name = el.getAttribute(attr);
+  if (!name || !CSP_ALLOWED_ACTIONS.has(name)) return false;
+  const fn = window[name];
+  if (typeof fn !== 'function') {
+    console.warn('admin-panel: action not defined:', name);
+    return false;
+  }
+  fn(...cspArgs(el));
+  return true;
+}
+
+function goPortal() {
+  location.href = '/portal.html';
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (el && cspDispatch(el, 'data-action')) e.preventDefault();
+});
+document.addEventListener('change', (e) => {
+  const el = e.target.closest('[data-change]');
+  if (el) cspDispatch(el, 'data-change');
+});
+document.addEventListener('input', (e) => {
+  const el = e.target.closest('[data-input]');
+  if (el) cspDispatch(el, 'data-input');
+});

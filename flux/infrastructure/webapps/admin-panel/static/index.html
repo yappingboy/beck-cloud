@@ -132,7 +132,7 @@
             <p>System overview and key metrics at a glance.</p>
           </div>
           <div class="admin-topbar-actions">
-            <button class="btn btn-secondary" onclick="location.href='/portal.html'">
+            <button class="btn btn-secondary" data-action="goPortal">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
               </svg>
@@ -164,7 +164,7 @@
             <h2 class="section-title">Recent activity</h2>
             <p class="section-desc">Latest audit log entries.</p>
           </div>
-          <button class="btn btn-secondary btn-sm" onclick="navigateTo('audit')">View all</button>
+          <button class="btn btn-secondary btn-sm" data-action="navigateTo" data-args='["audit"]'>View all</button>
         </div>
 
         <div class="admin-card">
@@ -179,7 +179,7 @@
             <h2 class="section-title">Service health</h2>
             <p class="section-desc">Current status of all services.</p>
           </div>
-          <button class="btn btn-secondary btn-sm" onclick="navigateTo('health')">Full view</button>
+          <button class="btn btn-secondary btn-sm" data-action="navigateTo" data-args='["health"]'>Full view</button>
         </div>
 
         <div class="service-health-grid" id="dashboard-health">
@@ -195,13 +195,13 @@
             <p>Manage users, roles, and account status.</p>
           </div>
           <div class="admin-topbar-actions">
-            <button class="btn btn-secondary" onclick="openFilterModal()">
+            <button class="btn btn-secondary" data-action="openFilterModal">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
               </svg>
               Filter
             </button>
-            <button class="btn btn-primary" onclick="openUserModal()">
+            <button class="btn btn-primary" data-action="openUserModal">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
               </svg>
@@ -219,23 +219,23 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
                 </svg>
-                <input type="search" id="user-search" placeholder="Search name, email, or group…" oninput="filterUsers()" aria-label="Search users">
+                <input type="search" id="user-search" placeholder="Search name, email, or group…" data-input="filterUsers" aria-label="Search users">
               </div>
             </div>
           </div>
           <div id="bulk-action-bar" style="display:none; align-items:center; gap:0.5rem; flex-wrap:wrap; padding:0.5rem 0.75rem; border-bottom:1px solid var(--border-subtle);">
             <span id="bulk-count-label" style="color:var(--text-secondary); font-size:0.8125rem;"></span>
-            <button class="btn btn-secondary btn-sm" onclick="bulkSendResetEmails()">Send Reset Emails</button>
-            <button class="btn btn-secondary btn-sm" onclick="bulkSetPassword()">Set Temp Password</button>
+            <button class="btn btn-secondary btn-sm" data-action="bulkSendResetEmails">Send Reset Emails</button>
+            <button class="btn btn-secondary btn-sm" data-action="bulkSetPassword">Set Temp Password</button>
             <select class="form-select" id="bulk-group-select" style="width:auto; padding:0.25rem 0.5rem;" aria-label="Group to bulk-add"></select>
-            <button class="btn btn-secondary btn-sm" onclick="bulkAddToGroup()">Add to Group</button>
-            <button class="btn btn-secondary btn-sm" onclick="clearBulkSelection()">Clear</button>
+            <button class="btn btn-secondary btn-sm" data-action="bulkAddToGroup">Add to Group</button>
+            <button class="btn btn-secondary btn-sm" data-action="clearBulkSelection">Clear</button>
           </div>
           <div style="overflow-x: auto;">
             <table class="admin-table" id="users-table">
               <thead>
                 <tr>
-                  <th style="width:2rem;"><input type="checkbox" id="users-select-all" onchange="toggleAllUsers(this.checked)" aria-label="Select all users"></th>
+                  <th style="width:2rem;"><input type="checkbox" id="users-select-all" data-change="toggleAllUsers" data-args='["@checked"]' aria-label="Select all users"></th>
                   <th>User</th>
                   <th>Roles</th>
                   <th>Status</th>
@@ -259,7 +259,7 @@
             <p>RBAC groups and role assignments via LLDAP.</p>
           </div>
           <div class="admin-topbar-actions">
-            <button class="btn btn-primary" onclick="openGroupModal()">
+            <button class="btn btn-primary" data-action="openGroupModal">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
               </svg>
@@ -346,7 +346,7 @@
             <p>Track and resolve user issues.</p>
           </div>
           <div class="admin-topbar-actions">
-            <button class="btn btn-primary" onclick="openTicketModal()">
+            <button class="btn btn-primary" data-action="openTicketModal">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
               </svg>
@@ -357,12 +357,12 @@
 
         <!-- Ticket filters -->
         <div class="admin-tabs" id="ticket-tabs">
-          <button class="admin-tab admin-tab-active" data-ticket-filter="all" onclick="filterTickets('all')">All</button>
-          <button class="admin-tab" data-ticket-filter="new" onclick="filterTickets('new')">New</button>
-          <button class="admin-tab" data-ticket-filter="open" onclick="filterTickets('open')">Open</button>
-          <button class="admin-tab" data-ticket-filter="pending" onclick="filterTickets('pending')">Pending</button>
-          <button class="admin-tab" data-ticket-filter="resolved" onclick="filterTickets('resolved')">Resolved</button>
-          <button class="admin-tab" data-ticket-filter="closed" onclick="filterTickets('closed')">Closed</button>
+          <button class="admin-tab admin-tab-active" data-ticket-filter="all" data-action="filterTickets" data-args='["all"]'>All</button>
+          <button class="admin-tab" data-ticket-filter="new" data-action="filterTickets" data-args='["new"]'>New</button>
+          <button class="admin-tab" data-ticket-filter="open" data-action="filterTickets" data-args='["open"]'>Open</button>
+          <button class="admin-tab" data-ticket-filter="pending" data-action="filterTickets" data-args='["pending"]'>Pending</button>
+          <button class="admin-tab" data-ticket-filter="resolved" data-action="filterTickets" data-args='["resolved"]'>Resolved</button>
+          <button class="admin-tab" data-ticket-filter="closed" data-action="filterTickets" data-args='["closed"]'>Closed</button>
         </div>
 
         <!-- Ticket list -->
@@ -386,9 +386,9 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
                 </svg>
-                <input type="search" id="audit-search" placeholder="Search audit log…" oninput="filterAuditLog()" aria-label="Search audit log">
+                <input type="search" id="audit-search" placeholder="Search audit log…" data-input="filterAuditLog" aria-label="Search audit log">
               </div>
-              <select class="admin-filter" id="audit-type-filter" onchange="filterAuditLog()" aria-label="Filter by type">
+              <select class="admin-filter" id="audit-type-filter" data-change="filterAuditLog" aria-label="Filter by type">
                 <option value="all">All types</option>
                 <option value="user">User actions</option>
                 <option value="role">Role changes</option>
@@ -414,7 +414,7 @@
             <p>Monitor and manage all running services.</p>
           </div>
           <div class="admin-topbar-actions">
-            <button class="btn btn-secondary" onclick="refreshHealth()">
+            <button class="btn btn-secondary" data-action="refreshHealth">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
               </svg>
@@ -465,7 +465,7 @@
     <div class="modal">
       <div class="modal-header">
         <h3 class="modal-title" id="user-modal-title">Add User</h3>
-        <button class="modal-close" onclick="closeModal('user-modal')" aria-label="Close">
+        <button class="modal-close" data-action="closeModal" data-args='["user-modal"]' aria-label="Close">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
@@ -520,8 +520,8 @@
         </form>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="closeModal('user-modal')">Cancel</button>
-        <button class="btn btn-primary" onclick="saveUser()">Save User</button>
+        <button class="btn btn-secondary" data-action="closeModal" data-args='["user-modal"]'>Cancel</button>
+        <button class="btn btn-primary" data-action="saveUser">Save User</button>
       </div>
     </div>
   </div>
@@ -531,7 +531,7 @@
     <div class="modal">
       <div class="modal-header">
         <h3 class="modal-title" id="user-detail-title">User Detail</h3>
-        <button class="modal-close" onclick="closeModal('user-detail-modal')" aria-label="Close">
+        <button class="modal-close" data-action="closeModal" data-args='["user-detail-modal"]' aria-label="Close">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
@@ -541,7 +541,7 @@
         <p style="color:var(--text-secondary)">Loading…</p>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="closeModal('user-detail-modal')">Close</button>
+        <button class="btn btn-secondary" data-action="closeModal" data-args='["user-detail-modal"]'>Close</button>
       </div>
     </div>
   </div>
@@ -551,7 +551,7 @@
     <div class="modal">
       <div class="modal-header">
         <h3 class="modal-title" id="group-modal-title">Add Group</h3>
-        <button class="modal-close" onclick="closeModal('group-modal')" aria-label="Close">
+        <button class="modal-close" data-action="closeModal" data-args='["group-modal"]' aria-label="Close">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
@@ -573,8 +573,8 @@
         </form>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="closeModal('group-modal')">Cancel</button>
-        <button class="btn btn-primary" onclick="saveGroup()">Save Group</button>
+        <button class="btn btn-secondary" data-action="closeModal" data-args='["group-modal"]'>Cancel</button>
+        <button class="btn btn-primary" data-action="saveGroup">Save Group</button>
       </div>
     </div>
   </div>
@@ -584,7 +584,7 @@
     <div class="modal">
       <div class="modal-header">
         <h3 class="modal-title" id="group-members-title">Group Members</h3>
-        <button class="modal-close" onclick="closeGroupMembers()" aria-label="Close">
+        <button class="modal-close" data-action="closeGroupMembers" aria-label="Close">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
@@ -596,7 +596,7 @@
           <label class="form-label" for="group-members-add-select">Add member</label>
           <div style="display:flex; gap:0.5rem;">
             <select class="form-select" id="group-members-add-select" style="flex:1;"></select>
-            <button class="btn btn-primary" onclick="addGroupMember()">Add</button>
+            <button class="btn btn-primary" data-action="addGroupMember">Add</button>
           </div>
         </div>
         <div class="form-group">
@@ -605,7 +605,7 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="closeGroupMembers()">Close</button>
+        <button class="btn btn-secondary" data-action="closeGroupMembers">Close</button>
       </div>
     </div>
   </div>
@@ -615,7 +615,7 @@
     <div class="modal">
       <div class="modal-header">
         <h3 class="modal-title">New Trouble Ticket</h3>
-        <button class="modal-close" onclick="closeModal('ticket-modal')" aria-label="Close">
+        <button class="modal-close" data-action="closeModal" data-args='["ticket-modal"]' aria-label="Close">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
@@ -670,8 +670,8 @@
         </form>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="closeModal('ticket-modal')">Cancel</button>
-        <button class="btn btn-primary" onclick="saveTicket()">Create Ticket</button>
+        <button class="btn btn-secondary" data-action="closeModal" data-args='["ticket-modal"]'>Cancel</button>
+        <button class="btn btn-primary" data-action="saveTicket">Create Ticket</button>
       </div>
     </div>
   </div>
@@ -681,7 +681,7 @@
     <div class="modal">
       <div class="modal-header">
         <h3 class="modal-title">Filter Users</h3>
-        <button class="modal-close" onclick="closeModal('filter-modal')" aria-label="Close">
+        <button class="modal-close" data-action="closeModal" data-args='["filter-modal"]' aria-label="Close">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
@@ -711,8 +711,8 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="closeModal('filter-modal')">Cancel</button>
-        <button class="btn btn-primary" onclick="applyFilters()">Apply</button>
+        <button class="btn btn-secondary" data-action="closeModal" data-args='["filter-modal"]'>Cancel</button>
+        <button class="btn btn-primary" data-action="applyFilters">Apply</button>
       </div>
     </div>
   </div>
