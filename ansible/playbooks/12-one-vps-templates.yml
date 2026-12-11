@@ -22,11 +22,11 @@
 #     neighbours of the homelab. Network isolation is a prerequisite before
 #     selling to strangers (workboard follow-up).
 #
-# Scheduling caveat: OpenNebula 7.2 emits quoted AUTOMATIC_DS_REQUIREMENTS
-# (("CLUSTERS/ID" @> 0)) the scheduler can't evaluate (already documented in
-# 04-one-vms.yml), so instantiated VMs sit PENDING until `onevm deploy <id> 0`
-# is issued manually. Same applies to these templates; the e2e recipe below
-# includes the manual deploy. Scheduler fix is a separate follow-up.
+# Scheduling caveat: 04-one-vms.yml's manual-deploy workaround was specific
+# to multi-datastore VMs (quoted AUTOMATIC_DS_REQUIREMENTS the scheduler
+# couldn't evaluate). The single-DS VPS VMs placed on their own in ~20 s
+# during the 2026-12-11 e2e. If a VM ever lingers PENDING >1 min, force it:
+# `onevm deploy <id> 0`.
 #
 # Auth model: customers authenticate via LLDAP (see 11-opennebula-ldap.yml);
 # their SSH key comes from the ONE user attribute SSH_PUBLIC_KEY, injected
@@ -224,5 +224,5 @@
 
     # Boot test is deliberately NOT part of this playbook (it instantiates a
     # billable-resource VM). Manual e2e: onetemplate instantiate vps-micro-tpl
-    # --name vps-e2e-test; if it lingers PENDING, onevm deploy <id> 0 (7.2
-    # scheduler bug, see header); then onevm terminate when done.
+    # --name vps-e2e-test; scheduler places it in ~20 s; only if it lingers
+    # PENDING >1 min force with onevm deploy <id> 0; then onevm terminate.

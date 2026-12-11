@@ -52,9 +52,8 @@ su - oneadmin -c 'onetemplate list; oneimage list'
 ```bash
 # as oneadmin on becklab
 onetemplate instantiate vps-micro-tpl --name vps-e2e-test
-# OpenNebula 7.2 scheduler bug (quoted AUTOMATIC_DS_REQUIREMENTS, see
-# 04-one-vms.yml): while PENDING, force placement —
-onevm deploy vps-e2e-test 0
+# scheduler places it in ~20 s; if it ever lingers PENDING >1 min, force —
+onevm deploy vps-e2e-test 0   # only for multi-DS VMs is this required
 onevm show vps-e2e-test        # wait RUNNING, note NIC IP
 ping -c3 <ip>                  # from becklab or any LAN host
 ssh <ip> -l <customer-user>    # key from $USER[SSH_PUBLIC_KEY]
