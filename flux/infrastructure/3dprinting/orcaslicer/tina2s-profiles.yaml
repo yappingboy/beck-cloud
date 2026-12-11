@@ -1,0 +1,114 @@
+# OrcaSlicer custom-vendor profiles for the BeckLab print fleet.
+# Tina2S = Kingroon KP3S family (TINA2 board, stock Marlin). Converted from the
+# Cura 4.7.0 profile in apps-source/apps/gridspace/tina2s-configmap.yaml.
+# Mounted into linuxserver/orcaslicer at resources/profiles/ (see orcaslicer.yaml).
+# Card: 63bae334-1543-4139-b8dc-fcb4397f5b17
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: orca-profiles-beckcloud
+  namespace: 3dprinting
+  labels:
+    app: orcaslicer
+data:
+  BeckCloud.json: |
+    {
+      "name": "BeckCloud",
+      "url": "https://github.com/yappingboy/beck-cloud",
+      "version": "01.00.00.00",
+      "force_update": "0",
+      "description": "BeckCloud custom printer profiles (Kingroon Tina2S / TINA2 board)",
+      "machine_model_list": [
+        { "name": "Kingroon Tina2S", "sub_path": "machine/kingroon_tina2s.json" }
+      ],
+      "process_list": [
+        { "name": "0.20mm Standard @BeckCloud Tina2S", "sub_path": "process/0.20mm_standard_tina2s.json" }
+      ],
+      "filament_list": [
+        { "name": "BeckCloud Tina2S PLA", "sub_path": "filament/beckcloud_tina2s_pla.json" }
+      ]
+    }
+  machine/kingroon_tina2s.json: |
+    {
+      "type": "machine_model",
+      "name": "Kingroon Tina2S",
+      "model_id": "Kingroon-Tina2S",
+      "nozzle_diameter": "0.4",
+      "machine_tech": "FFF",
+      "family": "Kingroon",
+      "bed_model": "",
+      "bed_texture": "",
+      "hotend_model": "",
+      "default_materials": "BeckCloud Tina2S PLA"
+    }
+  machine/kingroon_tina2s_0.4_nozzle.json: |
+    {
+      "type": "machine",
+      "name": "Kingroon Tina2S 0.4 nozzle",
+      "from": "system",
+      "instantiation": "true",
+      "inherits": "fdm_machine_common",
+      "printer_model": "Kingroon Tina2S",
+      "printer_variant": "0.4",
+      "nozzle_diameter": ["0.4"],
+      "nozzle_type": "brass",
+      "printable_area": ["0x0", "100x0", "100x120", "0x120"],
+      "printable_height": "100",
+      "max_layer_height": ["0.24"],
+      "min_layer_height": ["0.08"],
+      "retraction_length": ["1.5"],
+      "retraction_speed": ["40"],
+      "deretraction_speed": ["40"],
+      "retraction_minimum_travel": ["1.5"],
+      "z_hop": ["0.2"],
+      "wipe": ["0"],
+      "use_firmware_retraction": "0",
+      "use_relative_e_distances": "0",
+      "default_filament_profile": "BeckCloud Tina2S PLA",
+      "default_print_profile": "0.20mm Standard @BeckCloud Tina2S",
+      "machine_start_gcode": ";(**** start.gcode for Kingroon Tina2S (BeckCloud) ****)\nM203 Z15\nM104 S[first_layer_temperature]\nG28 X Y ; home X/Y\nG1 X55 Y55 F1000\nG28 Z ; home Z\nG29 ; bed mesh\nM107 ; fan off\nG90 ; absolute positioning\nM82 ; absolute E\nM190 S[first_layer_bed_temperature]\nM109 S[first_layer_temperature]\nG92 E0\nG1 X90 Y6 Z0.27 F2000 ; purge line\nG1 X20 Y6 Z0.27 E15 F1000\nG92 E0\nM203 Z5",
+      "before_layer_change_gcode": ";BEFORE_LAYER_CHANGE\n;[layer_z]\nG92 E0\nM117 Layer [layer_num]/[total_layer_count]\nM73 P[progress]\n",
+      "machine_end_gcode": ";(**** end.gcode for Kingroon Tina2S (BeckCloud) ****)\nM203 Z15\nM104 S0 ; nozzle off\nM140 S0 ; bed off\nM107 ; fan off\nG92 E0\nG0 E-1 F300 ; release pressure\nG28 Z F300 ; home Z\nG28 X Y ; home X/Y\nG1 Y90 F1000 ; park"
+    }
+  process/0.20mm_standard_tina2s.json: |
+    {
+      "type": "process",
+      "name": "0.20mm Standard @BeckCloud Tina2S",
+      "from": "system",
+      "instantiation": "true",
+      "inherits": "fdm_process_common",
+      "compatible_printers": ["Kingroon Tina2S 0.4 nozzle"],
+      "print_settings_id": "0.20mm Standard @BeckCloud Tina2S",
+      "layer_height": "0.2",
+      "first_layer_print_height": "0.2",
+      "wall_loops": "3",
+      "top_shell_layers": "3",
+      "bottom_shell_layers": "3",
+      "sparse_infill_density": "10%",
+      "sparse_infill_pattern": "rectilinear",
+      "wall_sequence": "inner wall/outer wall",
+      "enable_support": "0",
+      "brim_type": "outer_only",
+      "brim_width": "2",
+      "nozzle_temperature": "200",
+      "nozzle_temperature_initial_layer": "210",
+      "external_perimeter_speed": "50",
+      "perimeter_speed": "62",
+      "sparse_infill_speed": "62",
+      "internal_solid_infill_speed": "62",
+      "top_surface_speed": "50",
+      "travel_speed": "80"
+    }
+  filament/beckcloud_tina2s_pla.json: |
+    {
+      "type": "filament",
+      "name": "BeckCloud Tina2S PLA",
+      "from": "system",
+      "instantiation": "true",
+      "inherits": "fdm_filament_pla",
+      "compatible_printers": ["Kingroon Tina2S 0.4 nozzle"],
+      "filament_vendor": "BeckCloud",
+      "bed_temperature_initial_layer_single": "55",
+      "bed_temperature_single": "50",
+      "filament_max_volumetric_speed": ["15"]
+    }

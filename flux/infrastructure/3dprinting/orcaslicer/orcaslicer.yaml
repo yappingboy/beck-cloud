@@ -45,6 +45,14 @@ spec:
         volumeMounts:
         - name: config
           mountPath: /config
+        # Custom BeckCloud vendor (Kingroon Tina2S) — see tina2s-profiles.yaml
+        - name: orca-vendor-manifest
+          mountPath: /opt/orcaslicer/resources/profiles/BeckCloud.json
+          subPath: BeckCloud.json
+          readOnly: true
+        - name: orca-profiles-beckcloud
+          mountPath: /opt/orcaslicer/resources/profiles/BeckCloud
+          readOnly: true
         securityContext:
           capabilities:
             drop:
@@ -59,6 +67,24 @@ spec:
       - name: config
         persistentVolumeClaim:
           claimName: orcaslicer-config
+      - name: orca-vendor-manifest
+        configMap:
+          name: orca-profiles-beckcloud
+          items:
+          - key: BeckCloud.json
+            path: BeckCloud.json
+      - name: orca-profiles-beckcloud
+        configMap:
+          name: orca-profiles-beckcloud
+          items:
+          - key: machine/kingroon_tina2s.json
+            path: machine/kingroon_tina2s.json
+          - key: machine/kingroon_tina2s_0.4_nozzle.json
+            path: machine/kingroon_tina2s_0.4_nozzle.json
+          - key: process/0.20mm_standard_tina2s.json
+            path: process/0.20mm_standard_tina2s.json
+          - key: filament/beckcloud_tina2s_pla.json
+            path: filament/beckcloud_tina2s_pla.json
 ---
 apiVersion: v1
 kind: Service

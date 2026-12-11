@@ -32,3 +32,9 @@ The 2026-11-29 drop-ALL hardening left this s6/PUID image with zero capability k
 - `TZ` — `America/New_York`
 
 **Notes:** Heavy resource allocation (4 CPU / 8Gi RAM limits) reflects the compute-intensive nature of slicing operations, especially for large or complex models. Node-locked to `ip-192-168-100-11` (K3s worker) for local storage access.
+
+## Custom printer profiles (GitOps)
+
+Card `63bae334` (2026-12-11): ConfigMap `orca-profiles-beckcloud` (this dir, `tina2s-profiles.yaml`) mounts a custom OrcaSlicer vendor `BeckCloud` into the image at `resources/profiles/` — vendor manifest via `subPath` file mount, profile tree as a directory mount. Ships **Kingroon Tina2S** (0.4 nozzle): 100×120×100 mm bed, direct drive, retraction 1.5 mm / 40 mm/s, Marlin G-code with `G29` bed mesh and the community purge-line start/end from the old Cura 4.7.0 profile (`apps-source/apps/gridspace/tina2s-configmap.yaml`), plus process `0.20mm Standard @BeckCloud Tina2S` (0.2 layers, 3 walls, 10% grid) and filament `BeckCloud Tina2S PLA` (200/210 °C nozzle via process preset, 50/55 °C bed, 15 mm³/s max flow). Select in-app: Create Printer → vendor **BeckCloud** → Kingroon Tina2S.
+
+Tina2S is the community name for the Kingroon KP3S / TINA2 board line; Orca 1.9 bundles only the KP3S **PRO** variants, so the original was added here. The Cura `M203 Z-10` end-gcode quirk was dropped and `M140 S0` (bed off) added. Profiles live on the image path, not the config PVC — they survive PVC resets and roll out with Flux. FDM Monster registration + physical fleet facts remain on card `d90896e7`.
