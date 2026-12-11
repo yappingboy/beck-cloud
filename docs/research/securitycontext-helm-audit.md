@@ -12,12 +12,15 @@ HelmRelease values. Live audit of every Deployment/StatefulSet/DaemonSet/CronJob
 
 | | count |
 | --- | --- |
-| live workloads audited | 102 |
-| already `capabilities.drop: [ALL]` on every container | 72 |
+| live workloads audited (Deploy/STS/DS/CronJob; terminal Jobs excluded) | 132 |
+| every container already `capabilities.drop: [ALL]` | 102 |
 | missing drop-ALL | 30 |
 | ...of those, effective uid 0 in-pod | 14 |
 | ...already running unrooted | 10 |
 | ...undeterminable (distroless, no shell to probe) | 6 |
+
+After this card: **23 remain** (re-audited live), all of them either intentional
+exceptions below or the raw-manifest/out-of-scope list.
 
 Effective uid came from `kubectl exec <pod> -- id -u`. `pod.status.containerStatuses[].user`
 is unset on this cluster (needs the SupplementalGroupsPolicy gate, not on 1.30), so the
@@ -45,9 +48,11 @@ other would have produced an invalid `capabilities` under a podSecurityContext.
 
 Verified before commit by rebuilding each installed chart from its release secret and
 diffing `helm template` baseline vs patched: only the intended workload changed in each
-release, zero collateral diffs. (`Secret` diffs appear between two *identical* baseline
-renders: `helm template` has no cluster access, so cilium's `lookup`-based CA reuse cannot
-fire. Real Flux upgrades do reuse `cilium-ca`.)
+release, zero collateral diffs. Render-noise control: two *identical* baseline renders of
+each chart differ only in `Secret` objects (cilium regenerates leaf certs per render
+because `helm template` has no cluster access for the chart's `lookup`-based CA reuse);
+DaemonSet/StatefulSet/Deployment objects were byte-identical between identical renders,
+so the workload diffs belong to the patch and nothing else.
 
 ## Intentional root / capability exceptions
 
