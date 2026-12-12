@@ -3,9 +3,13 @@
 Runbook for selling a BeckCloud VPS (business-plan revenue stream #11).
 Companion playbooks: `14-one-vps-customer.yml` (this flow), `13-one-vps-tenant-net.yml`
 (isolated tenant net + sold SSH port), `12-one-vps-templates.yml` (tier templates).
-Card 10891e6c, validated live 2026-12-11.
+Card 10891e6c, validated live 2026-12-11. Two statements corrected
+2026-12-12 by card 89442087. See
+[VPS Self-Service Audit (2026-12-12)](../research/vps-selfservice-audit-2026-12-12.md).
+Two blockers now stop onboarding: the edge SSO chain (fact 6) and the tenant
+isolation gap (fact 7).
 
-## Architecture facts this runbook depends on (all verified 2026-12-11)
+## Architecture facts this runbook depends on (1–5 verified 2026-12-11, 6–7 verified 2026-12-12)
 
 1. **Sunstone login gating.** `/etc/one/auth/ldap_auth.conf` `:group:` is a
    BeckCloud **allowlist patch** (`group_allowlist.rb`, `"|"`-joined DNs):
@@ -79,10 +83,14 @@ Card 10891e6c, validated live 2026-12-11.
    quota dims are MEMORY/CPU-shares/RUNNING_VMS + per-DS SIZE + per-NET
    LEASES. `onegroup show 1` verification (2026-12-11): `MEMORY 16G/16G,
    CPU 1.0/8.00, RUN VMS 0/4, DS 105 3.5G/160G, net 2 LEASES 1/8`.
-   ⚠ ONE counts powered_off VMs against MEMORY/CPU: innovatest's 16G poff
-   VM (VM 63) already consumes the whole 16384 MB cap — reclaim the
-   Innovatest VMs (card 109defb8) before onboarding customer #1, or their
-   first boot dies on quota.
+   ⚠ **Correction 2026-12-12 (card 89442087).** An earlier draft of this
+   runbook said a powered-off VM eats the MEMORY cap so "their first boot dies
+   on quota". Not true. With group `users` showing `16G / 16G` used (VM 63,
+   powered off), `onetemplate instantiate 24` still succeeded and VM 80 reached
+   `ACTIVE`. ONE counts powered_off VMs in the usage column but does not refuse
+   the boot. Reclaiming the Innovatest VMs (card 109defb8) is still required:
+   the KVM host needs free RAM to actually run the sold VM, and the usage
+   numbers customers see via `onegroup show 1` are already misleading at 16G/16G.
    Tier groups `vps-tier-micro/small/medium/large` (ONE 100–103) exist as
    placeholders for per-customer caps (`oneuser chgrp` after sale); their
    LLDAP DNs are already in the `:group:` allowlist for a future
@@ -95,13 +103,41 @@ Card 10891e6c, validated live 2026-12-11.
    that way; restored same run, card 10891e6c). Always send the full body,
    or use `onetemplate update --append`.
 
+6. **Edge SSO blocks customer logins (verified 2026-12-12).**
+   `https://one.becklab.cloud` and `https://one.becklab.cloud/RPC2` both answer
+   `401` with a `refresh` header that redirects to `oauth2.becklab.cloud`,
+   because the route carries `sso-admin-chain` → `keycloak-forwardauth-admin`
+   (oauth2-proxy `/oauth2/auth`) → `admin-role-check`. `configmap/oauth2-proxy`
+   (ns `identity`) enforces `allowed_groups = ["/admins", "/auditors", …]`, and
+   role-enforcer maps `one-admin: admin`. Consequence: the OpenNebula LDAP login
+   page is only reachable by BeckCloud admins, so the LDAP group gate in fact 1
+   is currently unreachable for customers. Fix options live in the audit. Do not
+   solve this by adding customers to `/admins`.
+
+7. **Tenant isolation gap in ONE group `users` (verified 2026-12-12).** Every
+   customer lands in the same ONE group `users` (LDAP `mapping_default 1`), and
+   OpenNebula 7.2 lets a same-group user read another user's VM. A test user in
+   group `users` ran `onevm show 63` for another tenant and got the full template,
+   including `CONTEXT` cleartext `PASSWORD=` entries and the VNC `PORT`. The VM's
+   permission bits (`GROUP : ---`) do not govern this read. Before seat number
+   two: put each customer in their own ONE group (`oneuser chgrp`). Tier groups
+   100–103 are empty placeholders today. A deny-by-default IAM policy is the
+   alternative.
+   Test the policy in a scratch group first — a bad default policy also locks
+   the admin UI.
+
 ## Onboarding steps
 
 1. **LLDAP account** *(human, web UI)* — users.becklab… via SSO: add user
    `<customer>`, email `<customer>@becklab.cloud`, set password (or enable
    self-service reset), join group **vps-customers**.
-2. **First login** — customer signs in at https://one.becklab.cloud (FireEdge,
-   LDAP auth). ONE user auto-creates in group `users` (cloud view).
+2. **First login** — **BLOCKED 2026-12-12 (fact 6).** This step assumed the
+   customer reaches https://one.becklab.cloud and authenticates to FireEdge with
+   LDAP credentials. The Traefik route `opennebula` (ns `opennebula`) puts
+   `sso-admin-chain` in front of the whole host, and that chain requires a
+   Keycloak group in oauth2-proxy `allowed_groups` (`/admins`, `/auditors`, …).
+   A `vps-customers`-only account gets 403 and never sees the ONE login form.
+   Pick an option in the audit before you onboard anyone.
 3. **SSH key** — save the customer's public key on the hypervisor and run
    playbook 14 (`-e customer=<uid> -e ssh_key_file=…`): registers
    `cust-ci-<customer>` ISO image + sets the ONE user attribute (vrouter path).

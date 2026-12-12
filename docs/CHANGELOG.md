@@ -2,6 +2,13 @@
 
 Change history for `docs/` — structural changes, audits, page additions/archives. Newest first. Curated by Nova; commit history under `git log -- docs/` has the full diff-level record.
 
+## 2026-12-12 — VPS self-service audit + docs (card `89442087`)
+
+- New page `runbooks/vps-customer-selfservice.md` — the customer power-ops/console handout plus the verified interim operator CLI (`onevm shutdown/reboot/poweroff/hold/resume/reset`). Marked **do not publish yet**: the sign-in path does not work for customer accounts.
+- New page `research/vps-selfservice-audit-2026-12-12.md` — three verified blockers (edge SSO admin chain on `one.becklab.cloud`, cross-tenant VM reads inside ONE group `users`, no customer API path), plus a 6-row fact-check table against the onboarding runbook.
+- `runbooks/vps-customer-onboarding.md` — step 2 marked BLOCKED with the middleware proof; the "powered-off VM eats the quota so the first boot dies" claim corrected (instantiate + boot succeeded at `16G / 16G` usage); facts 6 and 7 added for the SSO chain and the isolation gap; section heading re-dated per fact.
+- `index.md` — the VPS pages (`vps-offerings`, `vps-network-isolation`, `vps-customer-onboarding`) were unreachable from the index; all three plus the two new pages are now linked.
+
 ## 2026-12-08 — sandbox-portal ships (card `0f305290`)
 
 - New page `services/sandbox-portal.md` — self-service per-user sandbox UI/API at `sandbox.tools.becklab.cloud` (the only SSO-gated `*.tools` host).

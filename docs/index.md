@@ -25,6 +25,8 @@ All documentation for the BeckCloud homelab infrastructure. Index refreshed 2026
 - [Micro Security Audit](reference/security-audit-micro.md) — `*.tools.becklab.cloud` edge audit (2026-12-03)
 - [Per-User Sandbox Pattern](reference/user-sandbox-pattern.md) — Tier S1 tenant design: quotas, network policy, RBAC, SSO edge (covers `user-alice`, `user-bob`, `sbx-probe`)
 - [Business Plan](reference/business-plan.md) — Historical business record; several sections stale, see page banner
+- [VPS Offerings](reference/vps-offerings.md) — Tier specs, pricing, host capacity for the VPS revenue stream
+- [VPS Network Isolation](reference/vps-network-isolation.md) — Tenant networking options and the sold-port design
 - [Project Plans](reference/project-plans.md) — Micro-platform plan tracker, now a shipped/history record
 
 ### Runbooks & Procedures
@@ -35,6 +37,8 @@ All documentation for the BeckCloud homelab infrastructure. Index refreshed 2026
 - [Procedures & Runbook](runbooks/procedures-runbook.md) — Common ops tasks, troubleshooting, post-deploy checklist
 - [User Sandbox Onboarding](runbooks/user-sandbox-onboarding.md) — Create, verify, and destroy a per-user sandbox namespace
 - [Memory Search Recovery](runbooks/memory-search-recovery.md) — Restore agent memory search when it drops off the strata inference host
+- [VPS Customer Onboarding](runbooks/vps-customer-onboarding.md) — LLDAP → Sunstone → first VM; two blockers marked 2026-12-12
+- [VPS Customer Self-Service](runbooks/vps-customer-selfservice.md) — Power ops + console handout, plus the verified operator CLI
 
 ### Service Pages
 - [`services/`](services/) — One page per catalogued service (~58 pages; newest first). The [Services Catalog](reference/services-catalog.md) is the index that orders them; single-purpose `micro` tools have no individual pages yet (known gap, tracked in the catalog footer).
@@ -57,6 +61,7 @@ Dated records — cite with their date, don't expect live accuracy:
 - [Strata Inference Hardening](research/strata-inference-hardening.md) — Nova's own inference host runbook (2026-11-10)
 - [Nextcloud vs ownCloud Decision](research/nextcloud-vs-owncloud-decision.md) — Why greenfield Nextcloud (2026-12-08)
 - [LLDAP vs OpenLDAP Decision](research/lldap-vs-openldap-decision.md) — Keep LLDAP; reopen triggers + contingency plan (2026-12-11)
+- [VPS Self-Service Audit](research/vps-selfservice-audit-2026-12-12.md) — Three blockers to customer self-service, incl. a cross-tenant VM read defect (2026-12-12)
 
 ### Launch (Phase 5 — drafts pending Stephen's go-ahead, NOT published)
 - [Launch Blog Post hub](launch-blog-post.md) — Venue drafts index + shared pre-publish blockers
