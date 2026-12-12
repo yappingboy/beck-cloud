@@ -21,6 +21,31 @@ spec:
   values:
     fullnameOverride: kps
 
+    # ── Alert noise triage (card 9e0812cc, 2026-12-12) ──────────────────
+    # Chart-native per-alert kill switch (defaultRules.disabled). Only
+    # false-positive sources disabled here; replacements in
+    # ../kube-rollout-alerts.yaml where noted.
+    defaultRules:
+      disabled:
+        # k3s runs controller-manager, scheduler and kube-proxy inside the
+        # k3s process (no upstream-style endpoints/labels): these three
+        # can never find their targets here -> permanent false fire.
+        # Silence per k3s mixin guidance.
+        KubeControllerManagerDown: true
+        KubeSchedulerDown: true
+        KubeProxyDown: true
+        # Chart 65.5.0 ships the rule WITHOUT the kube-prometheus core
+        # `unless` guard: kube_deployment_status_condition{condition=
+        # "Progressing",status="false"} != 0 fires for EVERY stable
+        # deployment, because Progressing=false is the normal steady state.
+        # Replaced by the corrected rule in ../kube-rollout-alerts.yaml.
+        KubeDeploymentRolloutStuck: true
+        # Two-node homelab: scheduling requests beyond allocatable is
+        # the operating norm, not an incident. Capacity signal lives in
+        # KubeQuota* alerts + node disk alerts.
+        KubeCPUOvercommit: true
+        KubeMemoryOvercommit: true
+
     crds:
       enabled: true
 

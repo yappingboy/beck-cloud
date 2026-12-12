@@ -9,3 +9,4 @@ resources:
   - grafana-ingress
   - hubble-ingress
   - velero-alerts.yaml
+  - kube-rollout-alerts.yaml

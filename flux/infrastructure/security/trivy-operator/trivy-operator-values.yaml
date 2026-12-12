@@ -37,6 +37,11 @@ spec:
     # ── Operator controller ─────────────────────────────────────
     operator:
       replicas: 1
+      # Explicit true (chart default) so the values checksum changes: the
+      # operator Deployment had drifted out of the cluster (2026-12-12, card
+      # 9e0812cc) while this HelmRelease still reported deployed; a helm
+      # upgrade recreates cluster-missing resources from the release manifest.
+      vulnerabilityScannerEnabled: true
       excludeNamespaces:
         - kube-system
         - trivy-system

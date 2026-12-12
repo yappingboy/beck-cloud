@@ -1,0 +1,37 @@
+---
+# Replacement for the chart's KubeDeploymentRolloutStuck (disabled in
+# monitoring-app/kube-prometheus-stack.yaml via defaultRules.disabled).
+#
+# kube-prometheus-stack 65.5.0 renders the rule without the kube-prometheus
+# core guard: `kube_deployment_status_condition{condition="Progressing",
+# status="false"} != 0` matches every STABLE deployment (Progressing=false is
+# what a finished rollout looks like), producing 9 standing false fires on
+# cert-manager, webapps, media... (triage 2026-12-12, card 9e0812cc).
+#
+# Corrected semantics below: a deployment that wants replicas but is NOT
+# Available for 20+ minutes -- i.e. a genuinely stuck/failed rollout.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kube-rollout-alerts
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: kube-prometheus-stack
+spec:
+  groups:
+    - name: kube-deployment-rollout-fixed
+      rules:
+        - alert: KubeDeploymentRolloutStuck
+          annotations:
+            description: >-
+              Deployment {{ $labels.namespace }}/{{ $labels.deployment }}
+              wants replicas but is not Available for 20 minutes (rollout
+              stuck or failed).
+            summary: Deployment rollout is stuck (corrected rule).
+          expr: |-
+            (kube_deployment_spec_replicas > 0)
+            unless on (namespace, deployment)
+            (kube_deployment_status_condition{condition="Available", status="true"} == 1)
+          for: 20m
+          labels:
+            severity: warning
