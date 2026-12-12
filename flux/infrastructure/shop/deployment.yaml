@@ -1,0 +1,43 @@
+# Declarative capture of the previously imperative (kubectl-created) shop
+# deployment, so the HTML can move under configMapGenerator like every other
+# static webapp (meals 5669798 pattern). Card 6ef2d12d.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dopamine-shop
+  namespace: shop
+  labels:
+    app: dopamine-shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dopamine-shop
+  template:
+    metadata:
+      labels:
+        app: dopamine-shop
+    spec:
+      containers:
+        - name: shop
+          image: nginx:1.27-alpine
+          ports:
+            - containerPort: 80
+              name: http
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          volumeMounts:
+            - name: html
+              mountPath: /usr/share/nginx/html
+              readOnly: true
+      volumes:
+        - name: html
+          configMap:
+            name: dopamine-shop-html
+            defaultMode: 420

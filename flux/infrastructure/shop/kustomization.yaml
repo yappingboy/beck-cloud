@@ -1,5 +1,25 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
+namespace: shop
+
 resources:
   - ingressroute.yaml
+  - deployment.yaml
+
+# Static assets live in static/ so the app serves as separate files.
+# Edge CSP is `script-src 'self'`: the old single-key ConfigMap carried
+# index.html with a 34 kB inline <script> plus inline on* handlers, so the
+# page rendered and no JS ran (card 6ef2d12d). index.html now loads
+# <script src="/app.js" defer> and every handler is data-action + a delegated
+# click listener (pattern proven on meals.becklab.cloud 5669798, admin-panel
+# c9ba0ac). disableNameSuffixHash keeps the name the existing Deployment
+# already mounts; nginx 1.27 maps .js -> application/javascript (verified in
+# the running pod's /etc/nginx/mime.types).
+configMapGenerator:
+  - name: dopamine-shop-html
+    files:
+      - index.html=static/index.html
+      - app.js=static/js/app.js
+    options:
+      disableNameSuffixHash: true
