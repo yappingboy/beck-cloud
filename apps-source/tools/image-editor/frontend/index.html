@@ -4,7 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>BeckCloud Image Editor</title>
-  <script src="https://cdn.jsdelivr.net/npm/fabric@5.3.0/dist/fabric.min.js"></script>
+  <!-- CSP `script-src 'self'`: no CDN, no inline scripts (card 6ef2d12d).
+       Vendored fabric 5.3.0 (sha256 48f8f0915beb512fc7fe1b48c0eeb075dd0803c790efdfd75cd007f9c3eea2ca,
+       from https://cdn.jsdelivr.net/npm/fabric@5.3.0/dist/fabric.min.js). defer keeps execution order. -->
+  <script src="/vendor/fabric.min.js" defer></script>
+  <script src="/app.js" defer></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #1a1a2e; color: #e0e0e0; }
@@ -75,126 +79,6 @@
     </div>
   </div>
 
-  <script>
-    const canvas = new fabric.Canvas('canvas', { width: 800, height: 600 });
-
-    document.getElementById('fileInput').addEventListener('change', function(e) {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function(event) {
-        fabric.Image.fromURL(event.target.result, function(img) {
-          canvas.clear();
-          canvas.setWidth(img.width > 1200 ? 1200 : img.width);
-          canvas.setHeight(img.height > 900 ? 900 : img.height);
-          img.scaleToWidth(canvas.width);
-          img.scaleToHeight(canvas.height);
-          canvas.setBackgroundImage(img, canvas.renderAll.bind(canvas));
-          document.getElementById('resizeW').value = Math.round(img.width * img.scaleX);
-          document.getElementById('resizeH').value = Math.round(img.height * img.scaleY);
-        });
-      };
-      reader.readAsDataURL(file);
-    });
-
-    document.getElementById('saveBtn').addEventListener('click', async () => {
-      const dataURL = canvas.toDataURL({ format: 'png' });
-      const base64 = dataURL.split(',')[1];
-      await fetch('/api/v1/editor/save', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ data: base64, format: 'png' })
-      });
-      alert('Image saved!');
-    });
-
-    document.getElementById('downloadBtn').addEventListener('click', () => {
-      const link = document.createElement('a');
-      link.download = 'image.png';
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-    });
-
-    document.getElementById('rotateLeft').addEventListener('click', () => {
-      const obj = canvas.getActiveObject();
-      if (obj) obj.rotate(obj.angle - 90);
-      canvas.renderAll();
-    });
-
-    document.getElementById('rotateRight').addEventListener('click', () => {
-      const obj = canvas.getActiveObject();
-      if (obj) obj.rotate(obj.angle + 90);
-      canvas.renderAll();
-    });
-
-    document.getElementById('flipH').addEventListener('click', () => {
-      const obj = canvas.getActiveObject();
-      if (obj) { obj.flipX = !obj.flipX; canvas.renderAll(); }
-    });
-
-    document.getElementById('flipV').addEventListener('click', () => {
-      const obj = canvas.getActiveObject();
-      if (obj) { obj.flipY = !obj.flipY; canvas.renderAll(); }
-    });
-
-    document.getElementById('resizeBtn').addEventListener('click', () => {
-      const w = parseInt(document.getElementById('resizeW').value) || 800;
-      const h = parseInt(document.getElementById('resizeH').value) || 600;
-      canvas.setWidth(w);
-      canvas.setHeight(h);
-      canvas.renderAll();
-    });
-
-    document.getElementById('grayscaleBtn').addEventListener('click', () => {
-      const obj = canvas.getActiveObject();
-      if (obj && obj.type === 'image') {
-        obj.filters.push(new fabric.Image.filters.Grayscale());
-        obj.applyFilters();
-        canvas.renderAll();
-      }
-    });
-
-    document.getElementById('sepiaBtn').addEventListener('click', () => {
-      const obj = canvas.getActiveObject();
-      if (obj && obj.type === 'image') {
-        obj.filters.push(new fabric.Image.filters.Sepia());
-        obj.applyFilters();
-        canvas.renderAll();
-      }
-    });
-
-    document.getElementById('invertBtn').addEventListener('click', () => {
-      const obj = canvas.getActiveObject();
-      if (obj && obj.type === 'image') {
-        obj.filters.push(new fabric.Image.filters.Invert());
-        obj.applyFilters();
-        canvas.renderAll();
-      }
-    });
-
-    document.getElementById('clearFiltersBtn').addEventListener('click', () => {
-      const obj = canvas.getActiveObject();
-      if (obj && obj.type === 'image') {
-        obj.filters = [];
-        obj.applyFilters();
-        canvas.renderAll();
-      }
-    });
-
-    document.getElementById('addTextBtn').addEventListener('click', () => {
-      const text = document.getElementById('textContent').value;
-      if (!text) return;
-      const fontSize = parseInt(document.getElementById('fontSize').value) || 24;
-      const t = new fabric.Text(text, { left: 50, top: 50, fontSize, fill: '#ffffff' });
-      canvas.add(t);
-      canvas.setActiveObject(t);
-      canvas.renderAll();
-    });
-
-    document.getElementById('setBgBtn').addEventListener('click', () => {
-      const color = document.getElementById('bgColor').value;
-      canvas.setBackgroundColor(color, canvas.renderAll.bind(canvas));
-    });
-  </script>
+  <!-- All canvas wiring lives in /app.js (same-origin, defer) — see card 6ef2d12d. -->
 </body>
 </html>
