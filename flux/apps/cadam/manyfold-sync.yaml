@@ -50,25 +50,40 @@ data:
     client-side to Supabase Storage bucket `meshes` at
     `{user_id}/{conversation_id}/{mesh_id}.{ext}` with a `meshes` row
     (status/file_type/prompt). This job pulls those objects and pushes them into
-    Manyfold (ns 3dprinting) via OAuth2 client_credentials + Tus v1 uploads,
-    mirroring the proven flow of workspace/upload-to-manyfold.py. Zero CADAM
-    code changes; scheduled as a CronJob.
+    Manyfold (ns 3dprinting), then records them in a state file on a PVC.
 
-    Idempotency: deterministic model name `cadam-<meshid8>-<slug>` plus a state
-    file on a PVC; a mesh is uploaded once and never again. Model names already
-    present in Manyfold are also skipped (survives state loss).
+    Auth model (Manyfold 0.109.0, validated live 2026-12-12, card 6111924c):
+      - OAuth2 client_credentials (doorkeeper) Bearer token works for the v0 JSON
+        API (model listing) with scope "public read write" -- there is no
+        `upload` scope in this build; requesting one => invalid_scope 400.
+      - BUT uploads are browser-session-only: the tus server is mounted under
+        `authenticate :user` (Devise/Warden cookie session) in routes.rb, and the
+        v0 API exposes no upload endpoint. So this job replicates the browser
+        flow with the machine user (cadamsync, contributor role):
+          POST /users/sign_in (CSRF) -> session cookie
+          tus POST/PATCH /upload     (cookie + X-CSRF-TOKEN)
+          POST /models               (cookie + uploads JSON, mirrors
+                                      app/javascript/src/uploads.ts:
+                                      [{id, storage:"cache", metadata:{...}}])
+        Model name/metadata is derived server-side from the uploaded filename,
+        so model names stay deterministic: cadam-<meshid8>-<prompt slug>.
+
+    Idempotency: state file (primary) + normalized name match against the v0
+    listing (survives state loss).
 
     Env:
       SUPABASE_BASE        e.g. http://supabase-supabase-kong.supabase.svc.cluster.local:8000
       SUPABASE_SERVICE_KEY service_role JWT (secret cadam-build-env)
       MANYFOLD_BASE        e.g. http://manyfold.3dprinting.svc.cluster.local:3214
-      MANYFOLD_CLIENT_ID / MANYFOLD_CLIENT_SECRET
+      MANYFOLD_CLIENT_ID / MANYFOLD_CLIENT_SECRET   doorkeeper app (listing)
+      MANYFOLD_SYNC_EMAIL / MANYFOLD_SYNC_PASSWORD  machine user (uploads)
       STATE_FILE           default /state/state.json
       MAX_MB               skip objects larger than this (default 400)
       PAGE_SIZE            supabase rows per page (default 100)
       DRY_RUN              "true" = no writes to Manyfold
     """
     import base64
+    from http.cookiejar import CookieJar
     import json
     import os
     import re
@@ -83,6 +98,8 @@ data:
     MANYFOLD_BASE = os.environ.get("MANYFOLD_BASE", "").rstrip("/")
     MF_ID = os.environ.get("MANYFOLD_CLIENT_ID", "")
     MF_SECRET = os.environ.get("MANYFOLD_CLIENT_SECRET", "")
+    MF_SYNC_EMAIL = os.environ.get("MANYFOLD_SYNC_EMAIL", "")
+    MF_SYNC_PASSWORD = os.environ.get("MANYFOLD_SYNC_PASSWORD", "")
     STATE_FILE = os.environ.get("STATE_FILE", "/state/state.json")
     MAX_MB = float(os.environ.get("MAX_MB", "400"))
     PAGE_SIZE = int(os.environ.get("PAGE_SIZE", "100"))
@@ -92,9 +109,19 @@ data:
     MAX_ATTEMPTS = 5
     TIMEOUT = 60
 
+    MF_API = "application/vnd.manyfold.v0+json"
+
 
     def log(msg):
         print(time.strftime("%Y-%m-%dT%H:%M:%SZ ", time.gmtime()) + str(msg), flush=True)
+
+
+    def header(hdrs, name, default=None):
+        """Case-insensitive header lookup."""
+        for k, v in (hdrs or {}).items():
+            if k.lower() == name.lower():
+                return v
+        return default
 
 
     def http(method, url, headers=None, body=None, expect=(200, 201, 204), timeout=TIMEOUT):
@@ -115,6 +142,39 @@ data:
                     continue
                 if e.code not in expect and e.code not in (404,):
                     log(f"  HTTP {e.code} on {method} {url}: {payload[:200]!r}")
+                return e.code, dict(e.headers), payload
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+                if attempt <= 4:
+                    wait = min(2 ** (attempt + 1), 30)
+                    log(f"  {type(e).__name__} on {method} {url}, retry in {wait}s")
+                    time.sleep(wait)
+                    continue
+                raise
+
+
+    # ---- cookie-aware client for the Manyfold session flow ----
+
+    _cookie_jar = CookieJar()
+    _opener = urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(_cookie_jar))
+
+
+    def mf_http(method, url, headers=None, body=None, timeout=TIMEOUT):
+        """Like http() but shares cookies with the session (follows redirects)."""
+        attempt = 0
+        while True:
+            attempt += 1
+            req = urllib.request.Request(url, data=body, method=method, headers=headers or {})
+            try:
+                with _opener.open(req, timeout=timeout) as resp:
+                    return resp.status, dict(resp.headers), resp.read()
+            except urllib.error.HTTPError as e:
+                payload = e.read()
+                if e.code in (429, 500, 502, 503) and attempt <= 6:
+                    wait = min(2 ** (attempt + 2), 60)
+                    log(f"  {e.code} on {method} {url}, retry in {wait}s")
+                    time.sleep(wait)
+                    continue
                 return e.code, dict(e.headers), payload
             except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
                 if attempt <= 4:
@@ -150,7 +210,8 @@ data:
     # ---------- supabase ----------
 
     def sb_headers():
-        return {"apikey": SERVICE_KEY, "Authorization": f"Bearer {SERVICE_KEY}"}
+        tok = SERVICE_KEY
+        return {"apikey": tok, "Authorization": "Bearer " + tok}
 
 
     def list_meshes():
@@ -189,15 +250,12 @@ data:
 
     # ---------- manyfold ----------
 
-    MF_API = "application/vnd.manyfold.v0+json"
-
-
     def mf_token():
         form = urllib.parse.urlencode({
             "grant_type": "client_credentials",
             # Manyfold doorkeeper scopes are public/read/write/delete (no
             # `upload`; invalid_scope 400 if requested) + app-row configured
-            # scopes enforced. See card 6111924c closeout note.
+            # scopes enforced. See card 6111924c notes.
             "scope": "public read write",
             "client_id": MF_ID,
             "client_secret": MF_SECRET,
@@ -210,64 +268,122 @@ data:
 
 
     def mf_existing_names(token):
+        """Normalized set of model names currently in Manyfold (v0 AS collection)."""
         names, url = set(), f"{MANYFOLD_BASE}/models"
-        while url:
+        pages = 0
+        while url and pages < 200:
+            pages += 1
             st, _, body = http("GET", url, {"Authorization": f"Bearer {token}", "Accept": MF_API})
             if st != 200:
                 raise RuntimeError(f"models list HTTP {st}")
             data = json.loads(body)
             for m in data.get("member", []):
-                if m.get("name"):
-                    names.add(m["name"])
+                if isinstance(m, dict) and m.get("name"):
+                    names.add(norm_name(m["name"]))
             nxt = data.get("view", {}).get("next")
             url = urllib.parse.urljoin(MANYFOLD_BASE + "/", nxt) if nxt else None
         return names
 
 
-    def mf_upload(token, data_bytes, filename):
-        st, hdr, body = http("POST", f"{MANYFOLD_BASE}/upload", {
-            "Authorization": f"Bearer {token}",
+    def norm_name(name):
+        """Fold Manyfold's humanize/titleize of our dash-slugs to a common key."""
+        return re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")
+
+
+    def mf_login():
+        """Devise password login for the machine user; fills the cookie jar."""
+        _cookie_jar.clear()  # always start from an anonymous session
+        st, _, body = mf_http("GET", f"{MANYFOLD_BASE}/users/sign_in")
+        m = re.search(rb'name="authenticity_token"[^>]*value="([^"]+)"', body)
+        if st != 200 or not m:
+            raise RuntimeError(f"sign_in page HTTP {st}, csrf found: {bool(m)}")
+        form = urllib.parse.urlencode({
+            "authenticity_token": m.group(1).decode(),
+            "utf8": "✓",
+            "user[email]": MF_SYNC_EMAIL,
+            "user[password]": MF_SYNC_PASSWORD,
+        }).encode()
+        st, hdr, body = mf_http("POST", f"{MANYFOLD_BASE}/users/sign_in",
+                                {"Content-Type": "application/x-www-form-urlencoded"}, form)
+        low = body.lower()
+        ok = st in (200, 201, 204) and (b"signout" in low or b"sign-out" in low
+                                        or b"sign_out" in low or b"/users/sign_out" in low)
+        if not ok:
+            raise RuntimeError(f"login failed HTTP {st} (check sync user/password)")
+        log("manyfold session login ok")
+
+
+    def mf_csrf():
+        st, _, body = mf_http("GET", f"{MANYFOLD_BASE}/models/new")
+        m = re.search(rb'name="csrf-token" content="([^"]+)"', body)
+        if st != 200 or not m:
+            raise RuntimeError(f"csrf fetch HTTP {st} (session expired?)")
+        return m.group(1).decode()
+
+
+    def mf_upload(data_bytes, filename, csrf):
+        meta = ("filename " + base64.b64encode(filename.encode()).decode()
+                + ",filetype " + base64.b64encode(b"model/stl").decode())
+        st, hdr, body = mf_http("POST", f"{MANYFOLD_BASE}/upload", {
             "Tus-Resumable": "1.0.0",
             "Upload-Length": str(len(data_bytes)),
-            "Upload-Metadata": f"filename {base64.b64encode(filename.encode()).decode()}",
-        }, expect=(200, 201))
-        if st not in (200, 201) or "Location" not in hdr:
+            "Upload-Metadata": meta,
+            "X-CSRF-TOKEN": csrf,
+        }, b"")
+        loc = header(hdr, "Location")
+        if st != 201 or not loc:
             raise RuntimeError(f"tus create HTTP {st}: {body[:200]!r}")
-        loc = hdr["Location"]
         if not loc.startswith("http"):
             loc = MANYFOLD_BASE + loc
         offset = 0
         while offset < len(data_bytes):
             chunk = data_bytes[offset:offset + 1048576]
-            st, hdr2, body = http("PATCH", loc, {
-                "Authorization": f"Bearer {token}",
+            st, hdr2, body = mf_http("PATCH", loc, {
                 "Tus-Resumable": "1.0.0",
                 "Upload-Offset": str(offset),
                 "Content-Type": "application/offset+octet-stream",
-            }, chunk, expect=(200, 201, 204))
-            if st not in (200, 201, 204):
+                "X-CSRF-TOKEN": csrf,
+            }, chunk)
+            if st != 204:
                 raise RuntimeError(f"tus patch HTTP {st}: {body[:200]!r}")
-            offset = int(hdr2.get("Upload-Offset", offset + len(chunk)))
+            offset = int(header(hdr2, "Upload-Offset", offset + len(chunk)))
         return loc
 
 
-    def mf_create_model(token, name, upload_url, filename):
-        def post(with_tags):
-            payload = {"name": name, "files": [{"id": upload_url, "name": filename}]}
-            if with_tags:
-                payload["tags"] = ["cadam"]
-            st, hdr, body = http("POST", f"{MANYFOLD_BASE}/models", {
-                "Authorization": f"Bearer {token}",
-                "Content-Type": MF_API,
-                "Accept": MF_API,
-            }, json.dumps(payload).encode(), expect=(200, 201, 400, 422))
-            return st, hdr, body
-        st, hdr, body = post(True)
-        if st not in (200, 201):
-            st, hdr, body = post(False)  # tags unsupported on this Manyfold build
-        if st not in (200, 201):
+    def mf_create_model(filename, upload_url, csrf, size):
+        uploads = [{
+            "id": upload_url, "storage": "cache",
+            "metadata": {"filename": filename, "size": size, "mime_type": "model/stl"},
+        }]
+        form = urllib.parse.urlencode({
+            "authenticity_token": csrf,
+            "utf8": "✓",
+            "uploads": json.dumps(uploads),
+        }).encode()
+        st, _, body = mf_http("POST", f"{MANYFOLD_BASE}/models",
+                              {"Content-Type": "application/x-www-form-urlencoded"}, form)
+        if st not in (200, 201, 204):
             raise RuntimeError(f"model create HTTP {st}: {body[:300]!r}")
-        return hdr.get("Location", "").rstrip("/").split("/")[-1]
+        # 200 here means the create POST followed its redirect (303->list/page);
+        # ingest itself is async (ProcessUploadedFileJob).
+
+
+    def mf_ingest(data_bytes, filename):
+        """Full browser-flow upload; a fresh session per attempt guards expiry."""
+        last = None
+        for attempt in (1, 2):
+            try:
+                mf_login()
+                csrf = mf_csrf()
+                loc = mf_upload(data_bytes, filename, csrf)
+                mf_create_model(filename, loc, csrf, len(data_bytes))
+                return
+            except RuntimeError as e:
+                last = e
+                if attempt == 1:
+                    log(f"  ingest attempt 1 failed ({e}); retrying with fresh session")
+                else:
+                    raise last
 
 
     # ---------- names ----------
@@ -299,7 +415,8 @@ data:
 
     def main():
         for var in ("SUPABASE_BASE", "SUPABASE_SERVICE_KEY", "MANYFOLD_BASE",
-                    "MANYFOLD_CLIENT_ID", "MANYFOLD_CLIENT_SECRET"):
+                    "MANYFOLD_CLIENT_ID", "MANYFOLD_CLIENT_SECRET",
+                    "MANYFOLD_SYNC_EMAIL", "MANYFOLD_SYNC_PASSWORD"):
             if not os.environ.get(var):
                 log(f"FATAL: {var} unset")
                 sys.exit(2)
@@ -317,7 +434,7 @@ data:
         for row in todo:
             mid = row["id"]
             name = model_name(row)
-            if name in existing:
+            if norm_name(name) in existing:
                 log(f"{mid[:8]} skip (name exists in manyfold)")
                 state["done"][mid] = {"name": name, "synced_at": "pre-existing"}
                 skipped += 1
@@ -332,11 +449,10 @@ data:
                 log(f"{mid[:8]} -> {name}{ext} ({len(data)/1024:.0f} KiB)")
                 if DRY_RUN:
                     continue
-                upload_url = mf_upload(token, data, filename)
-                model_id = mf_create_model(token, name, upload_url, filename)
-                state["done"][mid] = {"name": name, "model_id": model_id,
+                mf_ingest(data, filename)
+                state["done"][mid] = {"name": name,
                                       "synced_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-                existing.add(name)
+                existing.add(norm_name(name))
                 uploaded += 1
             except Exception as e:
                 f = state["fail"].get(mid, {})
