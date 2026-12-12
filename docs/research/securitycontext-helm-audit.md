@@ -39,7 +39,8 @@ declared fields alone could not answer "is this actually root?".
 
 ## Patches applied (values only, no live edits)
 
-Six workloads (seven containers) across three HelmReleases, all verified in the live spec *and*
+Seven workloads (eight containers) across four HelmReleases after the wazuh-dashboard
+re-land (see the resolution section), all verified in the live spec *and*
 by `kubectl exec … -- id` afterwards: node-exporter uid 65534, hubble-ui 1001, auth 1000,
 imgproxy 999, kong 1001, minio 65532. Prometheus confirms both node-exporter targets still
 scrape (`up{job=~".*node-exporter.*"}` = 1 on both nodes), and `readOnlyRootFilesystem: true`
@@ -51,11 +52,15 @@ image or values change from silently reverting them.
 | --- | --- | --- |
 | monitoring/kube-prometheus-stack | `prometheus-node-exporter.containerSecurityContext` | node-exporter (uid 65534) |
 | kube-system/cilium | `hubble.ui.frontend.securityContext`, `hubble.ui.backend.securityContext` | hubble-ui (uid 1001) |
+| security/wazuh | `dashboard.securityContext` (reverted, then re-landed, see below) | wazuh-dashboard (uid 1000) |
 | supabase/supabase | `deployment.{auth,imgproxy,kong,minio}.securityContext` | auth 1000, imgproxy 999, kong 1001, minio 65532 |
 
-wazuh-dashboard was patched and verified rendering, then **reverted** — that release cannot take
-any upgrade at all, for a reason unrelated to securityContext. See
-[Why wazuh could not be released](#why-wazuh-could-not-be-released).
+wazuh-dashboard was patched on 2026-12-11 and **reverted the same day** because no upgrade of
+that release could finish — see [Why wazuh could not be released](#why-wazuh-could-not-be-released).
+It was re-landed on 2026-12-12 after the PKI rotation; live verification: new pod
+`wazuh-dashboard-5fcf46f6fc-27psv` reports `uid=1000(wazuh-dashboard) gid=1000(wazuh-dashboard)`
+and the rendered container securityContext carries runAsNonRoot/1000/1000/drop ALL. See
+[wazuh PKI rotation resolved it](#resolved-wazuh-pki-rotation-card-4ed324dd-2026-12-12).
 
 Chart value keys were never guessed. Each was checked against the *installed* release
 (`helm get values -a`), and pod-vs-container placement was read out of the chart
@@ -117,6 +122,41 @@ the indexer CA rather than to switch a value. Follow-up tracked separately; unti
 stays on the pre-patch securityContext and its `runAsNonRoot` gap remains open.
 
 
+## Resolved: wazuh PKI rotation (card 4ed324dd, 2026-12-12)
+
+The hook blocker is gone. The card asked to reissue `admin-tls` under the indexer CA; that turned
+out to be impossible: **the original CA private key was never stored anywhere** (checked cluster
+secrets, repo + full git history, sandbox filesystem, both k3s hosts, the indexer PV). Reissue
+became rotation:
+
+- New self-signed root CA `CN=wazuh-indexer,O=Wazuh`, RSA-4096, `notAfter 2029-12-11`,
+  sha1 `2E:D2:97:53:0E:C3:70:B2:84:74:DD:F0:38:1D:4C:64:F1:8F:76:CD`.
+- Leaves signed 397 d (`notAfter 2028-01-12`): indexer node cert (SANs added: `wazuh-indexer`
+  + svc names + localhost + 127.0.0.1 — the old cert had none), admin, filebeat, dashboard.
+- Admin DN must be constructed `/C=US/L=California/O=Company/CN=admin` so its **RFC2253 rendering
+  `CN=admin,O=Company,L=California,C=US` string-matches `plugins.security.authcz.admin_dn`
+  order-sensitively**. Two dead ends prove the matching rules: openssl `-subj "...L=California,C=US"`
+  builds one *multi-value* RDN (rejected), and forward-DER order renders reversed in RFC2253
+  (rejected). Only reversed-DER/forward-RFC2253 passes.
+- The four cert secrets (`admin-tls`, `node-tls`, `dashboard-tls`, `filebeat-tls`) now live in the
+  repo as SOPS-encrypted manifests (`flux/infrastructure/security/wazuh/secret-wazuh-*.yaml`,
+  commits `fd04a82`, `adc4737`, `eefff50`); the chart never owned them, so no Helm ownership
+  conflict. The CA key + cert live in `pki/wazuh-indexer-ca.sops.yaml`, which **no Kustomization
+  references** — the CA key stays out of the cluster.
+- The indexer's NetworkPolicy admits clients on `job-name=wazuh-indexer` only; any ad-hoc
+  securityadmin test pod must carry exactly that job name or it dies with a misleading
+  "no OpenSearch running" (it is a Cilium deny, not a down service).
+- Rollout order: secrets via Flux → restart indexer (subPath cert mounts never refresh in place)
+  → restart managers + dashboard. Proof: securityadmin full push `Done with success`, and Helm
+  release `security/wazuh` reached **rev 19 deployed / UpgradeSucceeded at 04:52 UTC** — the first
+  non-rollback completion this release has ever had, with the re-landed securityContext change as
+  the vehicle.
+- Side effect worth knowing: `filebeat → indexer` TLS used `verification_mode: full` against a
+  SAN-less CN-only node cert, which Go rejects outright. **wazuh-alerts ingestion had been dead
+  since 2026-07-30** (69 docs, single `wazuh-alerts-4.x-2026.07.30` shard). After rotation the
+  indexer takes `wazuh-alerts-4.x-2026.12.12` with fresh documents within minutes. Four months of
+  security events nobody was searching.
+
 ## Intentional root / capability exceptions
 
 
@@ -167,11 +207,11 @@ Left alone on purpose. These are not oversights:
 1. **supabase db / studio / storage / realtime / meta / rest** run as uid 0. Unlike the four
    patched services there is no evidence they can run unrooted: the images assume root at
    startup. Needs per-service uid work plus a restore/upgrade drill, not a values one-liner.
-2. **crowdsec** — blocked by the chart, see above. **security/wazuh dashboard** — patch ready,
-   release blocked by the broken security-init hook (see
-   [Why wazuh could not be released](#why-wazuh-could-not-be-released)). Re-land the commented
-   block in `wazuh-values.yaml` only after `admin-tls` is reissued under the indexer CA; fixing
-   that also unblocks every other wazuh change.
+2. **crowdsec** — blocked by the chart, see above. ~~security/wazuh dashboard~~ — **closed
+   2026-12-12**: PKI rotated, hook green, securityContext re-landed (see
+   [Resolved: wazuh PKI rotation](#resolved-wazuh-pki-rotation-card-4ed324dd-2026-12-12)).
+   Remaining wazuh hygiene: leaf expiry 2028-01-12, CA expiry 2029-12-11 — there is no
+   cert-manager automation for these secrets.
 3. **Non-chart workloads missing drop-ALL** are out of this card's "HelmRelease values" scope
    and should be picked up as raw-manifest work: `identity/audit-sync` (CronJob + its child
    Jobs), `velero/pvb-guard` (CronJob), `shop/dopamine-shop`,
