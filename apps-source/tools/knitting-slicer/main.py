@@ -4,7 +4,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 import numpy as np
 from fastapi import FastAPI, UploadFile, File, Form
-from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi.responses import JSONResponse, HTMLResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from svgpathtools import svg2paths
 from shapely.geometry import Polygon, LineString
@@ -177,6 +177,17 @@ async def serve_frontend():
             return HTMLResponse(content=f.read())
     except FileNotFoundError:
         return HTMLResponse(content="<h1>Error: index.html not found</h1>", status_code=404)
+
+@app.get("/app.js")
+async def serve_app_js():
+    # Served same-origin with an explicit JS MIME type so the edge CSP
+    # (`script-src 'self'`, traefik security-headers) accepts the script
+    # instead of refusing the old inline bootstrap (card 8d3b66fa).
+    try:
+        with open("app.js", "r") as f:
+            return Response(content=f.read(), media_type="application/javascript")
+    except FileNotFoundError:
+        return Response(content="", status_code=404)
 
 @app.post("/api/analyze")
 async def analyze_svg(file: UploadFile = File(...)):

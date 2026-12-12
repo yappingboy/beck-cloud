@@ -4,7 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY main.py index.html ./
+COPY main.py index.html app.js ./
 RUN useradd -u 1000 -m knitter
 USER knitter
 EXPOSE 8080
