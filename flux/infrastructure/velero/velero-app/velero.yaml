@@ -171,16 +171,23 @@ spec:
       # 2026-09-15: removed — `cattle-system` never existed (Rancher was never
       # deployed). Every 04:00 run failed on the missing namespace.
 
-      # 2026-12-12 (card 734fe635): METADATA-ONLY. Proven root cause of the
-      # "PartiallyFailed weekly with zero volume data" saga: velero v1.15.0
-      # node-agent uploads PodVolumeBackups of a MULTI-NAMESPACE backup into
-      # the WRONG restic repo (a cadam volume's snapshot landed inside the
-      # webapps repo; cadam/gridspace/user-alice repos stayed empty while
-      # PVBs reported Completed). Single-namespace backups land in their own
-      # repo correctly (webapps 10/10, micro 5/5 in the same run). So every
-      # namespace that needs volume backups gets its OWN schedule (below and
-      # above); this weekly keeps a cheap full cluster RESOURCE snapshot and
-      # touches no volumes at all. Do not re-enable volumes here.
+      # 2026-12-12 (card 734fe635): METADATA-ONLY. The volume-carrying
+      # all-namespaces weekly was the failure mode behind the 2026-11/12
+      # silent data gap: one shared 4 h window across ~15 namespaces meant a
+      # single wedged node-agent (it replayed 'PodVolumeBackup starting'
+      # forever on .11 for weeks) or one multi-TiB LVM volume made every run
+      # PartiallyFailed with "timed out waiting for all PodVolumeBackups to
+      # complete" — while the CR still reported all *items* backed up and
+      # nobody looked at the restic repos, where most namespaces had zero
+      # snapshots arriving. Every namespace that needs volume backups now has
+      # its own schedule below/above; this weekly keeps a cheap full cluster
+      # RESOURCE snapshot and touches no volumes. Do not re-enable volumes
+      # here. (Initial "wrong restic repo" suspicion disproved during
+      # verification: every PVB's spec.repoIdentifier and restic --repo
+      # landed in the right repo; the truly empty repos were empty volumes
+      # (gridspace, user-alice) or a PVC mounted only by a non-running
+      # CronJob pod (cadam) — restic skips those, see
+      # docs/runbooks/velero-backup-coverage.md.)
       - name: full-cluster-weekly
         schedule: "0 2 * * 0"
         template:
@@ -191,10 +198,15 @@ spec:
           snapshotVolumes: false
           defaultVolumesToFsBackup: false
 
-      # 2026-12-12 (card 734fe635): one namespace per schedule, per the
-      # wrong-repo finding above. Small local-path volumes; staggered minutes
-      # so velero's single serial worker never overlaps them. Names become
-      # velero-5..velero-14 (index order) — never reorder this list.
+      # 2026-12-12 (card 734fe635): one namespace per schedule — a timeout
+      # or wedge in one app can no longer starve every other namespace's
+      # uploads, and each schedule's window fits its own data. Small
+      # local-path volumes; staggered minutes so velero's single serial
+      # worker never overlaps them. Names become velero-5..velero-14 (index
+      # order) — never reorder this list. cadam/gridspace/user-alice have no
+      # backupable volume content today (empty dirs / CronJob-mounted PVC),
+      # their schedules still snapshot app config metadata and auto-cover
+      # data the moment pods mount real content.
       - name: webapps-daily
         schedule: "0 4 * * *"
         template:

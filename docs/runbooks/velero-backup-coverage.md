@@ -8,8 +8,11 @@ volume data). Related: `docs/runbooks/directus-legacy-content-loss-2026-12.md`,
 
 - **One namespace per schedule.** Every namespace with Bound local-path PVCs
   has its own daily (or 6 h) schedule; `full-cluster-weekly` is
-  **metadata-only** (`defaultVolumesToFsBackup: false`). The schedule list in
-  the HelmRelease is *ordered*: CR names are `velero-<index>` — never reorder.
+  **metadata-only** (`defaultVolumesToFsBackup: false`). A shared 4 h window
+  across ~15 namespaces meant any single wedge/timeout PartiallyFailed every
+  volume upload; per-namespace schedules contain the blast radius. The
+  schedule list in the HelmRelease is *ordered*: CR names are `velero-<index>`
+  — never reorder.
 - **Volumes:** legacy restic/node-agent uploader on purpose (chart 8.0.0,
   velero v1.15.0, BSL = in-cluster MinIO `velero-backups`).
   Repo payload lives at `restic/<namespace>/{config,keys,data,index,snapshots}`.
@@ -28,38 +31,50 @@ volume data). Related: `docs/runbooks/directus-legacy-content-loss-2026-12.md`,
   (newest snapshot object per repo vs schedule window; job failure →
   `KubeJobFailed`). Phase/CR state alone is not trustworthy — see below.
 
-## Root causes found 2026-12-12 (three separate faults)
+## Root causes found 2026-12-12 (two real faults + one disproved theory)
 
 1. **Wedged node-agent.** The agent on `ip-192-168-100-11` replayed
    `msg="PodVolumeBackup starting"` forever for falco/suricata PVBs; live
    PVBs never advanced. Any backup touching a `.11` pod PartiallyFailed with
    "timed out waiting for all PodVolumeBackups to complete" — that is why
-   webapps (mostly `.11`) had 4 snapshots. Recovery: delete PVBs whose parent
-   Backup is terminal (`pvb-guard` CronJob automates this),
+   webapps (mostly `.11`) had 4 snapshots and `.11`-hosted volumes produced
+   nothing for weeks. Recovery: delete PVBs whose parent Backup is terminal (`pvb-guard` CronJob automates this),
    `kubectl delete backup <wedged>`, `kubectl rollout restart deploy/velero
    -n velero && kubectl rollout restart ds/node-agent -n velero`. Verified:
-   parked files backup completed seconds after restart, uploads flowed.
-2. **v1.15.0 uploads into the WRONG restic repo in multi-namespace backups.**
-   Manual 6-namespace backfill: webapps PVBs → webapps repo (10/10), micro →
-   micro (5/5), but cadam's snapshot (id `c88daa37`) landed in the **webapps**
-   repo while `restic/cadam/snapshots/` stayed empty — PVBs still reported
-   `Completed` with a snapshot ID. Consequence: restores cannot find those
-   volumes. Fix: never mix namespaces in one volume backup → per-namespace
-   schedules (above). Do not re-enable volumes on `full-cluster-weekly`.
-   Stray foreign snapshot objects were left inside the webapps repo
-   (restic filters restore by pod host tag; deleting them needs a restic
-   client — cosmetic).
-3. **Multi-TiB LVM volumes starve the single data-path worker.** A
+   parked files backup completed seconds after restart, uploads flowed;
+   per-namespace backfills then filled webapps (14), micro (5), crowdsec,
+   gaming, 3dprinting, supabase, monitoring repos.
+2. **Multi-TiB LVM volumes starve the single data-path worker.** A
    media-movies PVB sat at 828 GiB / 10.98 TiB for 7+ h blocking every other
    upload. Fixed by `excludedVolumes` on `media-daily`.
+3. *(Disproved)* "uploads into the wrong restic repo": a mid-debug reading
+   suggested cadam data landed in the webapps repo. The snapshot in question
+   (`c88daa37`) belongs to a **webapps** pod (`45xwl`: `pod=webapps
+   vol=data repo=.../restic/webapps`) — placement was correct. The
+   genuinely-empty repos have mundane causes, see Known gaps: restic validly
+   skips empty volumes and PVCs of non-running pods, and reports those
+   PVBs as `Completed` with `message="volume was empty so no snapshot was
+   taken"`.
 
 ## Known gaps / decisions needed from Stephen
 
 - LVM media volumes unbacked (capacity decision, see above).
-- directus-data now has snapshots (directus pod runs on `.11`), but the
-  legacy `bc_*` content loss stays accepted — see its runbook.
-- Consider upstream velero upgrade when a release fixes the multi-namespace
-  repo mixup (then retest with two-namespace manual backup before trusting).
+- **cadam**: its only real PVC (`cadam-manyfold-sync-state`) is mounted
+  exclusively by the `cadam-manyfold-sync` CronJob pod, which is never in
+  Running phase at backup time, so restic can never snapshot it — and the
+  state is re-derivable by design. Excluded from the audit. (If cadam ever
+  gets a long-lived pod mounting persistent state, add `cadam:26` back to
+  `AUDIT_REPOS`.)
+- **gridspace / user-alice**: PVCs Bound and mounted but the directories
+  are empty; restic validly reports "volume was empty so no snapshot was
+  taken" and their repos stay at zero snapshots. Excluded from the audit;
+  re-add if they accumulate data.
+- directus-data: the directus pod (on `.11`) is Running and its volume is
+  in the webapps schedule; snapshots for it are flowing since 2026-12-12.
+  The legacy `bc_*` content loss stays accepted — see its runbook.
+- Consider upstream velero upgrade when practical; the legacy restic
+  uploader prints deprecation warnings on every run and is slated for
+  removal (tracked for a future card).
 
 ## Verify coverage manually
 

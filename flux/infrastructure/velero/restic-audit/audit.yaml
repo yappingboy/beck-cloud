@@ -9,11 +9,19 @@
 # from kube-prometheus-stack (kube-state-metrics). Read-only.
 #
 # AUDIT_REPOS entries are <namespace>:<max-age-hours>. Namespaces with a
-# 6 h schedule use 13 h, dailies 26 h. llama-cpp is intentionally absent:
-# no running pod mounts its PVCs (restic only backs up mounted volumes)
-# and the model caches are re-downloadable. Excluded LVM media volumes
-# (media-* / torrent-downloads) are documented as unprotected in
-# docs/runbooks/velero-backup-coverage.md.
+# 6 h schedule use 13 h, dailies 26 h. Intentionally absent:
+#   - llama-cpp: no running pod mounts its PVCs (restic only backs up
+#     mounted volumes) and the model caches are re-downloadable.
+#   - cadam: its only PVC (cadam-manyfold-sync-state) is mounted solely by
+#     the cadam-manyfold-sync CronJob pod, which is never Running at backup
+#     time, so restic can never snapshot it (the deployment's tmp volume is
+#     an emptyDir). The state is re-derivable; treat as ephemeral.
+#   - gridspace, user-alice: their data PVCs exist and are mounted, but are
+#     empty — restic records "volume was empty so no snapshot was taken"
+#     (valid Completed, zero snapshots). Re-add if they ever hold data.
+#   - media LVM RWX volumes (media-* / torrent-downloads): excluded from
+#     restic entirely, documented unprotected in
+#     docs/runbooks/velero-backup-coverage.md.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -96,8 +104,8 @@ spec:
                 - name: AUDIT_REPOS
                   value: >-
                     identity:13 security:26 media:26 files:26 webapps:26
-                    micro:26 cadam:26 gridspace:26 user-alice:26 crowdsec:26
-                    gaming:26 supabase:26 3dprinting:26 monitoring:26
+                    micro:26 crowdsec:26 gaming:26 supabase:26
+                    3dprinting:26 monitoring:26
               volumeMounts:
                 - name: script
                   mountPath: /audit
