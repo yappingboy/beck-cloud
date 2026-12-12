@@ -30,7 +30,11 @@ spec:
   values:
     # ── Trivy scanner engine ────────────────────────────────────
     trivy:
-      image: {repository: docker.io/aquasec/trivy, tag: "0.68.1", pullPolicy: IfNotPresent}
+      # Chart prepends mirror.gcr.io/ to this path; passing docker.io/... as
+      # well made scan jobs pull mirror.gcr.io/docker.io/aquasec/trivy (404,
+      # every scan Init:ErrImagePull, Dec 12). Bare aquasec/trivy resolves to
+      # mirror.gcr.io/aquasec/trivy — proven same digest as docker.io.
+      image: {repository: aquasec/trivy, tag: "0.68.1", pullPolicy: IfNotPresent}
       ignoreUnfixed: true
       offlineScan: false
 
