@@ -195,7 +195,10 @@ data:
     def mf_token():
         form = urllib.parse.urlencode({
             "grant_type": "client_credentials",
-            "scope": "public read write upload",
+            # Manyfold doorkeeper scopes are public/read/write/delete (no
+            # `upload`; invalid_scope 400 if requested) + app-row configured
+            # scopes enforced. See card 6111924c closeout note.
+            "scope": "public read write",
             "client_id": MF_ID,
             "client_secret": MF_SECRET,
         }).encode()
