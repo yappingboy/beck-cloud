@@ -149,29 +149,16 @@ spec:
       
     dashboard:
       enabled: true
-      # --- card 7c921c2f: dashboard securityContext patch REVERTED, not dropped --
-      # The patch itself was correct and did render (rev 10 ran the dashboard at
-      # uid=1000 gid=1000 with drop ALL). It cannot be released: ANY upgrade of
-      # this HelmRelease fails on the chart's security-init post-upgrade hook,
-      # Flux then rolls back, and the rollback churns the dashboard Deployment
-      # every ~8 min. Same fault and same mitigation as 45dee04 / 658dc74.
-      # Hook failure, verbatim from the wazuh-indexer hook job:
-      #   ERR: An unexpected SSLHandshakeException occured: Received fatal
-      #   alert: certificate_unknown
-      #   job wazuh-indexer failed: BackoffLimitExceeded
-      # Cause: secret admin-tls holds a SELF-SIGNED admin cert
-      # (issuer=CN=wazuh-admin, sha1 42:F8:B7:...:CE:4A) that does not chain to
-      # the live indexer CA (CN=wazuh-indexer, sha1 54:D8:64:...:E6:86), so the
-      # indexer rejects securityadmin.sh. dashboard-tls verifies fine against
-      # that CA, so only the admin credential is off-CA. Pre-existing; unrelated
-      # to securityContext work. Tracked for re-land once the hook is fixed.
-      # Ready-to-apply patch (verified rendering, keep for the re-land):
-      #   securityContext:
-      #     runAsNonRoot: true
-      #     runAsUser: 1000      # named USER 'wazuh-dashboard' is non-numeric,
-      #     runAsGroup: 1000     # so kubelet needs the id pinned explicitly
-      #     allowPrivilegeEscalation: false
-      #     capabilities: {drop: [ALL]}
+      # Dashboard container hardening (card 7c921c2f, re-landed by card 4ed324dd
+      # after the PKI rotation unblocked releases of this HelmRelease — see
+      # docs/research/securitycontext-helm-audit.md "Why wazuh could not be
+      # released" for the original blocker).
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000      # named USER 'wazuh-dashboard' is non-numeric,
+        runAsGroup: 1000     # so kubelet needs the id pinned explicitly
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
       livenessProbe:
         periodSeconds: 20
         timeoutSeconds: 5
