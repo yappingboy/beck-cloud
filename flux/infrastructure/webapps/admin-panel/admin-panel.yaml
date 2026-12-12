@@ -101,7 +101,7 @@ spec:
       serviceAccountName: admin-panel-sa
       containers:
         - name: admin-panel-api
-          image: ghcr.io/yappingboy/admin-panel@sha256:c9ae56ca508732afcd0ba4aa19f75632bb676ab2dba4b17408b9a7d68ae7f4c9
+          image: ghcr.io/yappingboy/admin-panel@sha256:8c2effc6f656f5a385fca694aca83dbe2e10598fa44287f4660b4b96e4030a36
           imagePullPolicy: Always
           securityContext:
             capabilities:
