@@ -128,12 +128,30 @@ spec:
       # deleted. The old `torrent` entry made every run PartiallyFailed.
       # PVC exclusion removed — Velero needs PVCs in the backup to select FS
       # volumes; media/torrent had ZERO volume backups for 3+ months.
+      # 2026-12-12 (card 734fe635): EXCLUDE the nine multi-TiB LVM RWX media
+      # volumes. restic can never finish them in one run (media-movies alone
+      # is ~11 TiB used; a run sat at 828 GiB/10.98 TiB for 7+ h and starved
+      # every other PodVolumeBackup, then PartiallyFailed the schedule). They
+      # were never actually backed up anyway (always timed out). Backing up
+      # ~30 TiB of media data into the 50 TiB MinIO bucket is an owner
+      # decision (capacity math first) — until then they are NOT protected.
+      # The small local-path config PVCs in `media` remain covered.
       - name: media-daily
         schedule: "0 1 * * *"
         template:
           ttl: "336h0m0s"
           includedNamespaces:
             - media
+          excludedVolumes:
+            - media-anime
+            - media-audiobooks
+            - media-books
+            - media-cache
+            - media-downloads
+            - media-movies
+            - media-shows
+            - media-youtube
+            - torrent-downloads
           storageLocation: default
           snapshotVolumes: false
           defaultVolumesToFsBackup: true
@@ -153,6 +171,16 @@ spec:
       # 2026-09-15: removed — `cattle-system` never existed (Rancher was never
       # deployed). Every 04:00 run failed on the missing namespace.
 
+      # 2026-12-12 (card 734fe635): METADATA-ONLY. Proven root cause of the
+      # "PartiallyFailed weekly with zero volume data" saga: velero v1.15.0
+      # node-agent uploads PodVolumeBackups of a MULTI-NAMESPACE backup into
+      # the WRONG restic repo (a cadam volume's snapshot landed inside the
+      # webapps repo; cadam/gridspace/user-alice repos stayed empty while
+      # PVBs reported Completed). Single-namespace backups land in their own
+      # repo correctly (webapps 10/10, micro 5/5 in the same run). So every
+      # namespace that needs volume backups gets its OWN schedule (below and
+      # above); this weekly keeps a cheap full cluster RESOURCE snapshot and
+      # touches no volumes at all. Do not re-enable volumes here.
       - name: full-cluster-weekly
         schedule: "0 2 * * 0"
         template:
@@ -161,4 +189,113 @@ spec:
             - kube-system
           storageLocation: default
           snapshotVolumes: false
+          defaultVolumesToFsBackup: false
+
+      # 2026-12-12 (card 734fe635): one namespace per schedule, per the
+      # wrong-repo finding above. Small local-path volumes; staggered minutes
+      # so velero's single serial worker never overlaps them. Names become
+      # velero-5..velero-14 (index order) — never reorder this list.
+      - name: webapps-daily
+        schedule: "0 4 * * *"
+        template:
+          ttl: "336h0m0s"
+          includedNamespaces:
+            - webapps
+          storageLocation: default
+          snapshotVolumes: false
           defaultVolumesToFsBackup: true
+
+      - name: micro-daily
+        schedule: "20 4 * * *"
+        template:
+          ttl: "336h0m0s"
+          includedNamespaces:
+            - micro
+          storageLocation: default
+          snapshotVolumes: false
+          defaultVolumesToFsBackup: true
+
+      - name: cadam-daily
+        schedule: "30 4 * * *"
+        template:
+          ttl: "336h0m0s"
+          includedNamespaces:
+            - cadam
+          storageLocation: default
+          snapshotVolumes: false
+          defaultVolumesToFsBackup: true
+
+      - name: gridspace-daily
+        schedule: "40 4 * * *"
+        template:
+          ttl: "336h0m0s"
+          includedNamespaces:
+            - gridspace
+          storageLocation: default
+          snapshotVolumes: false
+          defaultVolumesToFsBackup: true
+
+      - name: user-alice-daily
+        schedule: "50 4 * * *"
+        template:
+          ttl: "336h0m0s"
+          includedNamespaces:
+            - user-alice
+          storageLocation: default
+          snapshotVolumes: false
+          defaultVolumesToFsBackup: true
+
+      - name: crowdsec-daily
+        schedule: "0 5 * * *"
+        template:
+          ttl: "336h0m0s"
+          includedNamespaces:
+            - crowdsec
+          storageLocation: default
+          snapshotVolumes: false
+          defaultVolumesToFsBackup: true
+
+      - name: gaming-daily
+        schedule: "10 5 * * *"
+        template:
+          ttl: "336h0m0s"
+          includedNamespaces:
+            - gaming
+          storageLocation: default
+          snapshotVolumes: false
+          defaultVolumesToFsBackup: true
+
+      - name: supabase-daily
+        schedule: "20 5 * * *"
+        template:
+          ttl: "336h0m0s"
+          includedNamespaces:
+            - supabase
+          storageLocation: default
+          snapshotVolumes: false
+          defaultVolumesToFsBackup: true
+
+      - name: 3dprinting-daily
+        schedule: "30 5 * * *"
+        template:
+          ttl: "336h0m0s"
+          includedNamespaces:
+            - 3dprinting
+          storageLocation: default
+          snapshotVolumes: false
+          defaultVolumesToFsBackup: true
+
+      - name: monitoring-daily
+        schedule: "40 5 * * *"
+        template:
+          ttl: "336h0m0s"
+          includedNamespaces:
+            - monitoring
+          storageLocation: default
+          snapshotVolumes: false
+          defaultVolumesToFsBackup: true
+
+      # llama-cpp (unsloth model caches) intentionally has NO schedule: no
+      # running pod mounts those PVCs (restic can only back up mounted
+      # volumes) and the weights are re-downloadable. Excluded from the
+      # restic-snapshot audit for the same reason.

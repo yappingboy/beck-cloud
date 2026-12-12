@@ -4,3 +4,4 @@ resources:
   - credentials-secret.yaml
   - ingressroute.yaml
   - velero.yaml
+  - observability.yaml

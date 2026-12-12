@@ -8,4 +8,5 @@ resources:
   - minio
   - velero-app
   - pvb-guard
+  - restic-audit
   - limits.yaml

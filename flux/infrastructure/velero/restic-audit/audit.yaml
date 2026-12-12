@@ -1,0 +1,118 @@
+# restic-snapshot-audit — proves volume DATA, not backup CR phases
+# (card 734fe635, 2026-12-12). Velero reported Completed/PartiallyFailed
+# without saying that per-namespace restic repos stayed empty for weeks
+# (cadam, gridspace, micro, user-alice had ZERO snapshots; webapps had 4
+# of ~10 PVCs). Every Backup-phase signal passes silently when the upload
+# lands in the wrong repo or never happens, so this job reads the bucket
+# itself: the newest object under restic/<ns>/snapshots/ must be younger
+# than the namespace's schedule window. Job failure = KubeJobFailed alert
+# from kube-prometheus-stack (kube-state-metrics). Read-only.
+#
+# AUDIT_REPOS entries are <namespace>:<max-age-hours>. Namespaces with a
+# 6 h schedule use 13 h, dailies 26 h. llama-cpp is intentionally absent:
+# no running pod mounts its PVCs (restic only backs up mounted volumes)
+# and the model caches are re-downloadable. Excluded LVM media volumes
+# (media-* / torrent-downloads) are documented as unprotected in
+# docs/runbooks/velero-backup-coverage.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: restic-snapshot-audit
+  namespace: velero
+data:
+  audit.sh: |
+    #!/bin/bash
+    # Newest snapshot object per restic repo must be younger than its window.
+    # mc ls --json is parsed with pure bash parameter expansion: the MinIO
+    # container has no awk/sed/grep.
+    set -u
+    export LC_ALL=C
+    fail=0
+    if ! mc alias set local "$S3_ENDPOINT" "$AWS_ACCESS_KEY_ID" "$AWS_SECRET_ACCESS_KEY" >/dev/null 2>&1; then
+      echo "FAIL: cannot reach MinIO at $S3_ENDPOINT"
+      exit 1
+    fi
+    for entry in $AUDIT_REPOS; do
+      ns=${entry%%:*}
+      hours=${entry##*:}
+      latest=""
+      while IFS= read -r line; do
+        case "$line" in
+          *'"lastModified"'*)
+            v=${line#*'"lastModified":"'}
+            v=${v%%'"'*}
+            [[ "$v" > "$latest" ]] && latest=$v
+            ;;
+        esac
+      done < <(mc ls --json "local/velero-backups/restic/${ns}/snapshots/" 2>/dev/null)
+      cutoff=$(date -u -d "${hours} hours ago" +%Y-%m-%dT%H:%M:%SZ)
+      if [[ -z "$latest" ]]; then
+        echo "FAIL ${ns}: restic repo has no snapshots (volume data never uploaded)"
+        fail=1
+      elif [[ ! "$latest" > "$cutoff" ]]; then
+        echo "FAIL ${ns}: newest snapshot ${latest} older than ${hours}h window (cutoff ${cutoff})"
+        fail=1
+      else
+        echo "OK   ${ns}: newest snapshot ${latest} (max age ${hours}h)"
+      fi
+    done
+    exit $fail
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: restic-snapshot-audit
+  namespace: velero
+spec:
+  schedule: "10 6 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: audit
+              image: quay.io/minio/minio:RELEASE.2025-06-13T11-33-47Z
+              command: ["/bin/bash", "/audit/audit.sh"]
+              env:
+                - name: S3_ENDPOINT
+                  value: http://minio.velero.svc.cluster.local:9000
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: minio-credentials
+                      key: accesskey
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: minio-credentials
+                      key: secretkey
+                - name: AUDIT_REPOS
+                  value: >-
+                    identity:13 security:26 media:26 files:26 webapps:26
+                    micro:26 cadam:26 gridspace:26 user-alice:26 crowdsec:26
+                    gaming:26 supabase:26 3dprinting:26 monitoring:26
+              volumeMounts:
+                - name: script
+                  mountPath: /audit
+                  readOnly: true
+              # Explicit resources: velero ns LimitRange default 512Mi is
+              # fine, but the 2026-12-07 lesson says never inherit it silently.
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+          volumes:
+            - name: script
+              configMap:
+                name: restic-snapshot-audit
+                defaultMode: 0755

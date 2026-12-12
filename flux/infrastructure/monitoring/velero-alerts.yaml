@@ -1,0 +1,53 @@
+# Velero backup failure alerts (card 734fe635, 2026-12-12).
+# Lives here because kube-prometheus-stack selects PrometheusRules by
+# release label in the monitoring namespace; the velero kustomize root
+# would force namespace: velero on anything placed there.
+# Metrics come from flux/infrastructure/velero/velero-app/observability.yaml.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: velero-backup
+  labels:
+    app: velero
+    release: kps-prometheus
+spec:
+  groups:
+    - name: velero-backup
+      rules:
+        - alert: VeleroBackupPartialFailed
+          # Any schedule ending PartiallyFailed = items or volume data lost.
+          # 30 h window covers one cycle of every daily schedule.
+          expr: increase(velero_backup_partial_failure_total[30h]) > 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Velero backup {{ $labels.schedule }} ended PartiallyFailed
+            description: >-
+              Schedule {{ $labels.schedule }} produced {{ $value | humanize }}
+              PartiallyFailed backup(s) in the last 30 h. Some items or volume
+              data are missing. Runbook:
+              docs/runbooks/velero-backup-coverage.md.
+        - alert: VeleroBackupFailed
+          expr: increase(velero_backup_failure_total[30h]) > 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Velero backup {{ $labels.schedule }} failed
+            description: >-
+              Schedule {{ $labels.schedule }} produced {{ $value | humanize }}
+              Failed backup(s) in the last 30 h.
+        - alert: VeleroScheduleNoSuccess
+          # A schedule with no successful run in 26 h. Ad-hoc backups carry
+          # schedule="" and are excluded.
+          expr: sum by (schedule) (increase(velero_backup_success_total{schedule=~".+"}[26h])) == 0
+          for: 6h
+          labels:
+            severity: warning
+          annotations:
+            summary: Velero schedule {{ $labels.schedule }} had no successful backup in 26 h
+            description: >-
+              The schedule stopped running or every run failed. Check
+              `kubectl get backups.velero.io -n velero` and the wedged-queue
+              procedure in docs/runbooks/velero-backup-coverage.md.

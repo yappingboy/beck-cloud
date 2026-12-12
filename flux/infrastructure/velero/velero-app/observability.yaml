@@ -1,0 +1,28 @@
+# Velero metrics scrape (card 734fe635, 2026-12-12).
+#
+# Root-caused the 2026-11/12 "silent volume gap": backups complete their
+# metadata while volume uploads fail or land in the wrong restic repo.
+# Nothing alerted because velero's metrics were never scraped. This wires
+# the existing `velero` Service port http-monitoring (8085) into
+# kube-prometheus-stack (same `release: kps-prometheus` selector pattern
+# as micro's ServiceMonitors). Alert rules live in
+# flux/infrastructure/monitoring/velero-alerts.yaml (the velero kustomize
+# root forces namespace: velero, and PrometheusRule CRs are namespaced).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: velero
+  namespace: velero
+  labels:
+    app: velero
+    release: kps-prometheus
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: velero
+  namespaceSelector:
+    matchNames:
+      - velero
+  endpoints:
+    - port: http-monitoring
+      interval: 60s
