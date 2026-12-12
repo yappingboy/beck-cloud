@@ -84,6 +84,11 @@ spec:
       template:
         spec:
           restartPolicy: Never
+          # 2026-12-12: pinned to the MinIO/velero host. The image is already
+          # there, and .11's egress proxy answers quay.io manifest HEADs with
+          # 401 → ImagePullBackOff (quay.io/minio only ever pulled on .20).
+          nodeSelector:
+            kubernetes.io/hostname: ip-172-16-0-20
           containers:
             - name: audit
               image: quay.io/minio/minio:RELEASE.2025-06-13T11-33-47Z
