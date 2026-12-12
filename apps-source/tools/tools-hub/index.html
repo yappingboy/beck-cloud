@@ -72,7 +72,7 @@
         <option value="uuid_v4">Generate UUID v4</option>
         <option value="random_string">Random String</option>
       </select>
-      <label>Input <span class="hint">(optional for UUID / random)</span></label>
+      <label>Input <span class="hint">(ignored for UUID / random)</span></label>
       <textarea data-field="input" placeholder="input text"></textarea>
       <button type="button" class="run" data-label="Convert">Convert</button>
       <div class="result" role="status" aria-live="polite"></div>
@@ -94,7 +94,7 @@
           <input data-field="customCode" placeholder="mycode" autocomplete="off">
         </div>
         <div>
-          <label>Expire After <span class="hint">(minutes)</span></label>
+          <label>Expire After <span class="hint">(minutes, blank = never)</span></label>
           <input data-field="expireAfter" type="number" min="1" placeholder="1440">
         </div>
       </div>
@@ -107,31 +107,23 @@
   <div class="card" data-tool="qr">
     <div class="card-icon">⊞</div>
     <h2>QR Code</h2>
-    <p>Generate QR codes — text, URL, WiFi, vCard</p>
+    <p>Generate QR codes from text or URLs</p>
     <span class="endpoint">/api/proxy/qr</span>
     <div class="panel">
-      <label for="qr-template">Template</label>
-      <select id="qr-template" data-field="template">
-        <option value="none">Plain text</option>
-        <option value="wifi">WiFi</option>
-        <option value="vcard">vCard</option>
-        <option value="email">Email</option>
-        <option value="sms">SMS</option>
-      </select>
       <label>Data</label>
-      <textarea data-field="data" placeholder="text or URL for QR"></textarea>
+      <textarea data-field="data" placeholder="text or URL to encode"></textarea>
       <div class="row">
         <div>
-          <label>Size <span class="hint">(64–2000 px)</span></label>
-          <input data-field="size" type="number" value="200" min="64" max="2000" step="1">
+          <label>Size <span class="hint">(64–4000 px)</span></label>
+          <input data-field="size" type="number" value="300" min="64" max="4000" step="1">
         </div>
         <div>
           <label for="qr-ec">Error Correction</label>
           <select id="qr-ec" data-field="errorCorrection">
-            <option value="L">L (7%)</option>
-            <option value="M">M (15%)</option>
-            <option value="Q">Q (25%)</option>
-            <option value="H">H (30%)</option>
+            <option value="LOW">L (7%)</option>
+            <option value="MEDIUM" selected>M (15%)</option>
+            <option value="QUARTILE">Q (25%)</option>
+            <option value="HIGH">H (30%)</option>
           </select>
         </div>
       </div>

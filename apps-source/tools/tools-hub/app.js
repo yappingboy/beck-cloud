@@ -1,12 +1,18 @@
 /* tools-hub-v2-card132db512 — CSP-safe rebuild of the tools hub.
  * Edge CSP is `script-src 'self'`, so nothing here may be inlined: no inline
  * handlers, no inline scripts (this file is what makes the page work again).
- * All tool calls go to same-origin /api/proxy/* routes on this host (see
- * flux/infrastructure/micro/micro-app/tools-hub.yaml) — the backend APIs have
- * no CORS headers and the page CSP sets connect-src 'self', so same-origin
- * proxying is what makes fetches actually reach the backends.
- * Results are rendered with textContent only: no innerHTML with API data,
- * which also closes the old XSS hole. */
+ * Tool calls go to same-origin /api/proxy/* routes on this host (see
+ * flux/infrastructure/micro/micro-app/tools-hub.yaml); Traefik rewrites them
+ * onto the backends. The old code fetched the per-tool hosts cross-origin:
+ * no ACAO headers + connect-src 'self' meant every call was dead.
+ * Result rendering is textContent/blob only: no innerHTML with API data.
+ * API contracts verified against backend sources on 2026-12-12:
+ *   hash       POST /api/v1/hash   {algo,key,input}       -> result.hash
+ *   converter  POST /api/v1/convert{operation,input}      -> result.result
+ *   shortener  POST /api/v1/links  {originalUrl,customCode,expiresIn(sec)} -> result.url
+ *   qr         POST /api/v1/qr     {data,size,ec=LOW|MEDIUM|QUARTILE|HIGH} -> PNG binary
+ *   format     POST /api/v1/fmt    {operation,input}      -> result.result
+ */
 'use strict';
 
 const TOOLS = {
@@ -14,26 +20,38 @@ const TOOLS = {
     endpoint: '/api/proxy/hash',
     fields: ['algo', 'key', 'input'],
     numbers: [],
+    resultKey: 'hash',
   },
   converter: {
     endpoint: '/api/proxy/convert',
     fields: ['operation', 'input'],
     numbers: [],
+    resultKey: 'result',
   },
   short: {
     endpoint: '/api/proxy/shorten',
     fields: ['originalUrl', 'customCode', 'expireAfter'],
     numbers: ['expireAfter'],
+    resultKey: 'url',
+    // UI speaks minutes; the API speaks seconds.
+    transform(body) {
+      const out = { ...body };
+      if (out.expireAfter) out.expiresIn = Math.trunc(out.expireAfter) * 60;
+      delete out.expireAfter;
+      return out;
+    },
   },
   qr: {
     endpoint: '/api/proxy/qr',
-    fields: ['data', 'template', 'size', 'errorCorrection'],
+    fields: ['data', 'size', 'errorCorrection'],
     numbers: ['size'],
+    binary: true,
   },
   format: {
     endpoint: '/api/proxy/format',
     fields: ['operation', 'input'],
     numbers: [],
+    resultKey: 'result',
   },
 };
 
@@ -44,20 +62,20 @@ const VALIDATORS = {
     return null;
   },
   converter(body) {
-    const freeform = ['uuid_v4', 'random_string'];
-    if (!body.input && !freeform.includes(body.operation)) return 'Input is required for this operation.';
+    // The backend requires input for every operation, UUID included.
+    if (!body.input) return 'Input is required (ignored for UUID / random, but must not be empty).';
     return null;
   },
   short(body) {
     if (!body.originalUrl) return 'Original URL is required.';
     if (!/^https?:\/\/\S+\.\S+/.test(body.originalUrl)) return 'URL must be absolute and start with http:// or https://';
-    if (body.customCode && !/^[A-Za-z0-9_-]{1,64}$/.test(body.customCode)) return 'Custom code: letters, digits, dash, underscore only (max 64).';
+    if (body.customCode && !/^[A-Za-z0-9_-]{3,20}$/.test(body.customCode)) return 'Custom code: 3-20 letters, digits, dash or underscore.';
     if (body.expireAfter !== undefined && (!Number.isInteger(body.expireAfter) || body.expireAfter < 1)) return 'Expire after must be a whole number of minutes (≥ 1).';
     return null;
   },
   qr(body) {
     if (!body.data) return 'Data is required.';
-    if (body.size !== undefined && (body.size < 64 || body.size > 2000)) return 'Size must be between 64 and 2000 px.';
+    if (body.size !== undefined && (body.size < 64 || body.size > 4000)) return 'Size must be between 64 and 4000 px.';
     return null;
   },
   format(body) {
@@ -69,7 +87,7 @@ const VALIDATORS = {
 /* ---------- payload ---------- */
 
 function buildPayload(card, cfg) {
-  const body = {};
+  let body = {};
   for (const f of cfg.fields) {
     const el = card.querySelector('[data-field="' + f + '"]');
     if (!el) continue;
@@ -82,14 +100,16 @@ function buildPayload(card, cfg) {
       body[f] = v;
     }
   }
+  if (cfg.transform) body = cfg.transform(body);
   return body;
 }
 
-/* ---------- result rendering (textContent only — XSS-safe) ---------- */
+/* ---------- result rendering (textContent/blob only — XSS-safe) ---------- */
 
 function clearResult(el) {
   el.textContent = '';
   el.classList.remove('visible', 'error', 'success');
+  if (el._objectUrl) { URL.revokeObjectURL(el._objectUrl); el._objectUrl = null; }
 }
 
 function showError(el, msg) {
@@ -119,25 +139,6 @@ function copyText(btn, str) {
   );
 }
 
-function downloadBlob(btn, b64, filename) {
-  try {
-    const bin = atob(b64.replace(/\s+/g, ''));
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-    flash(btn, '✓ saved', 'download PNG');
-  } catch {
-    flash(btn, '✗ failed', 'download PNG');
-  }
-}
-
 function showTextResult(el, text) {
   clearResult(el);
   const actions = document.createElement('div');
@@ -152,32 +153,30 @@ function showTextResult(el, text) {
   el.classList.add('visible', 'success');
 }
 
-function showQrResult(el, b64) {
+function showQrResult(el, blob, ext) {
   clearResult(el);
+  const url = URL.createObjectURL(blob);
+  el._objectUrl = url;
   const actions = document.createElement('div');
   actions.className = 'result-actions';
-  const copy = makeAction('copy base64', (btn) => copyText(btn, b64));
-  copy.dataset.label = 'copy base64';
-  const dl = makeAction('download PNG', (btn) => downloadBlob(btn, b64, 'qr.png'));
-  actions.append(copy, dl);
+  const dl = makeAction('download', (btn) => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'qr.' + ext;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    flash(btn, '✓ saved', 'download');
+  });
+  actions.appendChild(dl);
   const img = document.createElement('img');
-  img.src = 'data:image/png;base64,' + b64;
+  img.src = url;
   img.alt = 'Generated QR code';
   el.append(actions, img);
   el.classList.add('visible', 'success');
 }
 
-/* ---------- response unwrapping ---------- */
-
-function unwrap(data) {
-  if (data && typeof data === 'object') {
-    if (data.result && typeof data.result === 'object' && 'result' in data.result) return String(data.result.result);
-    if (typeof data.result === 'string') return data.result;
-    if (typeof data.result === 'object' && data.result !== null && 'error' in data.result) return null;
-  }
-  if (typeof data === 'string') return data;
-  return JSON.stringify(data, null, 2);
-}
+/* ---------- response helpers ---------- */
 
 function extractError(data, fallback) {
   if (data && typeof data === 'object') {
@@ -186,6 +185,19 @@ function extractError(data, fallback) {
     if (typeof data.message === 'string') return data.message;
   }
   return fallback;
+}
+
+function unwrap(data, cfg) {
+  if (data && typeof data === 'object') {
+    const r = data.result;
+    if (r && typeof r === 'object') {
+      if (cfg.resultKey && typeof r[cfg.resultKey] === 'string') return r[cfg.resultKey];
+      if (typeof r.result === 'string') return r.result;
+    }
+    if (typeof r === 'string') return r;
+  }
+  if (typeof data === 'string') return data;
+  return JSON.stringify(data, null, 2);
 }
 
 /* ---------- call ---------- */
@@ -214,6 +226,21 @@ async function run(btn) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
+
+    if (cfg.binary) {
+      // qr-generator answers PNG/SVG binary on success, JSON only on errors.
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!res.ok || !ct.startsWith('image/')) {
+        let data = null;
+        try { data = JSON.parse(await res.text()); } catch { /* not json */ }
+        showError(el, extractError(data, '') || 'HTTP ' + res.status + ' — unexpected response from service.');
+        return;
+      }
+      const blob = await res.blob();
+      showQrResult(el, blob, ct.includes('svg') ? 'svg' : 'png');
+      return;
+    }
+
     const raw = await res.text();
     let data = null;
     try { data = JSON.parse(raw); } catch { /* keep raw */ }
@@ -228,14 +255,12 @@ async function run(btn) {
       return;
     }
 
-    const text = unwrap(data);
-    if (text === null || text === '') { showError(el, extractError(data, 'Empty response from service.')); return; }
-
-    if (tool === 'qr') {
-      showQrResult(el, text.replace(/^data:image\/png;base64,/, ''));
-    } else {
-      showTextResult(el, text);
+    const text = data === null && raw ? raw : unwrap(data, cfg);
+    if (text === null || text === undefined || text === '') {
+      showError(el, extractError(data, 'Empty response from service.'));
+      return;
     }
+    showTextResult(el, text);
   } catch (err) {
     showError(el, 'Network error: ' + (err && err.message ? err.message : String(err)));
   } finally {
