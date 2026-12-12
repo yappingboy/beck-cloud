@@ -82,6 +82,84 @@ spec:
   entryPoints:
   - websecure
   routes:
+  # Same-origin API proxy (card 132db512): hub CSP is connect-src 'self' and
+  # the tool APIs have no CORS headers, so the page fetches /api/proxy/* here
+  # and Traefik rewrites onto the backend path (middlewares.yaml section 7).
+  - match: Host(`tools.becklab.cloud`) && PathPrefix(`/api/proxy/hash`)
+    kind: Rule
+    priority: 100
+    middlewares:
+    - name: proxy-rewrite-hash
+      namespace: micro
+    - name: security-headers
+      namespace: traefik
+    - name: rate-limit-tools-hub
+      namespace: micro
+    - name: micro-maxbody-default
+      namespace: micro
+    services:
+    - name: hash-service
+      port: 8080
+  - match: Host(`tools.becklab.cloud`) && PathPrefix(`/api/proxy/convert`)
+    kind: Rule
+    priority: 100
+    middlewares:
+    - name: proxy-rewrite-convert
+      namespace: micro
+    - name: security-headers
+      namespace: traefik
+    - name: rate-limit-tools-hub
+      namespace: micro
+    - name: micro-maxbody-default
+      namespace: micro
+    services:
+    - name: base64-service
+      port: 8080
+  - match: Host(`tools.becklab.cloud`) && PathPrefix(`/api/proxy/shorten`)
+    kind: Rule
+    priority: 100
+    middlewares:
+    - name: proxy-rewrite-shorten
+      namespace: micro
+    - name: security-headers
+      namespace: traefik
+    - name: rate-limit-tools-hub
+      namespace: micro
+    - name: micro-maxbody-default
+      namespace: micro
+    services:
+    - name: short-service
+      port: 8080
+  - match: Host(`tools.becklab.cloud`) && PathPrefix(`/api/proxy/qr`)
+    kind: Rule
+    priority: 100
+    middlewares:
+    - name: proxy-rewrite-qr
+      namespace: micro
+    - name: security-headers
+      namespace: traefik
+    - name: rate-limit-tools-hub
+      namespace: micro
+    - name: micro-maxbody-default
+      namespace: micro
+    services:
+    - name: qr-service
+      port: 8080
+  - match: Host(`tools.becklab.cloud`) && PathPrefix(`/api/proxy/format`)
+    kind: Rule
+    priority: 100
+    middlewares:
+    - name: proxy-rewrite-format
+      namespace: micro
+    - name: security-headers
+      namespace: traefik
+    - name: rate-limit-tools-hub
+      namespace: micro
+    - name: micro-maxbody-default
+      namespace: micro
+    services:
+    - name: fmt-service
+      port: 8080
   - match: Host(`tools.becklab.cloud`)
     kind: Rule
     middlewares:

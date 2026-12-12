@@ -171,3 +171,65 @@ spec:
   headers:
     customResponseHeaders:
       X-Powered-By: "BeckCloud Micro"
+
+# -----------------------------------------------------------
+# 7. TOOLS-HUB API PROXY REWRITES (card 132db512)
+# -----------------------------------------------------------
+# The hub page (tools.becklab.cloud) calls the tool APIs through same-origin
+# /api/proxy/* routes instead of the per-tool hosts: the hub CSP is
+# connect-src 'self' and the backends ship no CORS headers, so direct
+# cross-subdomain fetches were dead. Routes live in tools-hub.yaml; these
+# rewrite the hub path onto each backend's real API path.
+# DNS is intentionally absent: dns.tools sits behind auth-micro-paid and a
+# hub proxy would bypass that edge auth.
+# -----------------------------------------------------------
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: proxy-rewrite-hash
+  namespace: micro
+spec:
+  replacePathRegex:
+    regex: '^/api/proxy/hash$'
+    replacement: /api/v1/hash
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: proxy-rewrite-convert
+  namespace: micro
+spec:
+  replacePathRegex:
+    regex: '^/api/proxy/convert$'
+    replacement: /api/v1/convert
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: proxy-rewrite-shorten
+  namespace: micro
+spec:
+  replacePathRegex:
+    regex: '^/api/proxy/shorten$'
+    replacement: /api/v1/shorten
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: proxy-rewrite-qr
+  namespace: micro
+spec:
+  replacePathRegex:
+    regex: '^/api/proxy/qr$'
+    replacement: /api/v1/qr
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: proxy-rewrite-format
+  namespace: micro
+spec:
+  replacePathRegex:
+    regex: '^/api/proxy/format$'
+    replacement: /api/v1/format
