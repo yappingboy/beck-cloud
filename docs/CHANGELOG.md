@@ -2,6 +2,12 @@
 
 Change history for `docs/` — structural changes, audits, page additions/archives. Newest first. Curated by Nova; commit history under `git log -- docs/` has the full diff-level record.
 
+## 2026-12-16 — VPS metering/invoicing (card `c07d1e82`)
+
+- New page `reference/vps-metering.md` — OpenNebula showback (daily timer, proven live incl. terminated-VM hours) → `vps-invoice` CLI mapping RHOURS to the $3/7/15/25 flat tiers by source `TEMPLATE_ID`, prorated; non-tier VMs flagged UNBILLED. Four collection options proposed for Stephen; recommendation: manual ledger for pilots, Stripe Billing at ~3 customers.
+- GitOps: `ansible/playbooks/15-one-vps-billing.yml` + `files/vps-invoice.py` install the CLI and fail fast if the showback timer is disabled.
+- `reference/vps-offerings.md` — billing follow-up marked metering-done, payment rail pending; History dated.
+
 ## 2026-12-12 — VPS self-service audit + docs (card `89442087`)
 
 - New page `runbooks/vps-customer-selfservice.md` — the customer power-ops/console handout plus the verified interim operator CLI (`onevm shutdown/reboot/poweroff/hold/resume/reset`). Marked **do not publish yet**: the sign-in path does not work for customer accounts.

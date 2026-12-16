@@ -27,6 +27,7 @@ All documentation for the BeckCloud homelab infrastructure. Index refreshed 2026
 - [Business Plan](reference/business-plan.md) — Historical business record; several sections stale, see page banner
 - [VPS Offerings](reference/vps-offerings.md) — Tier specs, pricing, host capacity for the VPS revenue stream
 - [VPS Network Isolation](reference/vps-network-isolation.md) — Tenant networking options and the sold-port design
+- [VPS Metering & Invoicing](reference/vps-metering.md) — Showback hours → $3/7/15/25 tier invoices; payment-rails options (decision pending)
 - [Project Plans](reference/project-plans.md) — Micro-platform plan tracker, now a shipped/history record
 
 ### Runbooks & Procedures

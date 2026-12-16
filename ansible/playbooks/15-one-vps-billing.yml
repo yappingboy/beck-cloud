@@ -1,0 +1,74 @@
+---
+# 15-one-vps-billing.yml — VPS usage metering → tier invoices (card c07d1e82)
+#
+# The metering half of business-plan #11 billing. What already existed:
+# oned's showback engine + opennebula-showback.timer (daily, as oneadmin,
+# `oneshowback calculate`) storing per-VM monthly HOURS/RHOURS — proven live
+# 2026-12-16: December records cover running VMs (264 h @ day 11) and
+# terminated e2e VMs 65-68 (0.01-0.03 h). What was missing: the mapping from
+# those hours to the $3/$7/$15/$25 flat tiers, and an invoice artifact.
+#
+# This playbook installs `vps-invoice` (files/vps-invoice.py), which joins
+# showback records to tier templates via TEMPLATE_ID in the `oneacct`
+# deployment history and prints per-customer prorated invoices (table or CSV
+# ledger rows). Read-only against oned unless called with --recalculate; the
+# daily timer keeps records current. Non-tier VMs are listed UNBILLED for
+# review, never priced.
+#
+# Discovery 2026-12-16: opennebula-showback.timer was ACTIVE but *disabled*
+# on becklab (started manually at some point; a reboot would silently stop
+# metering). This playbook enables + starts the timer so pricing never sits on
+# stale metering.
+#
+# NOT in scope (awaiting Stephen's payment-rails decision — see
+# docs/reference/vps-metering.md): Stripe/PayPal/ledger collection, dunning,
+# auto-suspend on nonpayment, oned DEFAULT_COST edits (needs oned restart and
+# models per-unit resource pricing, not flat tiers — deliberately untouched).
+#
+# Run: ansible-playbook -i inventory/hosts.yml playbooks/15-one-vps-billing.yml
+
+- name: Install VPS billing metering CLI
+  hosts: hypervisor
+  become: true
+  gather_facts: false
+
+  vars:
+    one_auth:
+      ONE_AUTH: /var/lib/one/.one/one_auth
+    invoice_bin: /usr/local/bin/vps-invoice
+    billing_dir: /srv/one-billing
+
+  tasks:
+    - name: Verify OpenNebula API is reachable
+      ansible.builtin.command: onehost list
+      environment: "{{ one_auth }}"
+      changed_when: false
+
+    - name: Ensure the showback metering timer is enabled and running
+      ansible.builtin.systemd_service:
+        name: opennebula-showback.timer
+        enabled: true
+        state: started
+
+    - name: Install vps-invoice CLI
+      ansible.builtin.copy:
+        src: files/vps-invoice.py
+        dest: "{{ invoice_bin }}"
+        mode: "0755"
+
+    - name: Ensure invoice ledger directory exists
+      ansible.builtin.file:
+        path: "{{ billing_dir }}"
+        state: directory
+        owner: oneadmin
+        group: oneadmin
+        mode: "0750"
+
+    - name: Smoke run — current month against live showback records
+      ansible.builtin.command: "{{ invoice_bin }}"
+      register: invoice_run
+      changed_when: false
+
+    - name: Show smoke output
+      ansible.builtin.debug:
+        msg: "{{ invoice_run.stdout_lines }}"

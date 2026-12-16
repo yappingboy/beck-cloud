@@ -105,7 +105,9 @@ Disk capacity is not the constraint (`vps-store` on `vg_tank`: ~5.1 TiB free;
   bridge + TurnKey vrouter, inbound default-deny, public IPv4 options table in
   `vps-network-isolation.md`. Open there: pilot e2e, template NIC cutover,
   public IPv4 decision (Stephen).
-- Billing/metering (`oneshowback` exists in 7.2; pricing/Stripe side is open).
+- Billing/metering: **metering done 2026-12-16** — showback hours → tier
+  invoices via `vps-invoice` on becklab (`vps-metering.md`); payment rail
+  (Stripe/ledger) awaits Stephen's decision.
 - Self-service portal or documented API for customers (business-plan #11
   estimates ~3 h for a start/stop/console dashboard).
 - Reclaim the poweroff Innovatest test VMs to free 16.5 GiB.
@@ -118,6 +120,8 @@ Disk capacity is not the constraint (`vps-store` on `vg_tank`: ~5.1 TiB free;
 - 2026-12-11: base image + 4 tier templates created and shared; e2e boot
   test passed; playbook `12-one-vps-templates.yml` + this doc committed
   (card `bf84f218`).
+- 2026-12-16: metering/invoicing shipped — `15-one-vps-billing.yml` +
+  `vps-invoice` CLI + `vps-metering.md` (card `c07d1e82`).
 - 2026-12-11: network isolation designed (`vps-network-isolation.md`), VNC
   hardened to loopback on 24–27, playbook `13-one-vps-tenant-net.yml`
   authored (card `ab23ce7b`).
