@@ -41,15 +41,19 @@ spec:
         enabled: true
     hubble:
       metrics:
-        # conservative families: dns, drop, policy, pre-identity, tcp.
-        # NOTE: hubble 1.17's registry wants hyphenated `pre-identity` —
-        # camelCase `preIdentity` (as in the chart README example) crashes
-        # the whole Hubble launch: "metric 'preIdentity' does not exist".
+        # conservative families: dns, drop, policy, tcp.
+        # NOTE (proven live on this cluster 2026-12-16): a bad family name
+        # kills the ENTIRE Hubble server, including flow serving on :4244
+        # ("metric 'X' does not exist" + "Hubble launch failed"). Both
+        # `preIdentity` (chart README example) and `pre-identity` are
+        # rejected by hubble bundled with cilium 1.17.0 — do not add
+        # pre-identity here until the bundle supports it. Config-only value
+        # changes need an agent pod restart (Hubble cells launch at startup;
+        # chart rollOutPods does not retrigger on values-only diffs).
         enabled:
           - dns
           - drop
           - policy
-          - pre-identity
           - tcp
         serviceMonitor:
           enabled: true
