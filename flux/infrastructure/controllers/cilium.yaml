@@ -41,12 +41,15 @@ spec:
         enabled: true
     hubble:
       metrics:
-        # conservative families: dns, drop, policy, pre-identity, tcp
+        # conservative families: dns, drop, policy, pre-identity, tcp.
+        # NOTE: hubble 1.17's registry wants hyphenated `pre-identity` —
+        # camelCase `preIdentity` (as in the chart README example) crashes
+        # the whole Hubble launch: "metric 'preIdentity' does not exist".
         enabled:
           - dns
           - drop
           - policy
-          - preIdentity
+          - pre-identity
           - tcp
         serviceMonitor:
           enabled: true
