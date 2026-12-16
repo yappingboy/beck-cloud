@@ -4,7 +4,6 @@ resources:
 - landing-page.yaml
 - landing-page-gateway.yaml
 - silex.yaml
-- secret-landing-directus.yaml
 - secret-landing-app.yaml
 - secret-landing-redis.yaml
 - secret-landing-page-gateway-secrets.yaml
