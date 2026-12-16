@@ -126,6 +126,21 @@ isolation gap (fact 7).
    Test the policy in a scratch group first — a bad default policy also locks
    the admin UI.
 
+8. **Two base-image options (added 2026-12-16, card 8866d284).**
+   `vps-store` carries `ubuntu-24.04-vps-base` (image 26, tiers 24–27) and
+   `almalinux-9-vps-base` (image 31, tiers 28–31
+   `vps-{micro,small,medium,large}-alma-tpl`, identical specs/pricing).
+   Source `AlmaLinux-9-GenericCloud-9.9-20261130.x86_64.qcow2`, sha256
+   `8d1aefbea25472d141055c2aa0a9da383fae2a948d676de8a689b47f74c1ee5b`
+   (verified against repo.almalinux.org `CHECKSUM`). Fact 3 applies unchanged to
+   the Alma image: ONE context is inert, the cidata ISO is the canonical path.
+   One gotcha: the Alma image's older cloud-init parses `network-config` with
+   the `sysconfig` renderer and rejects `routes: [{to: default}]` with
+   `ValueError: Address default is not a valid ip address` — the NIC silently
+   stays unconfigured. Write the default route as `to: 0.0.0.0/0`. The raw
+   image's default user is `almalinux` (wheel); the customer mechanism creates
+   `customer` either way.
+
 ## Onboarding steps
 
 1. **LLDAP account** *(human, web UI)* — users.becklab… via SSO: add user
@@ -175,3 +190,26 @@ isolation gap (fact 7).
 - FireEdge unit is `opennebula-fireedge.service` (enabled, node listening
   on 0.0.0.0:2616) — `systemctl is-active fireedge` finds nothing and is a
   misleading health check.
+
+## Evidence (2026-12-16, card 8866d284 — AlmaLinux option)
+
+- Alma e2e: VM `alma-verify2` (vps-micro-alma-tpl + cidata ISO attached at
+  create) → `ssh customer@172.16.0.30` → `AlmaLinux release 9.9`,
+  kernel `5.14.0-741.27.1.el9_9`, `uid=1000(customer) groups=...wheel`,
+  password auth off, root `/dev/sda4 8.8G` grown from the ~2G base,
+  ping 0% loss. All test artifacts destroyed afterwards (VM, `alma-ci-verify`
+  CDROM image, `alma-verify-tpl`, `/var/tmp/alma-ci*`); the test IP was chosen
+  outside the ONE address pool so no lease was consumed.
+- Host-ERROR scheduling trap: from 01:51 UTC nothing new could deploy — host 0
+  sat in ERROR (`Error monitoring Host 172.16.0.7 (0): Broken pipe`) and every
+  dispatch failed with `Cannot dispatch VM: No hosts enabled to run VMs`
+  (VM log). Root cause: three root-owned `-rwxr-x---`
+  `authenticate.beckcloud.orig` leftovers (Dec 11 06:04, from the LDAP-auth
+  change) in `/var/lib/one/remotes/` made the monitor's
+  `rsync -LRaz --delete /var/lib/one/remotes/ 172.16.0.7:/var/tmp/one/` fail
+  with exit 23. Fix: chown them to oneadmin, `onehost enable 0` (ONE 7.2 CLI:
+  there is no `onehost available`), monitoring back to MONITORED, dispatch
+  resumed immediately. Also killed a wedged `one_sched.rb` (process alive but
+  zero log output since the 04:32 oned restart) — oned respawns the scheduler
+  on its own after a kill. When `onetemplate instantiate` sticks in PENDING,
+  check `onehost list` state before blaming the template.
