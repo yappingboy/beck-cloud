@@ -23,7 +23,33 @@ spec:
     k8sServicePort: 6443
     ipam:
       mode: kubernetes
+    # --- card 95a72b22: scrape cilium-agent + hubble metrics ------------------
+    # Monitoring e2e (card 3ddf55a7, 2026-12-11) found zero cilium_*/hubble_*
+    # series in Prometheus. Wiring is chart-native (cilium 1.17.0):
+    #   prometheus.enabled + serviceMonitor.enabled renders the headless
+    #   `cilium-agent` metrics Service (:9962) + ServiceMonitor `cilium-agent`;
+    #   hubble.metrics enables the agent metrics listener + headless
+    #   `hubble-metrics` Service (:9965) + ServiceMonitor `hubble` (http, TLS
+    #   stays off for metrics; only the hubble *flow* server has TLS).
+    # kps Prometheus CR has empty serviceMonitor/NamespaceSelector, so both
+    # monitors are picked up cluster-wide. Chart default interval 10s with
+    # node-name relabel. Note: chart puts hostPort 9962/9965 on the agents
+    # (upstream standard); ports verified free on both nodes, LAN-only net.
+    prometheus:
+      enabled: true
+      serviceMonitor:
+        enabled: true
     hubble:
+      metrics:
+        # conservative families: dns, drop, policy, pre-identity, tcp
+        enabled:
+          - dns
+          - drop
+          - policy
+          - preIdentity
+          - tcp
+        serviceMonitor:
+          enabled: true
       relay:
         enabled: true
       ui:
