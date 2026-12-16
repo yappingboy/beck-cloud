@@ -37,10 +37,24 @@ spec:
       image: {repository: aquasec/trivy, tag: "0.68.1", pullPolicy: IfNotPresent}
       ignoreUnfixed: true
       offlineScan: false
+      # Built-in server PVC size (chart key trivy.storageSize). The server
+      # downloads the vuln DB once onto this PVC instead of every scan job
+      # re-downloading it into an emptyDir on the node root disk.
+      storageSize: "10Gi"
 
     # ── Operator controller ─────────────────────────────────────
     operator:
       replicas: 1
+      # ClientServer mode with the chart-managed trivy-server StatefulSet.
+      # Standalone mode meant each scan job pulled the full vulnerability DB
+      # (~1-2 GB) on every run: pidstat showed one trivy process writing
+      # 105 MB/s to sda on worker 172.16.0.21 while 3-25 scan jobs churned,
+      # which starved containerd unpack/fsync (r_await 522ms, 1.7 s fsync)
+      # and made image pulls "hang" (card d2fc7387, 2026-12-16).
+      builtInTrivyServer: true
+      # Cap concurrent scan jobs (chart default 10) so a rescan wave cannot
+      # swamp a node again.
+      scanJobsConcurrentLimit: 2
       # Explicit true (chart default) so the values checksum changes: the
       # operator Deployment had drifted out of the cluster (2026-12-12, card
       # 9e0812cc) while this HelmRelease still reported deployed; a helm
@@ -63,16 +77,11 @@ spec:
           cpu: "1"
           memory: 1Gi
 
-    # ── Trivy cache (speeds up repeated scans) ─────────────────
-    trivyCache:
-      enabled: true
-      volumeSize: 10Gi
-      nodeSelector:
-        kubernetes.io/hostname: ip-172-16-0-20
-      tolerations:
-        - key: node-role.kubernetes.io/control-plane
-          operator: Exists
-          effect: NoSchedule
+    # ── Removed: trivyCache block (Dec 16, card d2fc7387) ──────
+    # trivyCache is NOT a key of chart trivy-operator 0.32.0 (verified
+    # against the shipped values.yaml + templates): it was silently ignored,
+    # no cache PVC was ever created, and scan jobs kept hitting emptyDir.
+    # The real cache knob is trivy.storage* + builtInTrivyServer above.
 
     # ── RBAC (scan all namespaces except excluded) ──────────────
     rbac:
