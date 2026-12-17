@@ -1,17 +1,30 @@
 # Services for Home Assistant and sidecars
 ---
+# HA core moved to HAOS VM (add-on support). Selectorless service + manual
+# Endpoints keeps the Traefik IngressRoute & SSO middleware unchanged.
+# Rollback: git revert + scale deployment back to 1.
 apiVersion: v1
 kind: Service
 metadata:
   name: home-assistant
   namespace: webapps
 spec:
-  selector:
-    app: home-assistant
   ports:
     - name: http
       port: 8123
       targetPort: 8123
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: home-assistant
+  namespace: webapps
+subsets:
+  - addresses:
+      - ip: 172.16.0.112
+    ports:
+      - name: http
+        port: 8123
 ---
 apiVersion: v1
 kind: Service

@@ -6,7 +6,9 @@ metadata:
   labels:
     app: home-assistant
 spec:
-  replicas: 1
+  # Migrated to HAOS VM (172.16.0.112) 2026-12-17 — kept at 0 for rollback.
+  # Sidecars (mosquitto/esphome/matter) unused by restored config; add-ons on HAOS replace them.
+  replicas: 0
   strategy:
     type: Recreate
   selector:
