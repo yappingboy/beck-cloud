@@ -177,14 +177,18 @@
 | URL | `cms.becklab.cloud` (admin SSO) |
 | Status | ✅ Running |
 
-### Home Assistant
+### Home Assistant (HAOS VM)
 | Property | Value |
 |----------|-------|
-| Image | `ghcr.io/home-assistant/home-assistant:stable` |
-| Config PVC | 5 GiB local-path |
+| Install type | **Home Assistant OS 18.4** (VM) — add-on store available; migrated 2026-12-17 from Container install for Supervisor/add-on support |
+| Host | becklab hypervisor (172.16.0.7), libvirt domain `haos-home-assistant` (q35/UEFI, 2 vCPU, 4 GiB, 32 GB raw at `/var/lib/libvirt/images/haos/haos.raw`), autostart on |
+| VM address | `172.16.0.112` (DHCP — reserve MAC `02:00:ac:10:00:39` on OpenWrt), Core 2026.12.2 on :8123 |
+| Cluster plumbing | Selectorless Service `webapps/home-assistant` + Endpoints → `172.16.0.112:8123`; old Deployment scaled to 0 (rollback: `git revert` + replicas=1) |
+| VM shell | `ssh -p 22222 root@172.16.0.112` (dropbear; no sftp — pipe files via `ssh 'cat > path'`) |
 | URL | `ha.becklab.cloud` (admin SSO via `sso-admin-chain-no-auth-header`) |
-| Special routes | `/esphome` (ESPHome strip-prefix), `/mqtt` (MQTT strip-prefix), `/api/websocket` |
-| Status | ✅ Running — 4/4 containers ready |
+| Special routes | `/api/websocket` (required). `/esphome` + `/mqtt` are **stale** — old sidecars removed; use ESPHome/Mosquitto **add-ons** instead |
+| Trusted proxies | `10.42.0.0/16` + `172.16.0.0/16` (Traefik SNAT from node IPs) |
+| Status | ✅ Running — legacy PVC `home-assistant-config` retained as rollback seed until ~2026-12-24 |
 
 ### Dashy (Service Dashboard) — replaces "Homepage"
 | Property | Value |

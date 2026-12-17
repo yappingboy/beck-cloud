@@ -148,7 +148,7 @@ Traefik v3.4.3 (NodePort :80/:443) ← Cert-manager + Let's Encrypt
 | `trivy-system` | *(empty)* | — | ⚠️ Kill-list A2 — [trivy-system.md](../namespaces/trivy-system.md) |
 | `user-alice`, `user-bob` | Per-user sandbox namespaces (Tier S1: ResourceQuota, LimitRange, CiliumNetworkPolicy, RBAC, SSO) | Jupyter per user | 🧪 Sandbox pattern, card `aba310a5` |
 | `velero` | Backups | velero, node-agent DS, MinIO | ✅ Active |
-| `webapps` | Consolidated webapps | Affine (server/postgres/redis), bitwarden-secrets-manager, dashy, directus, home-assistant, landing-page + landing-page-gateway, searxng + valkey, services-page, silex, sudoku-meals, tooljet + postgres, admin-panel-api/frontend, emdr, openclaw-gateway (Service → `172.16.0.22`) | ✅ Active |
+| `webapps` | Consolidated webapps | Affine (server/postgres/redis), bitwarden-secrets-manager, dashy, directus, home-assistant (Endpoints → HAOS VM `172.16.0.112`, not in-cluster), landing-page + landing-page-gateway, searxng + valkey, services-page, silex, sudoku-meals, tooljet + postgres, admin-panel-api/frontend, emdr, openclaw-gateway (Service → `172.16.0.22`) | ✅ Active |
 
 
 ### Service Exposure Map
@@ -162,7 +162,7 @@ Currently exposed via Traefik IngressRoutes:
 | `cms.becklab.cloud` | webapps | directus:8055 | Admin SSO |
 | `files.becklab.cloud` | files | IngressRoute `files` → Service `nextcloud:80` | Admin SSO (`sso-admin-chain`; WebDAV/desktop-client exceptions are a follow-up) |
 | `grafana.becklab.cloud` | monitoring | kube-prometheus-stack-grafana:80 | Admin SSO |
-| `ha.becklab.cloud` | webapps | home-assistant | Admin SSO (no-auth-header variant) |
+| `ha.becklab.cloud` | webapps | home-assistant Endpoints → HAOS VM `172.16.0.112:8123` | Admin SSO (no-auth-header variant) |
 | `hubble.becklab.cloud` | monitoring | IngressRoute `hubble-ui` → `hubble-ui` Service in `kube-system` | Admin SSO |
 | `kiri.becklab.cloud` | gridspace | IngressRoute `kiri-moto` → Service `gridspace` | None |
 | `mesh.becklab.cloud` | gridspace | IngressRoute `mesh-tool` → Service `gridspace` | None |

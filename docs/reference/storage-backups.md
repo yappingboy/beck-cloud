@@ -154,7 +154,7 @@ OpenNebula VMs with LVM inside
 | affine-storage | 20Gi | Affine file storage |
 | bitwarden-data | 10Gi | Vaultwarden database + attachments |
 | directus-data | 2Gi | Directus uploads and extensions |
-| home-assistant-config | 5Gi | Home Assistant configuration |
+| home-assistant-config | 5Gi | Home Assistant configuration — **legacy seed only**: HA core moved to HAOS VM 172.16.0.112 on 2026-12-17; delete PVC after rollback window (~2026-12-24). HAOS backups live on the VM (`/mnt/data/backup`) |
 | silex-hosting | 4Gi | Silex user projects |
 | silex-root | 4Gi | Silex application root |
 
