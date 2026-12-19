@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: jellyfin
-        image: lscr.io/linuxserver/jellyfin:1.11.3
+        image: lscr.io/linuxserver/jellyfin:10.11.7
         resources:
           limits:
             cpu: '8'
