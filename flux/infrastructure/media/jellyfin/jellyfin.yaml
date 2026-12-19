@@ -25,7 +25,9 @@ spec:
           type: RuntimeDefault
       containers:
       - name: jellyfin
-        image: lscr.io/linuxserver/jellyfin:10.11.7
+        # digest-pinned 2026-12-19: this DB was migrated by the nightly line; stable 10.11.x tags fail with
+        # "no such column: p.Permission_Permissions_Guid". 56ebae1f == latest digest at pin time (reports 10.11.7).
+        image: lscr.io/linuxserver/jellyfin@sha256:56ebae1f05cf14eee21da9321bc7e00f68c3522ac47091adb38b6104182710b9
         resources:
           limits:
             cpu: '8'
