@@ -37,6 +37,11 @@ spec:
     - match: Host(`one.becklab.cloud`) && PathPrefix(`/fireedge/`)
       kind: Rule
       middlewares:
+        # FireEdge index.html bootstraps via 5 inline <script> blocks (preloadState,
+        # preload-server-side, preload-axios-config, ...). security-headers' script-src
+        # 'self' refuses them and the UI never boots. Same fix as HA/NZBGet/Spoolman.
+        - name: inline-script-csp-override
+          namespace: traefik
         - name: security-headers
           namespace: traefik
         - name: sso-admin-chain
@@ -47,6 +52,8 @@ spec:
     - match: Host(`one.becklab.cloud`)
       kind: Rule
       middlewares:
+        - name: inline-script-csp-override
+          namespace: traefik
         - name: security-headers
           namespace: traefik
         - name: sso-admin-chain
