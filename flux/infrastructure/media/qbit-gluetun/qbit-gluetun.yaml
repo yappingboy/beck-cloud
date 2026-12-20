@@ -84,7 +84,7 @@ spec:
             - ALL
       containers:
       - name: qbit
-        image: lscr.io/linuxserver/qbittorrent:latest
+        image: lscr.io/linuxserver/qbittorrent@sha256:28815c59056685ecaa8a5daa56c632912093f834268f29763bb51c48600167fc
         resources:
           limits:
             cpu: '4'
