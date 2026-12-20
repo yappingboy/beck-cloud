@@ -15,6 +15,15 @@ spec:
         namespace: flux-system
   values:
     fullnameOverride: falco
+    # 0.43.1's modern_ebpf signal_deliver probe is rejected by kernels carrying
+    # torvalds/linux@77515ab12e49 ("bpf: Mark signal tracepoint siginfo arguments as
+    # scalar", Ubuntu backported in 6.8.0-155): verifier says "R9 invalid mem access
+    # 'scalar'", libbpf reports misleading errno 13. Fixed upstream in libs#3119,
+    # shipped in 0.45.1/0.45.2. Ref: falcosecurity/falco#4017.
+    image:
+      registry: docker.io
+      repository: falcosecurity/falco
+      tag: 0.45.2
     falco:
       driver:
         kind: modern_ebpf

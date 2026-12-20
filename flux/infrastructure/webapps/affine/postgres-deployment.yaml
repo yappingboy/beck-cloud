@@ -76,6 +76,16 @@ spec:
           capabilities:
             drop:
             - ALL
+            # pgvector/postgres entrypoint starts root: chowns pgdata, chmods
+            # /var/run/postgresql, then su-execs to uid 999. Bare drop-ALL strips
+            # CHOWN/FOWNER → "chmod: ... Operation not permitted" loop (c975db9
+            # hardening gap; same family fix as tdarr/calibre-web-automated).
+            add:
+            - CHOWN
+            - DAC_OVERRIDE
+            - FOWNER
+            - SETGID
+            - SETUID
       volumes:
       - name: pgdata
         persistentVolumeClaim:

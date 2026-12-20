@@ -75,6 +75,17 @@ spec:
           capabilities:
             drop:
             - ALL
+            # s6-overlay entrypoint starts as root and runs s6-chown(/run) before
+            # dropping to PUID/PGID; bare drop-ALL strips CAP_CHOWN and the
+            # supervisor dies at preinit ("s6-chown: fatal: unable to chown /run").
+            # Family keeps per calibre-web-automated/spoolman precedent (c975db9
+            # hardening gap; s6-capabilities-crashloop skill).
+            add:
+            - CHOWN
+            - DAC_OVERRIDE
+            - FOWNER
+            - SETGID
+            - SETUID
       volumes:
       - name: config
         persistentVolumeClaim:
