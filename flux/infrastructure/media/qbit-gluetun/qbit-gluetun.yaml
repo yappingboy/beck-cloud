@@ -69,7 +69,8 @@ spec:
         - name: dev-net-tun
           mountPath: /dev/net/tun
         securityContext:
-          privileged: false
+          # privileged required: cgroup v2 device access to /dev/net/tun is not granted by NET_ADMIN alone
+          privileged: true
           runAsUser: 0
           runAsNonRoot: false
           capabilities:
@@ -83,7 +84,7 @@ spec:
             - ALL
       containers:
       - name: qbit
-        image: lscr.io/linuxserver/qbittorrent:2025.2.1
+        image: lscr.io/linuxserver/qbittorrent:latest
         resources:
           limits:
             cpu: '4'
