@@ -8,7 +8,11 @@ spec:
     - type: Container
       default:
         cpu: 500m
-        memory: 512Mi
+        # repo-maintenance (restic prune) pods inherit this default; 512Mi OOMKills
+        # them ~27s in (exit 137), stranding restic locks that poison every later
+        # run for hours. 1Gi leaves headroom under velero-quota limits.memory 12Gi
+        # (server 1 + minio 2 + agents ~1 + 3 retained jobs).
+        memory: 1Gi
       defaultRequest:
         cpu: 50m
         memory: 64Mi
