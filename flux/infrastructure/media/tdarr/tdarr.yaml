@@ -14,6 +14,11 @@ spec:
     metadata:
       labels:
         app: tdarr
+      annotations:
+        # Transcode cache is recreatable scratch on a 45Ti thin-provisioned NFS
+        # pool; streaming it blew the velero fs-backup-timeout (4h default) and
+        # starved every queued media PVB behind it. 2026-12-21 backup incident.
+        backup.velero.io/backup-volumes-excludes: media-cache
     spec:
       nodeSelector:
         kubernetes.io/hostname: ip-192-168-100-11
