@@ -45,13 +45,15 @@ spec:
     # default of 512Mi, while assembling tarballs for ~400 items per run.
     # Chart v8 puts the server container resources at TOP-LEVEL `resources:`
     # (templates/deployment.yaml uses `with .Values.resources`), not `velero.resources`.
+    # 2026-12-21: 1Gi OOMKilled (exit 137) twice during 437-item PVB-heavy runs;
+    # raised to 2Gi. Namespace quota (velero-quota 12Gi limits) has headroom.
     resources:
       requests:
         cpu: 100m
-        memory: 256Mi
+        memory: 512Mi
       limits:
-        cpu: "1"
-        memory: 1Gi
+        cpu: "2"
+        memory: 2Gi
 
     # restic/node-agent does filesystem-level backup of PV contents.
     # Chart v8 splits toggle from config: deployNodeAgent enables the daemonset.
