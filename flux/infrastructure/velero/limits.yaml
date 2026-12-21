@@ -10,8 +10,8 @@ spec:
         cpu: 500m
         # repo-maintenance (restic prune) pods inherit this default; 512Mi OOMKills
         # them ~27s in (exit 137), stranding restic locks that poison every later
-        # run for hours. 1Gi leaves headroom under velero-quota limits.memory 12Gi
-        # (server 1 + minio 2 + agents ~1 + 3 retained jobs).
+        # run for hours. 1Gi leaves headroom under velero-quota limits.memory 24Gi
+        # (server 1 + minio 2 + agents 2x6 + 3 retained jobs).
         memory: 1Gi
       defaultRequest:
         cpu: 50m
@@ -29,6 +29,11 @@ spec:
     # 2026-12-07: velero server got explicit 256Mi/1Gi (was the 512Mi LimitRange
     # default) and MinIO 1Gi/2Gi, so raise the ceiling and keep room for the
     # restic repo-maintenance jobs, which still inherit the 512Mi LimitRange default.
-    requests.memory: 4Gi
+    requests.memory: 8Gi
     limits.cpu: "6"
-    limits.memory: 12Gi
+    # 2026-12-21: node-agent OOMKilled (exit 137) at its 2Gi limit streaming the
+    # multi-TB media-movies volume — twice in a week, always movies. Raised to 6Gi
+    # per agent; ceiling raised to fit server 1Gi + minio 2Gi + 2x agents 6Gi +
+    # retained repo-maintenance jobs. Worker node has 157GB RAM; quota is a
+    # bookkeeping ceiling here, not a real constraint.
+    limits.memory: 24Gi
