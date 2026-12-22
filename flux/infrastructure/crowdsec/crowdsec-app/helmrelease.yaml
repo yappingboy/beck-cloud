@@ -19,6 +19,43 @@ spec:
   upgrade:
     remediation:
       retries: 3
+
+  # ── Upstream-bug patch: non-idempotent LAPI enrollment (crowdsec chart ≤2.0.0-rc.1) ──
+  # The stock agent init container runs `cscli lapi register --machine "$POD_NAME"`
+  # unconditionally and copies the returned credentials to an EmptyDir. After a hard
+  # node reset (containerd state lost + EmptyDir wiped) kubelet replays the init
+  # container for the SAME pod name; the machine still exists in LAPI's PVC-backed
+  # DB, so re-enrollment returns HTTP 403 "user already exist" and the pod crash-loops
+  # forever. Hit us on 2026-12-12/16/19; agents stayed down 10 days (see README).
+  #
+  # Fix, kept upstream-chart-clean via post-build hook:
+  #   1. reuse credentials if the EmptyDir still has them (container-restart case)
+  #   2. otherwise enroll under a timestamped machine name, so "user already exist"
+  #      can never occur; stale entries are garbage-collected (see README)
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: DaemonSet
+              name: crowdsec-agent
+            patch: |-
+              - op: replace
+                path: /spec/template/spec/initContainers/0/command
+                value:
+                  - sh
+                  - -c
+                  - |
+                    until nc "$LAPI_HOST" "$LAPI_PORT" -z; do echo waiting for lapi to start; sleep 5; done
+                    if [ -s /tmp_config/local_api_credentials.yaml ]; then
+                      echo "existing LAPI credentials found in emptyDir; skipping enrollment"
+                      exit 0
+                    fi
+                    ln -sf /staging/etc/crowdsec /etc/crowdsec
+                    LOGIN="$USERNAME-$(date +%s)"
+                    echo "enrolling agent as $LOGIN with LAPI"
+                    cscli lapi register --machine "$LOGIN" -u "$LAPI_URL" --token "$REGISTRATION_TOKEN" \
+                      && cp /etc/crowdsec/local_api_credentials.yaml /tmp_config/local_api_credentials.yaml
+
   values:
     container_runtime: containerd
 
