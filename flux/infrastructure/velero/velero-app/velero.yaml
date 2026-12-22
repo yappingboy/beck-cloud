@@ -64,12 +64,17 @@ spec:
       # up large LVM volumes (media-downloads/movies/shows). Explicit limits
       # override the LimitRange default; velero-quota raised to match.
       resources:
+        # 2026-12-22: requests lowered to fit .20 (node at 98% CPU / 244Mi
+        # memory-request headroom — a replacement pod with the old 1Gi request
+        # sat Pending and left .20 without a node-agent during a rollout).
+        # Limits keep the 6Gi the live spec was raised to for movie-PVB OOMs;
+        # requests are scheduling reservations, restic still gets burst room.
         requests:
-          cpu: 100m
-          memory: 512Mi
+          cpu: 50m
+          memory: 192Mi
         limits:
           cpu: "1"
-          memory: 2Gi
+          memory: 6Gi
 
     configuration:
       defaultVolumesToFsBackup: true
