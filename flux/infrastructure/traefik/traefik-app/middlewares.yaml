@@ -91,6 +91,26 @@ spec:
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
+  name: oc-csp-override
+  namespace: traefik
+spec:
+  headers:
+    customResponseHeaders:
+      # Per-service override for the OpenClaw Control UI (nova.becklab.cloud). security-headers'
+      # strict CSP replaces the CSP the gateway ships itself, which needs:
+      #   - inline bootstrap scripts (gateway stamps sha256 hashes per build; mirroring those
+      #     here would rot on every OpenClaw upgrade, so use 'unsafe-inline' like the
+      #     inline-script-csp-override precedent for upstream code we don't control)
+      #   - 'wasm-unsafe-eval' (transformers.js local memory embeddings)
+      #   - connect-src ws:/wss: (gateway WebSocket) plus api.openai.com/tweakcn.com/LAN canvas
+      #   - frame-src for canvas/portal iframes
+      # Mirrors the gateway's own CSP with the hash set replaced by 'unsafe-inline'. If the UI
+      # ever ships new external origins, re-diff against `curl -s localhost:18789/ -D-`.
+      Content-Security-Policy: "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; font-src 'self' https://fonts.gstatic.com; worker-src 'self'; frame-src 'self' blob: http: https:; connect-src 'self' ws: wss: data: blob: https://api.openai.com https://tweakcn.com http://172.16.0.22:* https://172.16.0.22:*; object-src 'none'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
   name: ws-redirect
   namespace: traefik
 spec:

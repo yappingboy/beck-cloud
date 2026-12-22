@@ -37,6 +37,10 @@ spec:
     - match: Host(`nova.becklab.cloud`)
       kind: Rule
       middlewares:
+        # Outermost (first-listed) so its CSP wins over security-headers' strict CSP,
+        # which otherwise blocks the Control UI's inline bootstrap, WASM, and gateway WS.
+        - name: oc-csp-override
+          namespace: traefik
         - name: security-headers
           namespace: traefik
         # no-auth-header variant: sso-admin-chain forwards oauth2-proxy's
