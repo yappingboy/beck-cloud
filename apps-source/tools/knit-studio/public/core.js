@@ -1027,7 +1027,8 @@
     for (var y = y0; y < y1; y++) {
       var row = p.rows[y];
       for (var x = x0; x < x1; x++) {
-        drawCell(ctx, row[x], Math.round(ox + x * z), Math.round(oy + y * z), Math.ceil(z), p);
+        if (view.dispCell) view.dispCell(ctx, row[x], Math.round(ox + x * z), Math.round(oy + y * z), Math.ceil(z), p, x, y);
+        else drawCell(ctx, row[x], Math.round(ox + x * z), Math.round(oy + y * z), Math.ceil(z), p);
       }
     }
     if (view.showGrid && z >= 6) {

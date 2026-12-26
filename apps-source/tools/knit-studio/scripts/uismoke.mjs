@@ -105,7 +105,7 @@ Object.assign(globalThis, {
 const KS = require(pub('core.js'));
 globalThis.KS = KS; // UMD would set this in browsers; keep identical for siblings
 t('boot browser scripts with no pattern (null-guard path)', () => {
-  const files = ['core.js', 'shaping.js', 'templates.js', 'customtpl.js', 'slicer.js', 'ami.js', 'stamps.js', 'patterns.js', 'app.js'];
+  const files = ['core.js', 'knop.js', 'shaping.js', 'templates.js', 'customtpl.js', 'slicer.js', 'ami.js', 'stamps.js', 'patterns.js', 'app.js'];
   // strip 'use strict' so top-level vars/functions land on globalThis for probes
   for (const f of files) (0, eval)(readFileSync(pub(f), 'utf8').replace("'use strict';", ''));
   if (typeof globalThis.setTab !== 'function') throw new Error('app.js did not boot (no setTab global)');
@@ -114,7 +114,11 @@ t('boot browser scripts with no pattern (null-guard path)', () => {
 t('index.html ids referenced by app.js all exist', () => {
   const html = readFileSync(pub('index.html'), 'utf8');
   const need = ['btnSteps', 'stepsPanel', 'stepsList', 'stepsProg', 'stepsBarFill', 'stepsReset', 'stepsTxt', 'stepsClose', 'profRow', 'profHint', 'palette', 'symHint',
-    'rzMode', 'rzCellsRow', 'rzGaugeRow', 'rzCmRow', 'rzLockRow', 'rzGS', 'rzGR', 'rzCmW', 'rzCmH', 'rzPrev'];
+    'rzMode', 'rzCellsRow', 'rzGaugeRow', 'rzCmRow', 'rzLockRow', 'rzGS', 'rzGR', 'rzCmW', 'rzCmH', 'rzPrev',
+    'dispSymbol', 'dispBoth', 'dispColor', 'dispKnit', 'dispHint',
+    'btnFlipH', 'btnFlipV', 'btnRotL', 'btnRotR', 'tRuler', 'btnReal', 'unitSel', 'pSizeHint', 'btnPrint',
+    'btnTrackPrev', 'btnTrackNext', 'trackLbl', 'btnRound', 'btnKnit',
+    'knitPanel', 'knCv', 'knInfo', 'knX', 'knY', 'knClose', 'knSwatch', 'knBeanie', 'knSweater', 'knMitten'];
   for (const id of need) if (!html.includes('id="' + id + '"')) throw new Error('missing #' + id);
 });
 
@@ -202,6 +206,73 @@ t('steps .txt export text builds for profiled pattern', () => {
   const res = KS.buildSteps(globalThis.S.viewPat);
   const txt = KS.stepsToText(res, { 1: true });
   if (txt.indexOf('[x] 1.') < 0 || txt.indexOf('hand-knit') < 0) throw new Error('bad export:\n' + txt.split('\n').slice(0, 3).join('\n'));
+});
+
+t('knop: KS.knop registered and display modes dispatch', () => {
+  // app scripts re-eval core.js and replace globalThis.KS; probe that instance
+  const G = globalThis.KS;
+  if (!G.knop || typeof G.knop.dispFor !== 'function') throw new Error('KS.knop missing');
+  if (G.knop.dispFor('symbol') !== null) throw new Error('symbol must be null-dispatch');
+  if (typeof G.knop.dispFor('knit') !== 'function') throw new Error('knit fn');
+});
+t('knop: color/both/knit modes paint via draw() without throwing', () => {
+  globalThis.setTab('edit');
+  const p = globalThis.S.pat;
+  p.colors = [{ name: 'R', hex: '#ff0000' }, { name: 'B', hex: '#0000ff' }];
+  p.rows = ['abab', 'baba', 'abab'];
+  p.width = 4; p.height = 3;
+  globalThis.S.disp = 'both'; globalThis.draw();
+  globalThis.S.disp = 'color'; globalThis.draw();
+  globalThis.S.disp = 'knit'; globalThis.draw();
+  globalThis.S.disp = 'symbol'; globalThis.draw();
+});
+t('knop: edge-lane click inserts via pointer path data + undo restores', () => {
+  const p = globalThis.S.pat;
+  globalThis.S.zoom = 10; globalThis.S.ox = 50; globalThis.S.oy = 40;
+  const hit = globalThis.KS.knop.edgeGeom(p, { zoom: 10, ox: 50, oy: 40 }, 55, 33);
+  if (!hit || hit.side !== 'top') throw new Error('no top lane');
+  if (!globalThis.KS.knop.edgeApply(p, hit)) throw new Error('edgeApply failed');
+  if (p.width !== 5) throw new Error('width ' + p.width);
+  globalThis.pushHist();
+  globalThis.undo();
+});
+t('knop: clipboard copy -> cut-clear via clipAction/selClear', () => {
+  const p = globalThis.S.pat;
+  globalThis.S.sel = { x0: 0, y0: 0, x1: 1, y1: 0 };
+  globalThis.clipAction('copy');
+  const clip = globalThis.S.clip;
+  if (!clip || clip.width !== 2 || clip.height !== 1) throw new Error('bad clip ' + JSON.stringify(clip && clip.rows));
+  globalThis.S.pasteArm = clip;
+  globalThis.clipAction('paste'); // re-arms; then clear state
+  globalThis.S.pasteArm = null;
+  globalThis.S.sel = null;
+  globalThis.S.clip = null;
+});
+t('knop: viewer tracker steps and meta.progress persists to localStorage-free state', () => {
+  globalThis.S.viewPat = globalThis.S.pat;
+  globalThis.S.viewId = null; // no server write in smoke
+  globalThis.setTab('view');
+  globalThis.trackStep(1);
+  if (globalThis.S.track !== 1) throw new Error('track ' + globalThis.S.track);
+  globalThis.trackStep(1);
+  if (globalThis.S.track !== 2) throw new Error('track ' + globalThis.S.track);
+  globalThis.trackStep(-1);
+  if (globalThis.S.track !== 1) throw new Error('back ' + globalThis.S.track);
+  globalThis.draw();
+  globalThis.toggleRound();
+  if (!globalThis.S.trackRound) throw new Error('round toggle');
+  globalThis.S.trackRound = false;
+});
+t('knop: knitwear preview renders through stub canvas', () => {
+  globalThis.openKnit();
+  if (!globalThis.S.knit.on) throw new Error('panel not open');
+  globalThis.knitDraw(); // stub ctx swallows all draw calls
+  globalThis.closeKnit();
+  if (globalThis.S.knit.on) throw new Error('panel not closed');
+});
+t('knop: print sheet html builds from live pattern', () => {
+  const html = globalThis.KS.knop.printSheetHTML(globalThis.S.pat, { unit: 'cm' });
+  if (html.indexOf('<svg') < 0) throw new Error('no svg in print sheet');
 });
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

@@ -4,13 +4,21 @@
 var $ = function (id) { return document.getElementById(id); };
 
 var S = {
-  tab: 'lib', pat: null, id: null, viewPat: null,
+  tab: 'lib', pat: null, id: null, viewPat: null, viewId: null,
   zoom: 12, ox: 40, oy: 40,
   tool: 'brush', code: 'k',
   hist: [], hi: -1, dirty: false,
   drag: null, libList: [], convImg: null, convName: '', rzAspect: null, rzBaseG: null,
-  viewMode: 'chart'
+  viewMode: 'chart',
+  sel: null, clip: null, pasteArm: null, edge: null,
+  disp: 'symbol', ruler: false, unit: 'cm',
+  track: 0, trackRound: false,
+  knit: { on: false, kind: 'swatch' }
 };
+try {
+  S.disp = localStorage.getItem('ks-disp') || 'symbol';
+  S.unit = localStorage.getItem('ks-units') || 'cm';
+} catch (e) {}
 
 var cv = $('cv'), ctx = cv.getContext('2d');
 function dpr() { return window.devicePixelRatio || 1; }
@@ -417,7 +425,14 @@ function setTab(t) {
   if (t === 'shape') { renderShapeForm(); renderShapeView(); updateShapeBindBox(); }
   if (t === 'view' && !S.viewPat) status('Viewer: pick a pattern in the library and press View.');
   $('btnSteps').classList.toggle('hidden', t !== 'view');
+  ['btnTrackPrev', 'btnTrackNext', 'btnRound', 'btnKnit'].forEach(function (id) {
+    $(id).classList.toggle('hidden', t !== 'view');
+  });
+  $('trackLbl').classList.toggle('hidden', t !== 'view');
   if (t !== 'view') closeSteps();
+  if (t !== 'view') closeKnit();
+  if (t === 'view' && activePat()) loadTrack();
+  syncUnitCtl();
   renderProfileRow();
   syncForm();
   if (activePat()) { S.zoom = -1; fit(); } // force refit on tab switch
@@ -440,11 +455,26 @@ function draw() {
   ctx.fillStyle = '#262626';
   ctx.fillRect(0, 0, wh.w, wh.h);
   if (!p) return;
-  KS.renderChart(ctx, p, {
+  var view = {
     zoom: S.zoom, ox: S.ox, oy: S.oy,
     showGrid: $('tGrid').checked, showNumbers: $('tNums').checked,
     w: wh.w, h: wh.h
-  });
+  };
+  if (S.disp !== 'symbol' && window.KS && KS.knop) {
+    view.dispCell = KS.knop.dispFor(S.disp, KS.profiles.of(p).id);
+    if (S.disp === 'knit') view.showGrid = false;
+  }
+  KS.renderChart(ctx, p, view);
+  if (window.KS && KS.knop) {
+    if (S.tab === 'view' && S.track > 0) KS.knop.drawTracker(ctx, p, view, S.track);
+    KS.knop.drawSel(ctx, p, view, (S.drag && S.drag.selStart) ? S.dragSel : S.sel);
+    if (S.drag && S.drag.move && S.drag.clip)
+      KS.knop.drawGhost(ctx, view, S.drag.clip, S.drag.cx || 0, S.drag.cy || 0);
+    if (S.pasteArm && S.mcell)
+      KS.knop.drawGhost(ctx, view, S.pasteArm, S.mcell.x, S.mcell.y);
+    if (S.ruler && p.gauge) KS.knop.drawRuler(ctx, p, view, S.unit);
+    if (S.edge && S.tab === 'edit' && !S.drag) KS.knop.drawEdgeLane(ctx, S.edge);
+  }
   if (S.drag && S.drag.cells && S.drag.cells.length) {
     ctx.save();
     ctx.globalAlpha = 0.5;
@@ -504,7 +534,8 @@ var TOOLS = [
   ['rectfill', '\u25a0 Rect fill', 'a'], ['bucket', '\u26c2 Fill', 'f'],
   ['pick', '\ud80c\udc53 Pick', 'p'],
   ['stamp', '\ud83d\udcec Stamp', 's'],
-  ['patrect', '\u25a8 Pattern', 'g']
+  ['patrect', '\u25a8 Pattern', 'g'],
+  ['select', '\u2610 Select', 'v'], ['wand', '\u2727 Wand', 'w']
 ];
 function buildTools() {
   var host = $('tools');
@@ -842,6 +873,14 @@ function inBounds(c) { var p = S.pat; return p && c.x >= 0 && c.y >= 0 && c.x < 
 
 cv.addEventListener('pointerdown', function (e) {
   if (!activePat()) return;
+  if (S.pasteArm && S.tab === 'edit' && e.button === 0 && !e.shiftKey && inBounds(cellAt(e))) {
+    var pc = cellAt(e);
+    var n = KS.knop.pasteRegion(S.pat, pc.x, pc.y, S.pasteArm, true);
+    S.pasteArm = null;
+    if (n) pushHist(); else draw();
+    status(n ? 'Pasted (' + n + ' cells changed)' : 'Pasted (no changes)');
+    return;
+  }
   if (S.tab === 'view' || e.button === 1 || e.button === 2 || e.shiftKey) {
     S.drag = { pan: true, sx: e.clientX, sy: e.clientY, ox: S.ox, oy: S.oy };
     cv.setPointerCapture(e.pointerId);
@@ -851,6 +890,36 @@ cv.addEventListener('pointerdown', function (e) {
   if (S.tool === 'pick') {
     var code = KS.getCell(S.pat, c.y, c.x);
     if (code) { S.code = code; syncPalette(); }
+    return;
+  }
+  if (S.tool === 'select' || S.tool === 'wand') {
+    if (S.tool === 'wand') {
+      S.sel = KS.knop.wandRegion(S.pat, Math.max(0, Math.min(S.pat.width - 1, c.x)),
+        Math.max(0, Math.min(S.pat.height - 1, c.y)));
+      S.drag = null;
+      draw();
+      return;
+    }
+    cv.setPointerCapture(e.pointerId);
+    var inSel = S.sel && !S.sel.mask && !S.sel.brush &&
+      c.x >= Math.min(S.sel.x0, S.sel.x1) && c.x <= Math.max(S.sel.x0, S.sel.x1) &&
+      c.y >= Math.min(S.sel.y0, S.sel.y1) && c.y <= Math.max(S.sel.y0, S.sel.y1);
+    if (inSel) {
+      S.drag = { move: true, x0: c.x, y0: c.y, cx: 0, cy: 0,
+        clip: KS.knop.copyRegion(S.pat, S.sel.x0, S.sel.y0, S.sel.x1, S.sel.y1) };
+    } else {
+      S.drag = { selStart: true, x0: c.x, y0: c.y };
+      S.dragSel = { x0: c.x, y0: c.y, x1: c.x, y1: c.y };
+      S.sel = null;
+    }
+    draw();
+    return;
+  }
+  var hit = KS.knop ? KS.knop.edgeGeom(S.pat, { zoom: S.zoom, ox: S.ox, oy: S.oy }, c.mx, c.my, 14, e.altKey) : null;
+  if (hit && hit.btn && KS.knop.edgeApply(S.pat, hit)) {
+    S.edge = hit;
+    pushHist(); syncForm();
+    status('Edge: ' + hit.btn + ' ' + hit.side + ' at line ' + (hit.idx + 1));
     return;
   }
   if (S.tool === 'stamp') { stPlace(S.pat, c.x, c.y, S.stWork || KS.stamps.library()[0], true); return; }
@@ -868,26 +937,69 @@ cv.addEventListener('pointerdown', function (e) {
 });
 
 cv.addEventListener('pointermove', function (e) {
-  if (!S.drag) return;
-  if (S.drag.pan) {
-    S.ox = S.drag.ox + (e.clientX - S.drag.sx);
-    S.oy = S.drag.oy + (e.clientY - S.drag.sy);
-    draw();
+  var hovering = false;
+  if (activePat() && !S.drag && S.tab === 'edit') {
+    var hc = cellAt(e);
+    var hit = KS.knop.edgeGeom(S.pat, { zoom: S.zoom, ox: S.ox, oy: S.oy }, hc.mx, hc.my, 14, e.altKey);
+    if (hit !== S.edge) { S.edge = hit; hovering = true; }
+  } else if (S.edge) { S.edge = null; hovering = true; }
+  if (S.pasteArm) { S.mcell = cellAt(e); hovering = true; }
+  if (S.drag) {
+    if (S.drag.pan) {
+      S.ox = S.drag.ox + (e.clientX - S.drag.sx);
+      S.oy = S.drag.oy + (e.clientY - S.drag.sy);
+      draw();
+      return;
+    }
+    var c = cellAt(e);
+    if (S.drag.move) {
+      S.drag.cx = c.x - S.drag.x0;
+      S.drag.cy = c.y - S.drag.y0;
+      draw();
+      return;
+    }
+    if (S.drag.selStart) {
+      S.dragSel = { x0: S.drag.x0, y0: S.drag.y0, x1: c.x, y1: c.y };
+      draw();
+      return;
+    }
+    if (S.drag.paint) { paintAt(c); return; }
+    if (S.drag.shape) {
+      S.drag.cells = S.drag.shape === 'line'
+        ? lineCells(S.drag.x0, S.drag.y0, c.x, c.y)
+        : rectCells(S.drag.x0, S.drag.y0, c.x, c.y, S.drag.shape === 'rectfill');
+      draw();
+    }
     return;
   }
-  var c = cellAt(e);
-  if (S.drag.paint) { paintAt(c); return; }
-  if (S.drag.shape) {
-    S.drag.cells = S.drag.shape === 'line'
-      ? lineCells(S.drag.x0, S.drag.y0, c.x, c.y)
-      : rectCells(S.drag.x0, S.drag.y0, c.x, c.y, S.drag.shape === 'rectfill');
-    draw();
-  }
+  if (hovering) draw();
 });
 
 function endDrag(e) {
   if (!S.drag) return;
-  if (S.drag.shape && S.drag.cells.length) {
+  if (S.drag.selStart) {
+    var d = S.dragSel || S.drag;
+    S.sel = (d.x0 !== d.x1 || d.y0 !== d.y1) ? d : { x0: d.x0, y0: d.y0, x1: d.x0, y1: d.y0 };
+    S.dragSel = null;
+  }
+  if (S.drag.move && S.drag.clip && (S.drag.cx || S.drag.cy)) {
+    var s = S.sel || S.dragSel;
+    if (s) {
+      KS.knop.clearRegion(S.pat, Math.min(s.x0, s.x1), Math.min(s.y0, s.y1),
+        Math.max(s.x0, s.x1), Math.max(s.y0, s.y1));
+      KS.knop.pasteRegion(S.pat, Math.min(s.x0, s.x1) + S.drag.cx,
+        Math.min(s.y0, s.y1) + S.drag.cy, S.drag.clip, false);
+      S.sel = {
+        x0: Math.min(s.x0, s.x1) + S.drag.cx, y0: Math.min(s.y0, s.y1) + S.drag.cy,
+        x1: Math.max(s.x0, s.x1) + S.drag.cx, y1: Math.max(s.y0, s.y1) + S.drag.cy
+      };
+      pushHist();
+    }
+    S.drag = null;
+    draw();
+    return;
+  }
+  if (S.drag.shape && S.drag.cells && S.drag.cells.length) {
     if (S.drag.shape === 'patrect') patFillCells(S.drag.cells);
     else applyCells(S.drag.cells, S.code);
   }
@@ -923,8 +1035,12 @@ function syncForm() {
   ['pName', 'pTags', 'pGSts', 'pGRows', 'pNotes', 'rzW', 'rzH', 'rzMode', 'rzGS', 'rzGR', 'rzCmW', 'rzCmH',
    'btnResize', 'btnDup', 'btnPatFill']
     .forEach(function (id) { $(id).disabled = !editable; });
+  ['btnFlipH', 'btnFlipV', 'btnRotL', 'btnRotR'].forEach(function (id) {
+    if ($(id)) $(id).disabled = !editable;
+  });
   ['btnSave', 'btnSaveAs'].forEach(function (id) { $(id).disabled = S.tab !== 'edit'; });
-  ['btnExJson', 'btnExPng', 'btnExSvg', 'btnExTxt'].forEach(function (id) { $(id).disabled = !p; });
+  ['btnExJson', 'btnExPng', 'btnExSvg', 'btnExTxt', 'btnPrint'].forEach(function (id) { $(id).disabled = !p; });
+  syncUnitCtl();
   if (!p) return;
   $('pName').value = p.name || '';
   $('pW').value = p.width;
@@ -933,6 +1049,7 @@ function syncForm() {
   $('pGSts').value = p.gauge ? p.gauge.stsPer10cm : '';
   $('pGRows').value = p.gauge ? p.gauge.rowsPer10cm : '';
   $('pNotes').value = (p.meta && p.meta.notes) || '';
+  updateSizeHint();
   $('rzW').value = p.width;
   $('rzH').value = p.height;
   S.rzAspect = p.width / p.height;
@@ -1092,7 +1209,7 @@ function libAction(act, id) {
         status('Duplicated as "' + nid + '".'); loadLib();
       });
     }
-    if (act === 'view') { S.viewPat = p; closeSteps(); setTab('view'); return; }
+    if (act === 'view') { S.viewPat = p; S.viewId = id; closeSteps(); setTab('view'); return; }
     S.pat = p; S.id = id; resetHist(); clean(); setTab('edit');
   }).catch(function (e) { status(e.message, true); });
 }
@@ -2649,13 +2766,203 @@ window.addEventListener('keydown', function (e) {
     else if (S.tab === 'proj') saveProject();
     return;
   }
+  if (S.tab === 'edit' && window.KS && KS.knop && (e.ctrlKey || e.metaKey) && 'cxcv'.indexOf(k) >= 0 && k !== 'z') {
+    e.preventDefault();
+    clipAction(k === 'x' ? 'cut' : (k === 'v' ? 'paste' : 'copy'));
+    return;
+  }
+  if (S.tab === 'edit' && (k === 'delete' || k === 'backspace') && S.sel) {
+    e.preventDefault();
+    selClear();
+    return;
+  }
+  if (k === 'escape') {
+    if (S.pasteArm) { S.pasteArm = null; status('Paste cancelled'); }
+    else if (S.sel) { S.sel = null; status('Selection cleared'); }
+    else if (S.tab === 'view' && S.knit.on) { closeKnit(); return; }
+    else return;
+    draw();
+    return;
+  }
+  if (S.tab === 'view' && !S.knit.on && S.viewMode === 'chart') {
+    if (k === 'arrowleft') { e.preventDefault(); trackStep(-1); return; }
+    if (k === 'arrowright') { e.preventDefault(); trackStep(1); return; }
+  }
   if (k === '+' || k === '=') { zoomBy(1.25); return; }
   if (k === '-' || k === '_') { zoomBy(1 / 1.25); return; }
   if (k === '0') { fit(); draw(); return; }
   if (S.tab !== 'edit') return;
-  var map = { b: 'brush', e: 'eraser', l: 'line', r: 'rect', a: 'rectfill', f: 'bucket', p: 'pick', s: 'stamp', g: 'patrect' };
+  var map = { b: 'brush', e: 'eraser', l: 'line', r: 'rect', a: 'rectfill', f: 'bucket', p: 'pick', s: 'stamp', g: 'patrect', v: 'select', w: 'wand' };
   if (map[k]) setTool(map[k]);
 });
+
+/* ---------- clipboard actions ---------- */
+function selBounds() {
+  if (!S.sel) return null;
+  return {
+    x0: Math.min(S.sel.x0, S.sel.x1), y0: Math.min(S.sel.y0, S.sel.y1),
+    x1: Math.max(S.sel.x0, S.sel.x1), y1: Math.max(S.sel.y0, S.sel.y1)
+  };
+}
+function clipAction(what) {
+  var p = S.pat;
+  if (!p) return;
+  if (what === 'paste') {
+    if (!S.clip) return status('Clipboard is empty \u2014 select + Ctrl-C first.', true);
+    S.pasteArm = S.clip;
+    status('Click where to paste the selection (Esc cancels)');
+    draw();
+    return;
+  }
+  var b = selBounds();
+  if (!b) return status('Select cells first \u2014 the Select tool (v) or the Wand (w).', true);
+  S.clip = KS.knop.copyRegion(p, b.x0, b.y0, b.x1, b.y1, S.sel.mask);
+  if (what === 'cut') selClear();
+  else status('Copied ' + S.clip.width + '\u00d7' + S.clip.height + ' \u2014 Ctrl-V to place');
+}
+function selClear() {
+  var b = selBounds();
+  if (!b) return;
+  var n = KS.knop.clearRegion(S.pat, b.x0, b.y0, b.x1, b.y1, S.sel.mask);
+  if (n) pushHist(); else draw();
+  status('Deleted ' + n + ' cells');
+}
+
+/* ---------- knitting-mode tracker ---------- */
+function loadTrack() {
+  var p = S.viewPat || S.pat;
+  if (!p) { S.track = 0; renderTrack(); return; }
+  var prog = p.meta && p.meta.progress;
+  S.track = prog && prog.row >= 0 ? Math.min(prog.row, p.height) : 0;
+  S.trackRound = !!(p.meta && p.meta.mode === 'round');
+  renderTrack();
+}
+function renderTrack() {
+  var p = S.viewPat || S.pat;
+  var lbl = $('trackLbl');
+  if (!p || !lbl) return;
+  var word = S.trackRound ? 'Round' : 'Row';
+  lbl.textContent = S.track > 0 ? word + ' ' + S.track + ' / ' + p.height : word + ' \u00b7 start';
+  var rb = $('btnRound');
+  if (rb) rb.classList.toggle('active', S.trackRound);
+}
+function trackStep(d) {
+  var p = S.viewPat || S.pat;
+  if (!p) return status('Viewer: pick a pattern in the library first.', true);
+  if (S.track === 0 && d < 0) return;
+  var next = d > 0 ? Math.min(p.height, (S.track || 0) + 1)
+                   : Math.max(0, S.track - 1);
+  if (d > 0 && S.track === 0) next = 1;
+  if (next === S.track) return;
+  S.track = next;
+  var p2 = S.viewPat;
+  if (p2) {
+    var visY = S.oy + (p.height - S.track) * S.zoom;
+    if (visY < 0 || visY > cv.clientHeight - S.zoom) {
+      S.oy = cv.clientHeight / 2 - (p.height - S.track) * S.zoom;
+    }
+  }
+  renderTrack();
+  saveTrack();
+  draw();
+}
+function toggleRound() {
+  S.trackRound = !S.trackRound;
+  renderTrack();
+  saveTrack();
+}
+function saveTrack() {
+  var p = S.viewPat;
+  if (!p || !S.viewId) return;
+  p.meta = p.meta || {};
+  p.meta.progress = { row: S.track, at: new Date().toISOString() };
+  if (S.trackRound) p.meta.mode = 'round'; else delete p.meta.mode;
+  api('PUT', '/api/patterns/' + encodeURIComponent(S.viewId),
+    { name: p.name, width: p.width, height: p.height, gauge: p.gauge,
+      rows: p.rows, colors: p.colors, meta: p.meta }
+  ).catch(function () { /* keep knitting even if the server is shy */ });
+}
+
+/* ---------- knitwear preview ---------- */
+function openKnit() {
+  if (!activePat()) return status('Viewer: pick a pattern in the library and press View.', true);
+  S.knit.on = true;
+  $('knitPanel').classList.remove('hidden');
+  knitDraw();
+}
+function closeKnit() {
+  S.knit.on = false;
+  var kp = $('knitPanel');
+  if (kp) kp.classList.add('hidden');
+}
+function knitDraw() {
+  var p = activePat();
+  if (!p || !S.knit.on) return;
+  var canvas = $('knCv');
+  var wrap = canvas.parentNode;
+  var w = Math.max(300, (wrap.clientWidth || 640) - 8);
+  canvas.style.width = w + 'px';
+  canvas.style.height = Math.round(w * 0.62) + 'px';
+  try {
+    KS.knop.renderKnitwear(canvas, p, S.knit.kind, {
+      repX: Number($('knX').value) || 1,
+      repY: Number($('knY').value) || 1
+    });
+  } catch (e) { status('Knitwear preview: ' + e.message, true); }
+  var info = $('knInfo');
+  if (info) {
+    info.textContent = p.width + ' st \u00d7 ' + p.height + ' rows'
+      + (p.gauge ? ' \u00b7 ' + KS.knop.fmtLen(p.width * 10 / p.gauge.stsPer10cm, S.unit)
+        + ' \u00d7 ' + KS.knop.fmtLen(p.height * 10 / p.gauge.rowsPer10cm, S.unit) + ' at your gauge'
+        : ' \u00b7 set a gauge on the pattern to get real sizes');
+  }
+}
+
+/* ---------- units + physical size hint ---------- */
+function syncUnitCtl() {
+  var us = $('unitSel');
+  if (us) us.value = S.unit;
+  var pr = $('tRuler'), br = $('btnReal');
+  var p = activePat();
+  if (pr) { pr.checked = S.ruler; pr.disabled = !(p && p.gauge); }
+  if (br) br.disabled = !(p && p.gauge);
+}
+function updateSizeHint() {
+  var el = $('pSizeHint');
+  if (!el) return;
+  var p = S.pat;
+  if (!p || !p.gauge) { el.textContent = ''; return; }
+  el.textContent = '\u2248 ' + KS.knop.fmtLen(p.width * 10 / p.gauge.stsPer10cm, S.unit)
+    + ' \u00d7 ' + KS.knop.fmtLen(p.height * 10 / p.gauge.rowsPer10cm, S.unit);
+}
+
+/* ---------- print / PDF ---------- */
+function printChart() {
+  var p = activePat();
+  if (!p) return;
+  syncFromForm();
+  var url = null;
+  try {
+    var c = document.createElement('canvas');
+    var z = 4;
+    c.width = p.width * z; c.height = p.height * z;
+    var g = c.getContext('2d');
+    g.fillStyle = '#232323';
+    g.fillRect(0, 0, c.width, c.height);
+    var knit = KS.knop.dispFor('knit', KS.profiles.of(p).id);
+    for (var y = 0; y < p.height; y++)
+      for (var x = 0; x < p.width; x++)
+        if (p.rows[y][x] !== '.') knit(g, p.rows[y][x], x * z, y * z, z, p, x, y);
+    url = c.toDataURL('image/jpeg', 0.85);
+    if (url.length > 4000000) url = null;
+  } catch (e) { url = null; }
+  var html = KS.knop.printSheetHTML(p, { unit: S.unit, knitDataUrl: url });
+  var win = window.open('', '_blank');
+  if (!win) return status('Popup blocked \u2014 allow popups to print.', true);
+  win.document.write(html);
+  win.document.close();
+  status('Print sheet opened \u2014 the Print button saves it as PDF.');
+}
 
 /* ---------- boot ---------- */
 function bind(id, ev, fn) { $(id).addEventListener(ev, fn); }
@@ -2667,6 +2974,68 @@ document.querySelectorAll('#tabs .tab').forEach(function (b) {
 });
 bind('tGrid', 'change', draw);
 bind('tNums', 'change', draw);
+(function () {
+  var modes = { dispSymbol: 'symbol', dispBoth: 'both', dispColor: 'color', dispKnit: 'knit' };
+  if (modes[S.disp]) $(S.disp).checked = true;
+  Object.keys(modes).forEach(function (id) {
+    if (!$(id)) return;
+    bind(id, 'change', function () {
+      S.disp = modes[id];
+      try { localStorage.setItem('ks-disp', S.disp); } catch (e) {}
+      draw();
+    });
+  });
+  if ($('tRuler')) bind('tRuler', 'change', function () { S.ruler = $('tRuler').checked; draw(); });
+  if ($('btnReal')) $('btnReal').onclick = function () {
+    var p = activePat();
+    if (!p || !p.gauge) return status('Real size needs a gauge on the pattern.', true);
+    var z = KS.knop.realSizeZoom(p.gauge);
+    var cx = cv.clientWidth / 2, cy = cv.clientHeight / 2;
+    S.ox = cx - ((cx - S.ox) / S.zoom) * z;
+    S.oy = cy - ((cy - S.oy) / S.zoom) * z;
+    S.zoom = z;
+    S.ruler = true;
+    syncUnitCtl();
+    draw();
+    status('Real size: stitches at true width (' + KS.knop.fmtLen(10 / p.gauge.stsPer10cm, S.unit) + ' each)');
+  };
+  if ($('unitSel')) bind('unitSel', 'change', function () {
+    S.unit = $('unitSel').value || 'cm';
+    try { localStorage.setItem('ks-units', S.unit); } catch (e) {}
+    updateSizeHint(); knitDraw(); draw();
+  });
+  var xforms = [['btnFlipH', function (p) { return KS.knop.flipH(p); }],
+    ['btnFlipV', function (p) { return KS.knop.flipV(p); }],
+    ['btnRotL', function (p) { return KS.knop.rot90(p, false); }],
+    ['btnRotR', function (p) { return KS.knop.rot90(p, true); }]];
+  xforms.forEach(function (x) {
+    if (!$(x[0])) return;
+    $(x[0]).onclick = function () {
+      if (!S.pat || S.tab !== 'edit') return status('Open a pattern in the Editor to transform it.', true);
+      S.pat = x[1](S.pat);
+      S.sel = null;
+      resetHist(); syncForm(); fit(); draw(); dirty();
+    };
+  });
+  if ($('btnPrint')) $('btnPrint').onclick = printChart;
+  if ($('btnKnit')) $('btnKnit').onclick = function () { if (S.knit.on) closeKnit(); else openKnit(); };
+  if ($('knClose')) $('knClose').onclick = closeKnit;
+  ['knSwatch', 'knBeanie', 'knSweater', 'knMitten'].forEach(function (id) {
+    if (!$(id)) return;
+    $(id).onclick = function () {
+      S.knit.kind = id === 'knSwatch' ? 'swatch' : id === 'knBeanie' ? 'beanie' : id === 'knSweater' ? 'sweater' : 'mitten';
+      ['knSwatch', 'knBeanie', 'knSweater', 'knMitten'].forEach(function (b) {
+        $(b).classList.toggle('active', b === id);
+      });
+      knitDraw();
+    };
+  });
+  if ($('knX')) bind('knX', 'input', knitDraw);
+  if ($('knY')) bind('knY', 'input', knitDraw);
+  if ($('btnTrackPrev')) $('btnTrackPrev').onclick = function () { trackStep(-1); };
+  if ($('btnTrackNext')) $('btnTrackNext').onclick = function () { trackStep(1); };
+  if ($('btnRound')) $('btnRound').onclick = toggleRound;
+})();
 $('btnUndo').onclick = undo;
 $('btnRedo').onclick = redo;
 $('zIn').onclick = function () { zoomBy(1.25); };

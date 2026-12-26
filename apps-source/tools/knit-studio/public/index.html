@@ -43,9 +43,26 @@
       <div id="profHint" class="hint"></div>
     </div>
     <div class="group">
+      <div class="group-label">Look</div>
+      <label class="checkrow"><input type="radio" name="disp" id="dispSymbol" checked> Symbols</label>
+      <label class="checkrow"><input type="radio" name="disp" id="dispBoth"> Colors + symbols</label>
+      <label class="checkrow"><input type="radio" name="disp" id="dispColor"> Colors only</label>
+      <label class="checkrow"><input type="radio" name="disp" id="dispKnit"> Knit preview</label>
+      <div id="dispHint" class="hint">Color-only helps color-blind knitters; knit preview simulates the fabric.</div>
+    </div>
+    <div class="group btn-col">
+      <div class="group-label">Transform</div>
+      <button id="btnFlipH" class="secondary">&#8596; Mirror L/R</button>
+      <button id="btnFlipV" class="secondary">&#8597; Flip top/bottom</button>
+      <button id="btnRotL" class="secondary">&#10229; Rotate left</button>
+      <button id="btnRotR" class="secondary">&#10227; Rotate right</button>
+    </div>
+    <div class="group">
       <div class="group-label">Display</div>
       <label class="checkrow"><input type="checkbox" id="tGrid" checked> Grid</label>
       <label class="checkrow"><input type="checkbox" id="tNums" checked> Row numbers</label>
+      <label class="checkrow"><input type="checkbox" id="tRuler"> Physical ruler</label>
+      <button id="btnReal" class="secondary">Zoom to real size</button>
     </div>
     <div class="group btn-col">
       <button id="btnUndo">&#8630; Undo <kbd>Ctrl-Z</kbd></button>
@@ -53,7 +70,7 @@
     </div>
     <div class="group">
       <div class="group-label">Mouse</div>
-      <div class="hint">Left: tool &middot; Right/middle: pan<br>Wheel: zoom</div>
+      <div class="hint">Left: tool &middot; Right/middle: pan<br>Wheel: zoom &middot; hover grid edge: +/&minus; row/col<br>Select tool: drag = marquee, drag inside = move<br>Alt+click edge = remove line &middot; Esc: clear</div>
     </div>
   </aside>
 
@@ -71,7 +88,30 @@
       </div>
       <div id="stepsList" class="steps-list"></div>
     </div>
+    <div id="knitPanel" class="steps hidden">
+      <div class="steps-head">
+        <div class="steps-title">&#127958; Knitwear preview</div>
+        <div class="btn-row" style="gap:6px">
+          <button id="knSwatch" class="secondary">Swatch</button>
+          <button id="knBeanie" class="secondary">Beanie</button>
+          <button id="knSweater" class="secondary">Sweater</button>
+          <button id="knMitten" class="secondary">Mitten</button>
+        </div>
+        <label style="width:auto">&times; across <input type="number" id="knX" value="1" min="1" max="24" style="width:52px"></label>
+        <label style="width:auto">&times; up <input type="number" id="knY" value="1" min="1" max="24" style="width:52px"></label>
+        <div class="steps-actions">
+          <button id="knClose" class="secondary">Close</button>
+        </div>
+      </div>
+      <div class="knit-wrap"><canvas id="knCv"></canvas></div>
+      <div class="hint" id="knInfo"></div>
+    </div>
     <div class="zoombar">
+      <button id="btnTrackPrev" class="hidden" title="Previous row">&laquo;</button>
+      <span id="trackLbl" class="hidden">Row -</span>
+      <button id="btnTrackNext" class="hidden" title="Next row">&raquo;</button>
+      <button id="btnRound" class="hidden" title="Worked in the round">Round</button>
+      <button id="btnKnit" class="hidden" title="Knitwear preview">&#127958;</button>
       <button id="btnSteps" class="hidden" title="Toggle the step-by-step checklist">&#9745; Steps</button>
       <button id="zOut">&minus;</button><span id="zLbl">&times;1</span><button id="zIn">+</button>
       <button id="zFit">Fit</button>
@@ -393,6 +433,10 @@
         <label>rows / 10cm <input type="number" id="pGRows" min="1" max="200"></label>
       </div>
       <label>Notes <textarea id="pNotes" rows="3"></textarea></label>
+      <div class="row2">
+        <span class="hint" id="pSizeHint"></span>
+        <label style="flex:0 0 64px">Units <select id="unitSel"><option value="cm">cm</option><option value="in">in</option></select></label>
+      </div>
     </div>
     <div class="group btn-col hidden" id="projBindBox">
       <div class="group-label">Project panel</div>
@@ -440,11 +484,13 @@
       <button id="btnExPng" class="secondary">PNG</button>
       <button id="btnExSvg" class="secondary">SVG chart</button>
       <button id="btnExTxt" class="secondary">Instructions .txt</button>
+      <button id="btnPrint" class="secondary">Print / PDF sheet</button>
     </div>
   </aside>
 </main>
 
 <script src="core.js"></script>
+<script src="knop.js"></script>
 <script src="shaping.js"></script>
 <script src="templates.js"></script>
 <script src="customtpl.js"></script>

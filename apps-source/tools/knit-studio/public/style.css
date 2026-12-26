@@ -282,6 +282,15 @@ button.primary:hover { background: var(--acc-hi); }
 .ct-row .ct-key { font-family: monospace; width: 90px; }
 .ct-row input[type="text"], .ct-row input:not([type]) { width: 130px; }
 
+/* ---------- knitwear preview (Viewer) ---------- */
+.knit-wrap { text-align: center; padding: 8px 0; }
+#knCv {
+  max-width: 100%; background: #1e1e1e; border: 1px solid #3a3a3a;
+  border-radius: 8px; image-rendering: auto;
+}
+#knitPanel .steps-head input[type="number"] { width: 52px; }
+#knitPanel .steps-head label { display: flex; align-items: center; gap: 4px; margin: 0; }
+
 /* ---------- stamps tab ---------- */
 .stamps-wrap { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
 .stamps-edit { flex: 1 1 440px; max-width: 620px; display: flex; flex-direction: column; gap: 10px; }
