@@ -29,6 +29,9 @@ tools/knit-studio/
 │   ├── style.css
 │   ├── core.js      # pattern model + transforms + chart renderer (UMD: window.KS / require)
 │   │                #   + stitch profiles (KS.profiles) + step checklist (KS.buildSteps)
+│   ├── knop.js      # Knithub-style ops + display layer (UMD: KS.knop): selection,
+│   │                #   clipboard, wand, edge insert/delete, transforms, color/knit
+│   │                #   renderers, row tracker, ruler, knitwear mockups, print sheet
 │   ├── shaping.js   # shaping engine: parametric garment edges (UMD: KS.shaping)
 │   ├── templates.js # garment templates (UMD: KS.templates)
 │   ├── customtpl.js # user-defined templates + storage (UMD: KS.customTpl)
@@ -49,7 +52,8 @@ tools/knit-studio/
     ├── selftest-stamps.mjs    # pixel-art stamps
     ├── selftest-patterns.mjs  # patterning tools
     ├── selftest-profiles.mjs  # stitch profiles + step checklist engine
-    └── uismoke.mjs            # stub-DOM boot of app.js + profile/checklist UI probes
+    ├── selftest-knop.mjs      # Knithub-style ops + display layer
+    └── uismoke.mjs            # stub-DOM boot of app.js + profile/checklist/UI probes
 ```
 
 Conventions:
@@ -381,6 +385,43 @@ Engine: `public/ami.js` (`KS.ami`: `parseRoundText`, `amiToShape`,
 `roundsToChart`, `amiToText`), DOM-free and fully selftested
 (`scripts/selftest-ami.mjs`).
 
+## Knit-editor UX (Knithub-style)
+
+The Editor and Viewer gained a Knithub-flavored interaction layer; the engine
+is `public/knop.js` (`KS.knop`), DOM-free where it can be and selftested.
+
+- **Select tool** (`v`): drag a marquee, drag inside a selection to move it
+  (cells ride along, source clears), `Ctrl-C/X/V` clipboard, `Del` clears.
+  Pasting is transparent: empty clip cells never wipe what is under them.
+- **Wand** (`w`): click selects the 4-connected blob of that cell's symbol;
+  fill/move/delete act on the blob, not a rectangle.
+- **Inline edge ops**: hover any grid edge — a lane appears; click inserts a
+  row/column at the highlighted line, **Alt+click removes** it. No modal,
+  fully undoable.
+- **Look modes**: Symbols / Colors + symbols / Colors only / **Knit preview**.
+  Color-only helps color-blind knitters; knit preview renders real V-stitch
+  fabric (purl bumps in the hand profile, needle-off gaps in machine).
+- **Transforms**: mirror left/right, flip top/bottom, rotate 90° (gauge axes
+  swap with the fabric on rotation).
+- **Physical ruler** + **Zoom to real size**: ruler ticks label the chart's
+  true cm/in from its gauge; real-size zoom matches stitch width on a 96 dpi
+  screen. cm/in unit choice is remembered.
+- **Knitting mode** (Viewer): row/round tracker with prev/next (`←`/`→`),
+  highlight follows, position saves to the pattern's `meta.progress` so the
+  library reopens where you stopped; “Round” toggles the wording.
+- **Knitwear preview** (Viewer): the knit-mode fabric, tiled to your repeats,
+  clipped into a swatch, beanie, sweater, or mitten silhouette.
+- **Print / PDF sheet**: print-ready page with chart, color legend (usage in
+  stitches), gauge, physical size in your units, fabric swatch image — the
+  browser's Print turns it into a PDF, zero dependencies.
+
+Engine API highlights: `flipH/flipV/rot90`, `insertRow/deleteRow/insertCol/
+deleteCol`, `copyRegion/pasteRegion/clearRegion/wandRegion`, `edgeGeom/
+edgeApply`, `dispFor(mode, profile)`, `drawTracker/drawSel/drawRuler`,
+`fmtLen/realSizeZoom`, `colorUsage/printSheetHTML`, `knitwearPath/
+renderKnitwear`. `core.renderChart` gained an optional `view.dispCell` hook —
+symbol rendering stays byte-identical when it is absent.
+
 ## API
 
 - `GET  /api/health`
@@ -409,5 +450,6 @@ node scripts/selftest-customtpl.mjs   # custom template editor
 node scripts/selftest-stamps.mjs      # pixel-art stamps
 node scripts/selftest-patterns.mjs    # patterning tools
 node scripts/selftest-profiles.mjs    # stitch profiles + step checklist
+node scripts/selftest-knop.mjs        # Knithub-style ops + display layer
 node scripts/uismoke.mjs              # stub-DOM app boot + UI probes (no browser needed)
 ```

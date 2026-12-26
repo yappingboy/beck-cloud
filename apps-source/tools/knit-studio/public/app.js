@@ -520,6 +520,9 @@ function restore(i) {
   if (!S.pat || S.hist[i] == null) return;
   S.hi = i;
   S.pat.rows = S.hist[i].split('\n');
+  // edge ops can change dimensions; history stores rows, so re-derive them
+  S.pat.height = S.pat.rows.length;
+  S.pat.width = S.pat.rows.length ? S.pat.rows[0].length : 1;
   syncForm(); draw();
 }
 function undo() { if (S.hi > 0) { S.hi--; restore(S.hi); dirty(); } }
