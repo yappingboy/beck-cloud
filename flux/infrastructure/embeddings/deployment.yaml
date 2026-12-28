@@ -97,11 +97,11 @@ spec:
                 - ALL
           resources:
             requests:
-              cpu: 500m
+              cpu: "2"
               memory: 1Gi
             limits:
-              cpu: "2"
-              memory: 2Gi
+              cpu: "8"
+              memory: 4Gi
           volumeMounts:
             - name: data
               mountPath: /data

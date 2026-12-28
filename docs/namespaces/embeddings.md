@@ -14,7 +14,9 @@
 | Service | NodePort `31001` on either cluster node; gateway config uses `172.16.0.20:31001` |
 | PVC | `embed-data` 2 GiB local-path — initContainer downloads the GGUF from Hugging Face and verifies size 84106624 |
 | GitOps | `flux/infrastructure/embeddings/` (kustomize, part of `infrastructure-apps`) |
-| Resources | 500m–2 CPU, 1–2 Gi RAM; single slot, batches queue serially |
+| Resources | 2–8 CPU, 1–4 Gi RAM; single slot, batches queue serially. Do NOT shrink to 2 cores —
+  a full re-index took 2+ min per small batch on 2 cores against 6.2k chunks; the worker node
+  has 28 cores and room. |
 
 **Gotchas:**
 - `-ub/--ubatch-size 2048` must exceed the largest OpenClaw chunk (~600 tokens) or long inputs
