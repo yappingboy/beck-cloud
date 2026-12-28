@@ -60,6 +60,8 @@ spec:
           args:
             - -m
             - /data/nomic-embed-text-v1.5.Q4_K_M.gguf
+            - --alias
+            - nomic-embed-text
             - --embeddings
             - --ctx-size
             - "8192"
