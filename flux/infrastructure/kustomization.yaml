@@ -26,6 +26,7 @@ resources:
   - micro
   - files             # Nextcloud at files.becklab.cloud (card 686aa3f2)
   - llama-cpp
+  - embeddings        # OpenClaw memory embedder (nomic-embed-text, NodePort 31001)
   - registry-creds   # cross-namespace ghcr pull credentials
 
 #  - csi-snapshotter # Can likely be deleted

@@ -1,0 +1,110 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openclaw-embeddings
+  labels:
+    app: openclaw-embeddings
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: openclaw-embeddings
+  template:
+    metadata:
+      labels:
+        app: openclaw-embeddings
+    spec:
+      securityContext:
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: fetch-model
+          image: curlimages/curl:8.10.1
+          command:
+            - sh
+            - -ec
+            - |
+              f=/data/nomic-embed-text-v1.5.Q4_K_M.gguf
+              if [ ! -s "$f" ]; then
+                curl -fL --retry 5 --retry-delay 10 -o "$f.tmp" \
+                  https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/main/nomic-embed-text-v1.5.Q4_K_M.gguf
+                test "$(stat -c %s "$f.tmp")" -eq 84106624
+                mv "$f.tmp" "$f"
+              fi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      containers:
+        - name: llama-server
+          # Pinned; --embeddings flags validated by docs/runbooks/memory-search-recovery.md
+          # (-ub 2048 must exceed the largest OpenClaw chunk ~600 tokens, else HTTP 500).
+          image: ghcr.io/ggml-org/llama.cpp:server-b5350
+          args:
+            - -m
+            - /data/nomic-embed-text-v1.5.Q4_K_M.gguf
+            - --embeddings
+            - --ctx-size
+            - "8192"
+            - -b
+            - "8192"
+            - -ub
+            - "2048"
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8080"
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: embed-data
