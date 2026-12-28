@@ -461,6 +461,30 @@ What is left is storage debris:
 
 Do not resurrect `172.16.0.7:8088` or `rho` in docs or configs. Kill-list B7 covers the PVCs.
 
+> Exception added 2026-12-28: **embeddings** (not LLM inference) now run in-cluster in the new
+> `embeddings` namespace below. The old llama-cpp endpoints and kill-list plan are unchanged.
+
+---
+
+## Embeddings Namespace (`embeddings`) — added 2026-12-28
+
+OpenClaw's memory-search embedding server. Exists because `memory.search` needs an
+`/v1/embeddings` endpoint and Strata (`172.16.0.21:8080`) only serves chat completions —
+index rebuilds were 404ing and recall had degraded to keyword-only.
+
+| Property | Value |
+|---|---|
+| Workload | Deployment `embeddings/openclaw-embeddings`, replicas 1, Recreate |
+| Image | `ghcr.io/ggml-org/llama.cpp:server-b5350` (CPU build, pinned) |
+| Model | `nomic-embed-text` (v1.5 Q4_K_M GGUF, 768-dim), `--alias nomic-embed-text` |
+| Flags | `--embeddings --ctx-size 8192 -b 8192 -ub 2048` (see runbook for why `-ub` matters) |
+| Model storage | PVC `embed-data` 2 GiB local-path; initContainer seeds from Hugging Face with byte-size check |
+| Endpoint | NodePort `31001` → `http://172.16.0.20:31001/v1` (gateway `memory.search.remote.baseUrl`) |
+| Status | ✅ Running (2026-12-28) |
+
+GitOps: `flux/infrastructure/embeddings/`. Recovery: `docs/runbooks/memory-search-recovery.md`.
+Deliberately **not** deployed into `llama-cpp` — that namespace stays on the kill list (card `21807ae9`).
+
 ---
 
 ## OpenNebula Namespace (`opennebula`)

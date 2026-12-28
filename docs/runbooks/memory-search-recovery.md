@@ -2,25 +2,28 @@
 
 Restores semantic memory recall when the index reports "Vector search: paused".
 
-> ## ⚠️ Status 2026-12-08: the endpoint this runbook restores no longer exists
+> ## ✅ Resolved 2026-12-28: dedicated embedder deployed (`embeddings` namespace)
 >
-> Measured live on 2026-12-08:
+> Root cause chain, final: the old `llama-cpp` NodePort embedder was deleted (kill-list B7);
+> `memory.search.remote.baseUrl` was then repointed at Strata `http://172.16.0.21:8080/v1`,
+> which serves chat completions only — **no `/v1/embeddings` route**. Every automatic index
+> repair died with `HTTP 404 {"error": {"message": "not found"}}`, and `memory_search` degraded
+> to `mode: keyword-only` with `stale: true`.
 >
-> | Check | Result |
-> |---|---|
-> | Gateway config `memory.search` | `provider=openai-compatible`, `model=nomic-embed-text`, `remote.baseUrl=http://172.16.0.20:31000/v1` |
-> | `curl http://172.16.0.20:31000/v1/models` | **connection refused** |
-> | Any Service on NodePort 31000/31001 | **none** — `kubectl get svc -A` finds no match in any namespace |
-> | `llama-cpp` namespace | 3 orphan PVCs, zero pods (`docs/namespaces/llama-cpp.md`) |
-> | `openclaw memory status --agent main` | `Vector store: indexed (unprobed)`, `Dirty: yes`, 6183 chunks, cache 13076 entries, **vector dims 2560** |
+> Fix (option 2 from the 2026-12-08 decision block, as approved by the owner):
+> - New GitOps app `flux/infrastructure/embeddings/` → namespace `embeddings`:
+>   Deployment `openclaw-embeddings` runs `ghcr.io/ggml-org/llama.cpp:server-b5350` (CPU, pinned)
+>   with `--embeddings -c 8192 -b 8192 -ub 2048 --alias nomic-embed-text`.
+> - Model file is seeded by an initContainer from Hugging Face onto a fresh 2 Gi PVC
+>   (`embed-data`) — no dependency on the retired `llama-cpp` 5 TiB volume; pod restarts are safe.
+> - `memory.search.remote.baseUrl` = `http://172.16.0.20:31001/v1`; verified: `/v1/models` id
+>   `nomic-embed-text`, long-input (~560 token) embed returns 768 dims.
+> - Dims note superseded: current OpenClaw validates provider/model/dims per cache entry and
+>   full rebuilds publish atomically, so the 2560-dim legacy cache entries are re-embedded,
+>   not silently mixed (docs `concepts/memory-builtin.md`, "provider, model, … and dimensions match").
 >
-> Consequence: existing vectors still answer queries, but **new/changed files cannot be embedded** — the index is frozen at whatever it last managed and reports `Dirty: yes`. Note the dims mismatch too: cached vectors are 2560-dimensional while `nomic-embed-text` produces 768, so the cache was not built by the model this config names. Do not blindly re-index: switching models silently produces a mixed-dimension store.
->
-> **Decision needed before this runbook can work again** (either is a fix; both belong to a human/owner call, not a quiet docs edit):
-> 1. Point `memory.search.remote.baseUrl` at the inference host `http://172.16.0.21:8080/v1` with a model that actually serves `/v1/embeddings` there, and accept a full re-embed at its native dimensions. Strata requires an API key; `/v1/models` answers `401 authentication_error` without one.
-> 2. Re-deploy a small dedicated embedder (the old `llama-server` + `nomic-embed-text` idea) — but as a real Deployment with an auto-started server, not the manual `kubectl exec … setsid nohup` dance below, and **not** into `llama-cpp`, which the kill list wants deleted.
->
-> Steps 1-7 below are kept because they are still the right *shape* for a rebuild once an embedding endpoint exists. Steps 2-4 reference a pod and NodePort that are gone.
+> Steps 1-7 below remain the right shape; lines mentioning the `llama-cpp` pod, port 36300, or
+> manual `kubectl exec` relaunch are historical — the Deployment now self-heals. NodePort is 31001.
 
 ## Architecture (2026-09-10 — historical, endpoint retired)
 
