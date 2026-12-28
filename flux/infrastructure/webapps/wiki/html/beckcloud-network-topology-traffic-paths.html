@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BeckCloud — Network Topology &amp; Traffic Paths · BeckCloud Wiki</title><style>
+:root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--tx:#c9d1d9;--dim:#8b949e;--acc:#58a6ff;--bd:#30363d}
+*{box-sizing:border-box}body{margin:0;font:15px/1.65 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--tx)}
+header{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--bd);padding:.7rem 1.2rem;display:flex;gap:.8rem;align-items:baseline;flex-wrap:wrap}
+header b{color:var(--acc);font-size:1.05rem}header span{color:var(--dim);font-size:.8rem;margin-left:auto}
+nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:.55rem 1.2rem;background:var(--bg);border-bottom:1px solid var(--bd)}
+nav a{color:var(--dim);text-decoration:none;font-size:.78rem;padding:.18rem .55rem;border:1px solid var(--bd);border-radius:99px}
+nav a:hover{color:var(--acc);border-color:var(--acc)}nav a.cur{color:#fff;background:#1f6feb;border-color:#1f6feb}
+main{max-width:1080px;margin:1.4rem auto;padding:0 1.2rem 4rem}
+h1{font-size:1.5rem;border-bottom:1px solid var(--bd);padding-bottom:.45rem}
+h2{font-size:1.15rem;margin-top:2rem;border-bottom:1px solid var(--bd);padding-bottom:.3rem}
+h3{font-size:1rem;margin-top:1.5rem}
+a{color:var(--acc)}code{background:var(--panel);border:1px solid var(--bd);border-radius:5px;padding:.08em .35em;font-size:.85em}
+pre{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:.85rem 1rem;overflow-x:auto}pre code{border:0;background:none}
+table{border-collapse:collapse;width:100%;margin:.8rem 0;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:.4rem .6rem;text-align:left;vertical-align:top;font-size:.86rem}th{background:var(--panel)}
+blockquote{border-left:3px solid var(--acc);margin:.8rem 0;padding:.1rem .9rem;color:var(--dim)}
+hr{border:0;border-top:1px solid var(--bd);margin:2rem 0}
+footer{color:var(--dim);font-size:.75rem;text-align:center;padding:1.2rem;border-top:1px solid var(--bd)}
+</style></head>
+<body>
+<header><b>BeckCloud Wiki</b><span>private · admin SSO · generated 2026-12-28 from wiki vault</span></header>
+<nav><a href="index.html">BeckCloud Cluster Wiki — Index</a><a href="beckcloud-hosts-physical-topology.html">BeckCloud — Hosts &amp; Physical Topology</a><a href="beckcloud-network-topology-traffic-paths.html" class="cur">BeckCloud — Network Topology &amp; Traffic Paths</a><a href="beckcloud-firewall-rules-all-layers.html">BeckCloud — Firewall Rules (all layers)</a><a href="beckcloud-edge-ingress-traefik-tls.html">BeckCloud — Edge &amp; Ingress (Traefik + TLS)</a><a href="beckcloud-identity-sso-rbac.html">BeckCloud — Identity, SSO &amp; RBAC</a><a href="beckcloud-network-security-policies.html">BeckCloud — Network &amp; Security Policies</a><a href="beckcloud-service-catalog.html">BeckCloud — Service Catalog</a><a href="beckcloud-gitops-provisioning-workflows.html">BeckCloud — GitOps &amp; Provisioning Workflows</a><a href="beckcloud-storage-backups.html">BeckCloud — Storage &amp; Backups</a></nav>
+<main><h1>BeckCloud — Network Topology \&amp; Traffic Paths</h1>
+<h2>Notes</h2>
+<!-- openclaw:human:start -->
+<!-- openclaw:human:end -->
+
+<h2>Summary</h2>
+<!-- openclaw:wiki:generated:start -->
+<h1>BeckCloud — Network Topology &amp; Traffic Paths</h1>
+<p><em>Audited live 2026-12-28. Pairs with Hosts, Firewall Rules, Edge &amp; Ingress pages.</em></p>
+<h2>Address plan</h2>
+<table>
+<thead>
+<tr>
+<th>Plane</th>
+<th>CIDR</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LAN</td>
+<td>172.16.0.0/16</td>
+<td>router .1, hypervisor .7, k3s .20/.21, gateway .22, HAOS .112, vps-gw .30–39</td>
+</tr>
+<tr>
+<td>ONE internal</td>
+<td>192.168.100.0/24</td>
+<td>bridge one0, gw .1 NAT, k3s NICs .10/.11</td>
+</tr>
+<tr>
+<td>Tenant precedent</td>
+<td>192.168.101.0/24</td>
+<td>one1 + vrouter VM 62</td>
+</tr>
+<tr>
+<td>Customer VPS</td>
+<td>10.77.<N>.0/24</td>
+<td>per-tenant onev<N>, no shared L2</td>
+</tr>
+<tr>
+<td>Pods</td>
+<td>10.42.0.0/16</td>
+<td>/24 per node, MTU 1450, cilium_host</td>
+</tr>
+<tr>
+<td>Services</td>
+<td>10.43.0.0/16</td>
+<td>kube-proxy/Cilium</td>
+</tr>
+<tr>
+<td>WAN</td>
+<td>162.231.160.227</td>
+<td>all DNS incl. LAN hairpin</td>
+</tr>
+</tbody>
+</table>
+<h2>Inbound path</h2>
+<pre><code>Internet → DNS → 162.231.160.227:443
+  → Router DNAT → node NodePort :30443 (web :30080)
+    → Traefik (ETP Local, 2 replicas w/ anti-affinity; entrypoints 8000/8443)
+      → secure-chain@file (CrowdSec bouncer + edge-headers) on both entrypoints
+        → route match: 71 IngressRoutes / 98 rules + 5 plain Ingress → 74 hosts
+          → route middlewares (CSP, rate limit, sso-*-chain) → pod
+</code></pre>
+<p><strong>Gotchas</strong>
+- ETP Local: NodePort traffic landing on a node without a local Traefik pod is <strong>dropped</strong>. 3rd node ⇒ scale Traefik or blackhole.
+- LAN hairpin: every LAN client arrives as <code>172.16.0.1</code> — shared rate-limit bucket, <code>micro-ip-whitelist</code> = whole-LAN allow, no per-host log attribution. WAN fine. Open (router split-DNS/NAT bypass).</p>
+<h2>Cluster fabric</h2>
+<ul>
+<li>Cilium v1.17.0 + cilium-envoy (ambient); Hubble relay/UI run in <code>monitoring</code> (not kube-system), UI <code>hubble.becklab.cloud</code>.</li>
+<li>CoreDNS for cluster.local; custom zone file <code>flux/infrastructure/configs/coredns-custom.yaml</code>.</li>
+<li>Manual-Endpoint Services for external backends: HA → 172.16.0.112:8123, OpenClaw gateway → 172.16.0.22:18789, Sunstone → hypervisor :2616 (also FireEdge path on <code>one.becklab.cloud/fireedge/</code>).</li>
+</ul>
+<h2>NodePorts (live 2026-12-28)</h2>
+<p><code>traefik</code> 30080/30443 · <code>gaming/crafty-minecraft</code> 31337→25565 · <code>identity/lldap-external</code> 31389→389 · <code>media/jellyfin-local</code> 31096 · <code>3dprinting/fdmmonster</code> 30696→4000 · <code>embeddings/embeddings</code> 31001→8080</p>
+<h2>VPS tenant isolation (pilot-proven 2026-12-11)</h2>
+<p>Per tenant: host-local private bridge <code>onev&lt;N&gt;</code> (deliberately NOT VLAN-on-br0), vnet <code>cust-&lt;slug&gt;</code> (<code>SECURITY_GROUPS=0</code>), static cloud-init leases via <code>NET_CONTEXT=YES</code> (no DHCP), TurnKey vrouter <code>vr-&lt;tenant&gt;</code> NAT4+DNAT, LAN IP from AR <code>vps-gw</code>. VNC loopback-hardened (templates 24–27). ONEW 7.2 here has no security-group CLI; SG0 is allow-all; design doesn't rely on SGs. Full runbook: vps-network-isolation source.</p>
+<!-- openclaw:wiki:generated:end -->
+
+<h2>Related</h2>
+<!-- openclaw:wiki:related:start -->
+<h3>Sources</h3>
+<ul>
+<li><a href="../sources/beckcloud-audit-2026-12-28.md">beckcloud audit 2026 12 28</a></li>
+<li><a href="../sources/networking-ingress.md">networking ingress</a></li>
+<li><a href="../sources/vps-network-isolation.md">vps network isolation</a></li>
+</ul>
+<h3>Related Pages</h3>
+<ul>
+<li><a href="beckcloud-edge-ingress-traefik-tls.md">BeckCloud — Edge \&amp; Ingress (Traefik + TLS)</a></li>
+<li><a href="beckcloud-firewall-rules-all-layers.md">BeckCloud — Firewall Rules (all layers)</a></li>
+<li><a href="beckcloud-gitops-provisioning-workflows.md">BeckCloud — GitOps \&amp; Provisioning Workflows</a></li>
+<li><a href="beckcloud-hosts-physical-topology.md">BeckCloud — Hosts \&amp; Physical Topology</a></li>
+<li><a href="beckcloud-identity-sso-rbac.md">BeckCloud — Identity, SSO \&amp; RBAC</a></li>
+<li><a href="beckcloud-network-security-policies.md">BeckCloud — Network \&amp; Security Policies</a></li>
+<li><a href="beckcloud-service-catalog.md">BeckCloud — Service Catalog</a></li>
+<li><a href="beckcloud-storage-backups.md">BeckCloud — Storage \&amp; Backups</a></li>
+<li><a href="beckcloud-cluster-wiki-index.md">BeckCloud Cluster Wiki — Index</a></li>
+</ul>
+<!-- openclaw:wiki:related:end --></main>
+<footer>Generated by Nova from the OpenClaw wiki vault — not hand-edited. Edit source: wiki_apply → re-run render-wiki.py.</footer>
+</body></html>

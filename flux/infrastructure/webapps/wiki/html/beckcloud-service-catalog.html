@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BeckCloud — Service Catalog · BeckCloud Wiki</title><style>
+:root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--tx:#c9d1d9;--dim:#8b949e;--acc:#58a6ff;--bd:#30363d}
+*{box-sizing:border-box}body{margin:0;font:15px/1.65 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--tx)}
+header{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--bd);padding:.7rem 1.2rem;display:flex;gap:.8rem;align-items:baseline;flex-wrap:wrap}
+header b{color:var(--acc);font-size:1.05rem}header span{color:var(--dim);font-size:.8rem;margin-left:auto}
+nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:.55rem 1.2rem;background:var(--bg);border-bottom:1px solid var(--bd)}
+nav a{color:var(--dim);text-decoration:none;font-size:.78rem;padding:.18rem .55rem;border:1px solid var(--bd);border-radius:99px}
+nav a:hover{color:var(--acc);border-color:var(--acc)}nav a.cur{color:#fff;background:#1f6feb;border-color:#1f6feb}
+main{max-width:1080px;margin:1.4rem auto;padding:0 1.2rem 4rem}
+h1{font-size:1.5rem;border-bottom:1px solid var(--bd);padding-bottom:.45rem}
+h2{font-size:1.15rem;margin-top:2rem;border-bottom:1px solid var(--bd);padding-bottom:.3rem}
+h3{font-size:1rem;margin-top:1.5rem}
+a{color:var(--acc)}code{background:var(--panel);border:1px solid var(--bd);border-radius:5px;padding:.08em .35em;font-size:.85em}
+pre{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:.85rem 1rem;overflow-x:auto}pre code{border:0;background:none}
+table{border-collapse:collapse;width:100%;margin:.8rem 0;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:.4rem .6rem;text-align:left;vertical-align:top;font-size:.86rem}th{background:var(--panel)}
+blockquote{border-left:3px solid var(--acc);margin:.8rem 0;padding:.1rem .9rem;color:var(--dim)}
+hr{border:0;border-top:1px solid var(--bd);margin:2rem 0}
+footer{color:var(--dim);font-size:.75rem;text-align:center;padding:1.2rem;border-top:1px solid var(--bd)}
+</style></head>
+<body>
+<header><b>BeckCloud Wiki</b><span>private · admin SSO · generated 2026-12-28 from wiki vault</span></header>
+<nav><a href="index.html">BeckCloud Cluster Wiki — Index</a><a href="beckcloud-hosts-physical-topology.html">BeckCloud — Hosts &amp; Physical Topology</a><a href="beckcloud-network-topology-traffic-paths.html">BeckCloud — Network Topology &amp; Traffic Paths</a><a href="beckcloud-firewall-rules-all-layers.html">BeckCloud — Firewall Rules (all layers)</a><a href="beckcloud-edge-ingress-traefik-tls.html">BeckCloud — Edge &amp; Ingress (Traefik + TLS)</a><a href="beckcloud-identity-sso-rbac.html">BeckCloud — Identity, SSO &amp; RBAC</a><a href="beckcloud-network-security-policies.html">BeckCloud — Network &amp; Security Policies</a><a href="beckcloud-service-catalog.html" class="cur">BeckCloud — Service Catalog</a><a href="beckcloud-gitops-provisioning-workflows.html">BeckCloud — GitOps &amp; Provisioning Workflows</a><a href="beckcloud-storage-backups.html">BeckCloud — Storage &amp; Backups</a></nav>
+<main><h1>BeckCloud — Service Catalog</h1>
+<h2>Notes</h2>
+<!-- openclaw:human:start -->
+<!-- openclaw:human:end -->
+
+<h2>Summary</h2>
+<!-- openclaw:wiki:generated:start -->
+<h1>BeckCloud — Service Catalog</h1>
+<p><em>Generated 2026-12-28 from live routes + workloads. ~74 hosts, 137 workload objects. Auth column = Traefik chain; "public" = no SSO middleware.</em></p>
+<h2>identity — the SSO core</h2>
+<p>keycloak (public, it's the IdP) · lldap UI <code>lldap</code> (admin) · oauth2-proxy <code>oauth2</code> + <code>oauth2-media</code> (login endpoints) · sso-redirect · logout <code>logout</code> · user-invite (admin) · keycloak-postgresql, redis (internal, NetPol'd) · postfix relay (mail) · role-enforcer, audit-sync (internal)</p>
+<h2>media — 15 workloads, 14 routes</h2>
+<p>jellyfin <code>jellyfin</code> (public route + NodePort 31096 LAN) · jellyseerr <code>requests</code> (media) · swiparr, tdarr, audio→audiobookshelf, books→calibre-web-automated (media; OPDS path public) · sonarr, radarr, prowlarr, bazarr, nzbget, qbittorrent→qbit-gluetun, homebox (admin) · spotweb (admin route, <strong>no backend deploy</strong> — stale) · mariadb (orphan-ish), nzbget-qs-watchdog (internal)</p>
+<h2>webapps — 19 workloads, 16 routes</h2>
+<p>admin-panel api/frontend <code>admin</code> (admin) · affine <code>affine</code> (admin) · bitwarden-secrets-manager <code>bw</code> (public+own auth, vw-csp) · dashy <code>home</code> (admin) · directus <code>cms</code> (admin + CORS) · home-assistant <code>ha</code> (admin-no-auth-header; Endpoints→172.16.0.112; also /esphome→esphome, /mqtt→mosquitto paths) · emdr (admin) · landing-page + gateway <code>becklab.cloud</code>/<code>www</code> (public) · searxng <code>searx</code> (admin) · services-page <code>services</code> (public) · silex (admin) · sudoku-meals <code>meals</code> (public) · tooljet (admin) · openclaw-gateway <code>nova</code> (admin-no-auth-header, Endpoints→172.16.0.22) · postgres/redis/valkey sidecars (NetPol'd)</p>
+<h2>micro — tools platform (*.tools.becklab.cloud)</h2>
+<p>tools-hub + /status on apex (public) · base64, echo, fmt, hash, knit, knit-studio, markdown, pricing, qr, resize, short, webhook, editor(api+frontend), beckflow(api+frontend) (public rate-limited) · cron, dns (paid <code>auth-micro-paid</code>) · auth-admin <code>auth.tools</code> (LAN whitelist) · sandbox-portal (sso-dev) · quota 16CPU/16Gi</p>
+<h2>Other app namespaces</h2>
+<ul>
+<li><strong>3dprinting:</strong> manyfold <code>manyfold</code> (admin; API/OAuth/Tus paths public for client tokens), fdmmonster <code>fdm</code> (admin; /api public + NodePort 30696), spoolman <code>spoolman</code>, orcaslicer <code>slicer</code> (admin), bumpmesh <code>bump</code> (public); db+redis NetPol'd</li>
+<li><strong>files:</strong> nextcloud <code>files</code> (admin), postgres17+valkey sidecars</li>
+<li><strong>supabase:</strong> 10 components behind Kong, single edge <code>supabase</code> (public route — key auth inside)</li>
+<li><strong>gaming:</strong> crafty <code>crafty</code> (admin); Minecraft NodePort 31337</li>
+<li><strong>gridspace:</strong> one deploy, three hosts kiri/mesh/void (public, root-redirect middlewares)</li>
+<li><strong>cadam:</strong> cadam (admin) · <strong>shop:</strong> dopamine-shop (public) · <strong>embeddings:</strong> llama.cpp server NodePort 31001 for OpenClaw (newest, Dec-28 perf tweak)</li>
+<li><strong>monitoring:</strong> kube-prometheus-stack: prometheus <code>prometheus</code>, alertmanager <code>alertmanager</code> (plain Ingress), grafana (admin route), hubble-ui <code>hubble</code> (route→kube-system svc), operator, ksm, node-exporter</li>
+<li><strong>security:</strong> wazuh (manager master+worker STS, indexer STS, dashboard via plain Ingress <code>wazuh</code>, agent DS), falco DS, suricata DS, trivy-operator deploy</li>
+<li><strong>crowdsec:</strong> lapi deploy + agent DS (traefik log acquisition)</li>
+<li><strong>velero:</strong> velero deploy + node-agent DS + minio STS (backup target)</li>
+<li><strong>traefik:</strong> dashboard <code>traefik</code> (admin) · <strong>cert-manager / flux-system / kube-system:</strong> platform</li>
+<li><strong>user-alice / user-bob / sbx-probe:</strong> sandbox pattern (jupyter; CNP default-deny)</li>
+<li><strong>opennebula:</strong> route <code>one</code> (+/fireedge) → Sunstone proxy to hypervisor (admin, no pods)</li>
+<li><strong>Empty/pending kill-list:</strong> cms, nvidia, toolbox, trivy-system, default strays, llama-cpp orphan PVCs (5 TiB models +2)</li>
+</ul>
+<h2>Regenerate</h2>
+<pre><code class="language-bash">kubectl get ingressroute -A -o json | jq -r '.items[] | .metadata.namespace+&quot;/&quot;+.metadata.name+&quot; :: &quot;+([.spec.routes[]?|.match+&quot; -&gt; &quot;+([.services[]?.name]|join(&quot;,&quot;))]|join(&quot; | &quot;))'
+kubectl get ingress -A; kubectl get deploy,sts,ds,cj -A --no-headers
+</code></pre>
+<!-- openclaw:wiki:generated:end -->
+
+<h2>Related</h2>
+<!-- openclaw:wiki:related:start -->
+<h3>Sources</h3>
+<ul>
+<li><a href="../sources/beckcloud-audit-2026-12-28.md">beckcloud audit 2026 12 28</a></li>
+<li><a href="../sources/namespace-descriptions.md">namespace descriptions</a></li>
+<li><a href="../sources/networking-ingress.md">networking ingress</a></li>
+</ul>
+<h3>Related Pages</h3>
+<ul>
+<li><a href="beckcloud-edge-ingress-traefik-tls.md">BeckCloud — Edge \&amp; Ingress (Traefik + TLS)</a></li>
+<li><a href="beckcloud-firewall-rules-all-layers.md">BeckCloud — Firewall Rules (all layers)</a></li>
+<li><a href="beckcloud-gitops-provisioning-workflows.md">BeckCloud — GitOps \&amp; Provisioning Workflows</a></li>
+<li><a href="beckcloud-hosts-physical-topology.md">BeckCloud — Hosts \&amp; Physical Topology</a></li>
+<li><a href="beckcloud-identity-sso-rbac.md">BeckCloud — Identity, SSO \&amp; RBAC</a></li>
+<li><a href="beckcloud-network-security-policies.md">BeckCloud — Network \&amp; Security Policies</a></li>
+<li><a href="beckcloud-network-topology-traffic-paths.md">BeckCloud — Network Topology \&amp; Traffic Paths</a></li>
+<li><a href="beckcloud-storage-backups.md">BeckCloud — Storage \&amp; Backups</a></li>
+<li><a href="beckcloud-cluster-wiki-index.md">BeckCloud Cluster Wiki — Index</a></li>
+</ul>
+<!-- openclaw:wiki:related:end --></main>
+<footer>Generated by Nova from the OpenClaw wiki vault — not hand-edited. Edit source: wiki_apply → re-run render-wiki.py.</footer>
+</body></html>

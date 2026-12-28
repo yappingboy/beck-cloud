@@ -1,0 +1,21 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: wiki
+  namespace: webapps
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`wiki.becklab.cloud`)
+      kind: Rule
+      services:
+        - name: wiki
+          port: 80
+      middlewares:
+        - name: security-headers
+          namespace: traefik
+        - name: sso-admin-chain
+          namespace: identity
+  tls:
+    secretName: wiki-tls

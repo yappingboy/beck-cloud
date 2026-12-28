@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BeckCloud — Network &amp; Security Policies · BeckCloud Wiki</title><style>
+:root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--tx:#c9d1d9;--dim:#8b949e;--acc:#58a6ff;--bd:#30363d}
+*{box-sizing:border-box}body{margin:0;font:15px/1.65 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--tx)}
+header{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--bd);padding:.7rem 1.2rem;display:flex;gap:.8rem;align-items:baseline;flex-wrap:wrap}
+header b{color:var(--acc);font-size:1.05rem}header span{color:var(--dim);font-size:.8rem;margin-left:auto}
+nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:.55rem 1.2rem;background:var(--bg);border-bottom:1px solid var(--bd)}
+nav a{color:var(--dim);text-decoration:none;font-size:.78rem;padding:.18rem .55rem;border:1px solid var(--bd);border-radius:99px}
+nav a:hover{color:var(--acc);border-color:var(--acc)}nav a.cur{color:#fff;background:#1f6feb;border-color:#1f6feb}
+main{max-width:1080px;margin:1.4rem auto;padding:0 1.2rem 4rem}
+h1{font-size:1.5rem;border-bottom:1px solid var(--bd);padding-bottom:.45rem}
+h2{font-size:1.15rem;margin-top:2rem;border-bottom:1px solid var(--bd);padding-bottom:.3rem}
+h3{font-size:1rem;margin-top:1.5rem}
+a{color:var(--acc)}code{background:var(--panel);border:1px solid var(--bd);border-radius:5px;padding:.08em .35em;font-size:.85em}
+pre{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:.85rem 1rem;overflow-x:auto}pre code{border:0;background:none}
+table{border-collapse:collapse;width:100%;margin:.8rem 0;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:.4rem .6rem;text-align:left;vertical-align:top;font-size:.86rem}th{background:var(--panel)}
+blockquote{border-left:3px solid var(--acc);margin:.8rem 0;padding:.1rem .9rem;color:var(--dim)}
+hr{border:0;border-top:1px solid var(--bd);margin:2rem 0}
+footer{color:var(--dim);font-size:.75rem;text-align:center;padding:1.2rem;border-top:1px solid var(--bd)}
+</style></head>
+<body>
+<header><b>BeckCloud Wiki</b><span>private · admin SSO · generated 2026-12-28 from wiki vault</span></header>
+<nav><a href="index.html">BeckCloud Cluster Wiki — Index</a><a href="beckcloud-hosts-physical-topology.html">BeckCloud — Hosts &amp; Physical Topology</a><a href="beckcloud-network-topology-traffic-paths.html">BeckCloud — Network Topology &amp; Traffic Paths</a><a href="beckcloud-firewall-rules-all-layers.html">BeckCloud — Firewall Rules (all layers)</a><a href="beckcloud-edge-ingress-traefik-tls.html">BeckCloud — Edge &amp; Ingress (Traefik + TLS)</a><a href="beckcloud-identity-sso-rbac.html">BeckCloud — Identity, SSO &amp; RBAC</a><a href="beckcloud-network-security-policies.html" class="cur">BeckCloud — Network &amp; Security Policies</a><a href="beckcloud-service-catalog.html">BeckCloud — Service Catalog</a><a href="beckcloud-gitops-provisioning-workflows.html">BeckCloud — GitOps &amp; Provisioning Workflows</a><a href="beckcloud-storage-backups.html">BeckCloud — Storage &amp; Backups</a></nav>
+<main><h1>BeckCloud — Network \&amp; Security Policies</h1>
+<h2>Notes</h2>
+<!-- openclaw:human:start -->
+<!-- openclaw:human:end -->
+
+<h2>Summary</h2>
+<!-- openclaw:wiki:generated:start -->
+<h1>BeckCloud — Network &amp; Security Policies</h1>
+<p><em>Live inventory 2026-12-28: 19 NetworkPolicy + 6 CiliumNetworkPolicy, 0 clusterwide. Default posture allow-all; policies carve exceptions.</em></p>
+<h2>NetworkPolicies (19)</h2>
+<p><strong>DB lockdowns</strong> (Ingress-only, port-pinned):</p>
+<table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Allows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3dprinting/allow-manyfold-db</td>
+<td>manyfold → manyfold-db:5432</td>
+</tr>
+<tr>
+<td>3dprinting/allow-manyfold-redis</td>
+<td>manyfold → manyfold-redis:6379</td>
+</tr>
+<tr>
+<td>files/allow-nextcloud-db</td>
+<td>(same-ns) → nextcloud-db:5432</td>
+</tr>
+<tr>
+<td>files/allow-nextcloud-redis</td>
+<td>(same-ns) → nextcloud-redis:6379</td>
+</tr>
+<tr>
+<td>webapps/allow-affine-postgres · allow-affine-redis</td>
+<td>affine → affine-postgres:5432 / affine-redis:6379</td>
+</tr>
+<tr>
+<td>webapps/allow-searxng-valkey</td>
+<td>searxng → valkey:6379</td>
+</tr>
+<tr>
+<td>webapps/allow-tooljet-postgres</td>
+<td>(same-ns) → tooljet-postgres:5432</td>
+</tr>
+<tr>
+<td>media/allow-mariadb</td>
+<td>media ns + gaming ns → mariadb:3306</td>
+</tr>
+<tr>
+<td>identity/allow-keycloak-postgres</td>
+<td>keycloak → keycloak-postgresql:5432</td>
+</tr>
+<tr>
+<td>identity/allow-identity-redis</td>
+<td>identity + micro + webapps ns → redis:6379</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Flux (4):</strong> allow-flux-egress (DNS/443/22/80 out), allow-egress (bidirectional open), allow-scraping (metrics :8080 in), allow-webhooks (notification-controller in).</p>
+<p><strong>Wazuh (4, security ns):</strong> indexer cluster 9200/9300 matrix; dashboard 5601 + egress to indexer 9200/manager 55000; manager-master 1515/55000 from agents+dashboard, 1516 worker link; manager-worker 1514+514 tcp/udp open (agent/syslog intake), egress 443+indexer+master:1516. All four pin DNS egress to kube-dns/coredns.</p>
+<h2>CiliumNetworkPolicies (6) — user sandboxes</h2>
+<p><code>user-alice</code>, <code>user-bob</code>, <code>sbx-probe</code> each: <code>sandbox-baseline</code> (default-deny ingress except Traefik; egress only kube-dns + intra-namespace) + <code>allow-acme-http01-solver</code> (Traefik→solver pods for cert issuance). Pattern spec: user-sandbox-pattern source; enforced with ResourceQuota + LimitRange + per-ns RBAC.</p>
+<h2>Detection &amp; prevention stack</h2>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Component</th>
+<th>Live status (2026-12-28)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WAF</td>
+<td>CrowdSec LAPI + agent DS + Traefik bouncer (stream mode, local-only, no CTI enrollment)</td>
+<td>✅ LAPI 1/1, DS 2/2, bouncer on both entrypoints</td>
+</tr>
+<tr>
+<td>HIDS</td>
+<td>Falco DS (<code>modern_ebpf</code>, chart via HelmRelease)</td>
+<td>✅ 2/2, 150d stable</td>
+</tr>
+<tr>
+<td>IDS</td>
+<td>Suricata DS 8.0.x, ETOpen rules, <strong>detect-only</strong>, EVE→Wazuh via syslog 514</td>
+<td>✅ 2/2</td>
+</tr>
+<tr>
+<td>SIEM</td>
+<td>Wazuh 4.14.3 manager master+worker, indexer, dashboard (wazuh.becklab.cloud via plain Ingress), agent DS</td>
+<td>✅ running; agent restart-historic from initial stabilization</td>
+</tr>
+<tr>
+<td>VAS</td>
+<td>Trivy Operator</td>
+<td>⚠️ Deployment now 1/1 running (Dec-8 docs said zero pods). HelmRelease Ready. Scan output not yet verified — confirm findings appear before trusting it</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Why what:</strong> Falco over Tetragon (simplicity, rule ecosystem); Suricata over Snort (multithread, EVE JSON); Wazuh over Security Onion/Graylog (resources + built-in MITRE/compliance). IDS-before-IPS deliberately.</p>
+<h2>Gaps / open</h2>
+<ul>
+<li>Default allow-all between app pods — lateral movement inside cluster is unpunished; policies cover DBs + sandboxes only.</li>
+<li>CrowdSec is local-only (no threat-intel feeds).</li>
+<li>Suricata not yet IPS.</li>
+<li>securitycontext audit: see repo docs/research/securitycontext-helm-audit.md.</li>
+</ul>
+<!-- openclaw:wiki:generated:end -->
+
+<h2>Related</h2>
+<!-- openclaw:wiki:related:start -->
+<h3>Sources</h3>
+<ul>
+<li><a href="../sources/beckcloud-audit-2026-12-28.md">beckcloud audit 2026 12 28</a></li>
+<li><a href="../sources/security-suite.md">security suite</a></li>
+<li><a href="../sources/user-sandbox-pattern.md">user sandbox pattern</a></li>
+</ul>
+<h3>Related Pages</h3>
+<ul>
+<li><a href="beckcloud-edge-ingress-traefik-tls.md">BeckCloud — Edge \&amp; Ingress (Traefik + TLS)</a></li>
+<li><a href="beckcloud-firewall-rules-all-layers.md">BeckCloud — Firewall Rules (all layers)</a></li>
+<li><a href="beckcloud-gitops-provisioning-workflows.md">BeckCloud — GitOps \&amp; Provisioning Workflows</a></li>
+<li><a href="beckcloud-hosts-physical-topology.md">BeckCloud — Hosts \&amp; Physical Topology</a></li>
+<li><a href="beckcloud-identity-sso-rbac.md">BeckCloud — Identity, SSO \&amp; RBAC</a></li>
+<li><a href="beckcloud-network-topology-traffic-paths.md">BeckCloud — Network Topology \&amp; Traffic Paths</a></li>
+<li><a href="beckcloud-service-catalog.md">BeckCloud — Service Catalog</a></li>
+<li><a href="beckcloud-storage-backups.md">BeckCloud — Storage \&amp; Backups</a></li>
+<li><a href="beckcloud-cluster-wiki-index.md">BeckCloud Cluster Wiki — Index</a></li>
+</ul>
+<!-- openclaw:wiki:related:end --></main>
+<footer>Generated by Nova from the OpenClaw wiki vault — not hand-edited. Edit source: wiki_apply → re-run render-wiki.py.</footer>
+</body></html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BeckCloud — GitOps &amp; Provisioning Workflows · BeckCloud Wiki</title><style>
+:root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--tx:#c9d1d9;--dim:#8b949e;--acc:#58a6ff;--bd:#30363d}
+*{box-sizing:border-box}body{margin:0;font:15px/1.65 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--tx)}
+header{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--bd);padding:.7rem 1.2rem;display:flex;gap:.8rem;align-items:baseline;flex-wrap:wrap}
+header b{color:var(--acc);font-size:1.05rem}header span{color:var(--dim);font-size:.8rem;margin-left:auto}
+nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:.55rem 1.2rem;background:var(--bg);border-bottom:1px solid var(--bd)}
+nav a{color:var(--dim);text-decoration:none;font-size:.78rem;padding:.18rem .55rem;border:1px solid var(--bd);border-radius:99px}
+nav a:hover{color:var(--acc);border-color:var(--acc)}nav a.cur{color:#fff;background:#1f6feb;border-color:#1f6feb}
+main{max-width:1080px;margin:1.4rem auto;padding:0 1.2rem 4rem}
+h1{font-size:1.5rem;border-bottom:1px solid var(--bd);padding-bottom:.45rem}
+h2{font-size:1.15rem;margin-top:2rem;border-bottom:1px solid var(--bd);padding-bottom:.3rem}
+h3{font-size:1rem;margin-top:1.5rem}
+a{color:var(--acc)}code{background:var(--panel);border:1px solid var(--bd);border-radius:5px;padding:.08em .35em;font-size:.85em}
+pre{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:.85rem 1rem;overflow-x:auto}pre code{border:0;background:none}
+table{border-collapse:collapse;width:100%;margin:.8rem 0;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:.4rem .6rem;text-align:left;vertical-align:top;font-size:.86rem}th{background:var(--panel)}
+blockquote{border-left:3px solid var(--acc);margin:.8rem 0;padding:.1rem .9rem;color:var(--dim)}
+hr{border:0;border-top:1px solid var(--bd);margin:2rem 0}
+footer{color:var(--dim);font-size:.75rem;text-align:center;padding:1.2rem;border-top:1px solid var(--bd)}
+</style></head>
+<body>
+<header><b>BeckCloud Wiki</b><span>private · admin SSO · generated 2026-12-28 from wiki vault</span></header>
+<nav><a href="index.html">BeckCloud Cluster Wiki — Index</a><a href="beckcloud-hosts-physical-topology.html">BeckCloud — Hosts &amp; Physical Topology</a><a href="beckcloud-network-topology-traffic-paths.html">BeckCloud — Network Topology &amp; Traffic Paths</a><a href="beckcloud-firewall-rules-all-layers.html">BeckCloud — Firewall Rules (all layers)</a><a href="beckcloud-edge-ingress-traefik-tls.html">BeckCloud — Edge &amp; Ingress (Traefik + TLS)</a><a href="beckcloud-identity-sso-rbac.html">BeckCloud — Identity, SSO &amp; RBAC</a><a href="beckcloud-network-security-policies.html">BeckCloud — Network &amp; Security Policies</a><a href="beckcloud-service-catalog.html">BeckCloud — Service Catalog</a><a href="beckcloud-gitops-provisioning-workflows.html" class="cur">BeckCloud — GitOps &amp; Provisioning Workflows</a><a href="beckcloud-storage-backups.html">BeckCloud — Storage &amp; Backups</a></nav>
+<main><h1>BeckCloud — GitOps \&amp; Provisioning Workflows</h1>
+<h2>Notes</h2>
+<!-- openclaw:human:start -->
+<!-- openclaw:human:end -->
+
+<h2>Summary</h2>
+<!-- openclaw:wiki:generated:start -->
+<h1>BeckCloud — GitOps &amp; Provisioning Workflows</h1>
+<p><em>Live 2026-12-28. Repo: github.com/yappingboy/beck-cloud (main). HEAD e9e10f2.</em></p>
+<h2>The loop</h2>
+<pre><code>git push main → Flux GitRepository (ssh deploy key, fetch 1m)
+  → Kustomizations reconcile → manifests applied
+  → HelmReleases render+apply charts → health checks flip Ready
+  → drift &gt; self-heal interval re-applies git state
+</code></pre>
+<p>Git IS the source of truth; kubectl edits get reverted. Deploy = commit+push; rollback = revert; dry-run helper: <code>scripts/flux-dry-run.sh</code>.</p>
+<h2>Live Flux objects (2026-12-28)</h2>
+<p><strong>Kustomizations (4)</strong> — all Ready, in flux-system: <code>flux-system</code> (./flux, 10m) · <code>infrastructure</code> (./flux/infrastructure, <strong>1m</strong> — everything nests here) · <code>apps</code> (./flux/apps) · <code>cert-manager-config</code> (./flux/infrastructure/cert-manager-config).
+⚠️ <code>traefik-config</code> Kustomization from the docs <strong>no longer exists live</strong> — README's "4" is right, system-overview's 5-row table is stale.</p>
+<p><strong>HelmReleases (12)</strong> — all Ready: cert-manager · crowdsec · oauth2-proxy · oauth2-proxy-media · cilium (kube-system) · kube-prometheus-stack · falco · trivy-operator · wazuh (security) · supabase · traefik · velero.
+⚠️ No <code>homepage</code> HR anymore (Dashy took its route); docs listing 10/HelmRelease homepage are stale.</p>
+<p><strong>Repo layout:</strong> <code>flux/flux-system/</code> bootstrap · <code>flux/infrastructure/&lt;namespace&gt;/</code> per-ns manifests+helmreleases+sources · <code>flux/infrastructure/configs/</code> (coredns-custom etc.) · <code>flux/infrastructure/rbac/</code>, <code>registry-creds/</code> · <code>flux/apps/</code> (cadam, manyfold, toolbox, user-invite, webapps) · <code>apps-source/</code> custom app code (role-enforcer, keycloak-theme, landing page…) · <code>ansible/</code>, <code>docs/</code>, <code>secrets/</code> (age keys — private).</p>
+<h2>Secrets</h2>
+<p>SOPS+age: <code>.sops.yaml</code> rules, key <code>secrets/homelab.agekey</code>; in-cluster manifests carry encrypted Secret YAML; rotation playbook <code>10-sops-rotate.yml</code>. Registry creds under <code>flux/infrastructure/registry-creds/</code>.</p>
+<h2>Provisioning (below Kubernetes)</h2>
+<p>Numbered Ansible playbooks, in order:
+<code>00-prereqs → 01-raid-storage (RAID6+LVM vg_tank) → 02-opennebula (AIO, one0/br0 bridges, VM net, masquerade) → 03-harden (sysctl, sshd, firewalld) → 04-one-vms (k3s-server, k3s-worker-1 templates) → 05-k3s (v1.32.0+k3s1; disables bundled traefik/servicelb/metrics-server; kubelet max-pods=250) → 06-flux → 07-snapshotter (CSI) → 08-ai-sysadmin (sandbox/OpenClaw) → 09-backup-media-nfs → 10-sops-rotate → 11-opennebula-ldap → 12-one-vps-templates → 13-one-vps-tenant-net → 14-one-vps-customer → 15-one-vps-billing → 99-uninstall</code></p>
+<p>Inventory: <code>hypervisor</code> homelab=becklab root; <code>k3s_nodes</code> k3s-server 172.16.0.20, k3s-worker-1 192.168.100.11 (ProxyJump var documented; worker also LAN-reachable now).</p>
+<h2>Doc drift note</h2>
+<p>Repo docs were audited 2026-12-08 and regenerate-friendly commands are embedded there — prefer <code>docs/reference/system-overview.md#key-numbers</code> regen over either this page or the doc's static tables.</p>
+<!-- openclaw:wiki:generated:end -->
+
+<h2>Related</h2>
+<!-- openclaw:wiki:related:start -->
+<h3>Sources</h3>
+<ul>
+<li><a href="../sources/gitops-automation.md">gitops automation</a></li>
+<li><a href="../sources/flux-structure.md">flux structure</a></li>
+<li><a href="../sources/beckcloud-audit-2026-12-28.md">beckcloud audit 2026 12 28</a></li>
+<li><a href="../sources/readme.md">README</a></li>
+</ul>
+<h3>Related Pages</h3>
+<ul>
+<li><a href="beckcloud-edge-ingress-traefik-tls.md">BeckCloud — Edge \&amp; Ingress (Traefik + TLS)</a></li>
+<li><a href="beckcloud-firewall-rules-all-layers.md">BeckCloud — Firewall Rules (all layers)</a></li>
+<li><a href="beckcloud-hosts-physical-topology.md">BeckCloud — Hosts \&amp; Physical Topology</a></li>
+<li><a href="beckcloud-identity-sso-rbac.md">BeckCloud — Identity, SSO \&amp; RBAC</a></li>
+<li><a href="beckcloud-network-security-policies.md">BeckCloud — Network \&amp; Security Policies</a></li>
+<li><a href="beckcloud-network-topology-traffic-paths.md">BeckCloud — Network Topology \&amp; Traffic Paths</a></li>
+<li><a href="beckcloud-service-catalog.md">BeckCloud — Service Catalog</a></li>
+<li><a href="beckcloud-storage-backups.md">BeckCloud — Storage \&amp; Backups</a></li>
+<li><a href="beckcloud-cluster-wiki-index.md">BeckCloud Cluster Wiki — Index</a></li>
+</ul>
+<!-- openclaw:wiki:related:end --></main>
+<footer>Generated by Nova from the OpenClaw wiki vault — not hand-edited. Edit source: wiki_apply → re-run render-wiki.py.</footer>
+</body></html>

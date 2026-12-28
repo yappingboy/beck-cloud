@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BeckCloud — Hosts &amp; Physical Topology · BeckCloud Wiki</title><style>
+:root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--tx:#c9d1d9;--dim:#8b949e;--acc:#58a6ff;--bd:#30363d}
+*{box-sizing:border-box}body{margin:0;font:15px/1.65 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--tx)}
+header{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--bd);padding:.7rem 1.2rem;display:flex;gap:.8rem;align-items:baseline;flex-wrap:wrap}
+header b{color:var(--acc);font-size:1.05rem}header span{color:var(--dim);font-size:.8rem;margin-left:auto}
+nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:.55rem 1.2rem;background:var(--bg);border-bottom:1px solid var(--bd)}
+nav a{color:var(--dim);text-decoration:none;font-size:.78rem;padding:.18rem .55rem;border:1px solid var(--bd);border-radius:99px}
+nav a:hover{color:var(--acc);border-color:var(--acc)}nav a.cur{color:#fff;background:#1f6feb;border-color:#1f6feb}
+main{max-width:1080px;margin:1.4rem auto;padding:0 1.2rem 4rem}
+h1{font-size:1.5rem;border-bottom:1px solid var(--bd);padding-bottom:.45rem}
+h2{font-size:1.15rem;margin-top:2rem;border-bottom:1px solid var(--bd);padding-bottom:.3rem}
+h3{font-size:1rem;margin-top:1.5rem}
+a{color:var(--acc)}code{background:var(--panel);border:1px solid var(--bd);border-radius:5px;padding:.08em .35em;font-size:.85em}
+pre{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:.85rem 1rem;overflow-x:auto}pre code{border:0;background:none}
+table{border-collapse:collapse;width:100%;margin:.8rem 0;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:.4rem .6rem;text-align:left;vertical-align:top;font-size:.86rem}th{background:var(--panel)}
+blockquote{border-left:3px solid var(--acc);margin:.8rem 0;padding:.1rem .9rem;color:var(--dim)}
+hr{border:0;border-top:1px solid var(--bd);margin:2rem 0}
+footer{color:var(--dim);font-size:.75rem;text-align:center;padding:1.2rem;border-top:1px solid var(--bd)}
+</style></head>
+<body>
+<header><b>BeckCloud Wiki</b><span>private · admin SSO · generated 2026-12-28 from wiki vault</span></header>
+<nav><a href="index.html">BeckCloud Cluster Wiki — Index</a><a href="beckcloud-hosts-physical-topology.html" class="cur">BeckCloud — Hosts &amp; Physical Topology</a><a href="beckcloud-network-topology-traffic-paths.html">BeckCloud — Network Topology &amp; Traffic Paths</a><a href="beckcloud-firewall-rules-all-layers.html">BeckCloud — Firewall Rules (all layers)</a><a href="beckcloud-edge-ingress-traefik-tls.html">BeckCloud — Edge &amp; Ingress (Traefik + TLS)</a><a href="beckcloud-identity-sso-rbac.html">BeckCloud — Identity, SSO &amp; RBAC</a><a href="beckcloud-network-security-policies.html">BeckCloud — Network &amp; Security Policies</a><a href="beckcloud-service-catalog.html">BeckCloud — Service Catalog</a><a href="beckcloud-gitops-provisioning-workflows.html">BeckCloud — GitOps &amp; Provisioning Workflows</a><a href="beckcloud-storage-backups.html">BeckCloud — Storage &amp; Backups</a></nav>
+<main><h1>BeckCloud — Hosts \&amp; Physical Topology</h1>
+<h2>Notes</h2>
+<!-- openclaw:human:start -->
+<!-- openclaw:human:end -->
+
+<h2>Summary</h2>
+<!-- openclaw:wiki:generated:start -->
+<h1>BeckCloud — Hosts &amp; Physical Topology</h1>
+<p><em>Audited live 2026-12-28 by Nova. Regenerate with commands at bottom.</em></p>
+<h2>Stack (top → bottom)</h2>
+<pre><code>Internet → becklab.cloud DNS → 162.231.160.227 (public)
+  → Router (172.16.0.1, DNAT 80/443 → k3s nodes :30080/:30443)
+    → Bare metal &quot;becklab&quot; — AlmaLinux 9, OpenNebula CE 7.2 AIO, LAN 172.16.0.7
+      → RAID6 (14× 6TB SAS ~78TB) → LVM vg_tank/lv_tank → datastore &quot;Tank&quot; /var/lib/one/datastores/101 (xfs)
+        → K3s v1.32.0+k3s1 + Cilium v1.17.0 on 2 Ubuntu 24.04 VMs
+          → Flux CD GitOps (github.com/yappingboy/beck-cloud, main)
+</code></pre>
+<h2>Hosts</h2>
+<table>
+<thead>
+<tr>
+<th>Host</th>
+<th>IP(s)</th>
+<th>Role</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>becklab</code></td>
+<td>172.16.0.7</td>
+<td>Bare-metal hypervisor</td>
+<td>AlmaLinux 9, OpenNebula 7.2 AIO (Sunstone 9869, FireEdge 2616, oned 2633, Gate 29876)</td>
+</tr>
+<tr>
+<td>Router</td>
+<td>172.16.0.1 LAN gw</td>
+<td>Edge NAT/DNAT</td>
+<td>All <code>*.becklab.cloud</code> DNS (LAN included) resolves to WAN 162.231.160.227</td>
+</tr>
+<tr>
+<td><code>k3s-server</code> / <code>ip-172-16-0-20</code></td>
+<td>172.16.0.20/16 (br0), 192.168.100.10/24 (one0)</td>
+<td>control-plane</td>
+<td>API <code>https://172.16.0.20:6443</code>, 8 vCPU/32 GiB</td>
+</tr>
+<tr>
+<td><code>k3s-worker-1</code> / <code>ip-192-168-100-11</code></td>
+<td>172.16.0.21/16 (br0), 192.168.100.11/24 (one0)</td>
+<td>worker</td>
+<td>12 vCPU/32 GiB. <strong>Also has LAN IP .21</strong> — repo docs claiming "internal NIC only / ProxyJump required" are outdated (verified direct SSH 2026-12-28)</td>
+</tr>
+<tr>
+<td>OpenClaw gateway</td>
+<td>172.16.0.22</td>
+<td>Nova's host</td>
+<td><code>nova.becklab.cloud</code> via Service <code>webapps/openclaw-gateway</code> (manual Endpoints, no pod)</td>
+</tr>
+<tr>
+<td>HAOS VM</td>
+<td>172.16.0.112:8123</td>
+<td>Home Assistant</td>
+<td><code>ha.becklab.cloud</code> via Endpoints <code>webapps/home-assistant</code></td>
+</tr>
+<tr>
+<td>Strata inference</td>
+<td>172.16.0.21:8080</td>
+<td>LLM host service on worker</td>
+<td>TITAN RTX, <code>strata.service</code>, LAN-bound + API key</td>
+</tr>
+</tbody>
+</table>
+<h2>OpenNebula networking objects</h2>
+<ul>
+<li><code>br0</code> — LAN bridge (network <code>k3s-ext</code>, AR from .20, 172.16.0.0/16, gw .1). <strong>Anything attached is an L2 neighbour of the whole homelab.</strong></li>
+<li><code>one0</code> — private bridge 192.168.100.0/24; hypervisor .1 = NAT gateway (masquerade + FORWARD accepts, playbook 02).</li>
+<li><code>one1</code> — <code>Innovatests-network</code> 192.168.101.0/24 + TurnKey vrouter VM 62 (the tenant-routing precedent).</li>
+<li>Tenant pattern (pilot 2026-12-11): bridge <code>onev&lt;N&gt;</code>, vnet <code>cust-&lt;slug&gt;</code>, 10.77.<N>.0/24, <code>vr-&lt;tenant&gt;</code> VM with LAN IP from AR <code>vps-gw</code> .30–39.</li>
+</ul>
+<h2>Live-regen</h2>
+<pre><code class="language-bash">kubectl get nodes -o wide
+ansible-inventory -i ansible/inventory/hosts.yml --list   # beck-cloud repo
+sudo -u oneadmin onevnet list                             # on becklab
+</code></pre>
+<!-- openclaw:wiki:generated:end -->
+
+<h2>Related</h2>
+<!-- openclaw:wiki:related:start -->
+<h3>Sources</h3>
+<ul>
+<li><a href="../sources/beckcloud-audit-2026-12-28.md">beckcloud audit 2026 12 28</a></li>
+<li><a href="../sources/system-overview.md">system overview</a></li>
+<li><a href="../sources/all.md">all</a></li>
+<li><a href="../sources/02-opennebula.md">02 opennebula</a></li>
+<li><a href="../sources/vps-network-isolation.md">vps network isolation</a></li>
+</ul>
+<h3>Related Pages</h3>
+<ul>
+<li><a href="beckcloud-edge-ingress-traefik-tls.md">BeckCloud — Edge \&amp; Ingress (Traefik + TLS)</a></li>
+<li><a href="beckcloud-firewall-rules-all-layers.md">BeckCloud — Firewall Rules (all layers)</a></li>
+<li><a href="beckcloud-gitops-provisioning-workflows.md">BeckCloud — GitOps \&amp; Provisioning Workflows</a></li>
+<li><a href="beckcloud-identity-sso-rbac.md">BeckCloud — Identity, SSO \&amp; RBAC</a></li>
+<li><a href="beckcloud-network-security-policies.md">BeckCloud — Network \&amp; Security Policies</a></li>
+<li><a href="beckcloud-network-topology-traffic-paths.md">BeckCloud — Network Topology \&amp; Traffic Paths</a></li>
+<li><a href="beckcloud-service-catalog.md">BeckCloud — Service Catalog</a></li>
+<li><a href="beckcloud-storage-backups.md">BeckCloud — Storage \&amp; Backups</a></li>
+<li><a href="beckcloud-cluster-wiki-index.md">BeckCloud Cluster Wiki — Index</a></li>
+</ul>
+<!-- openclaw:wiki:related:end --></main>
+<footer>Generated by Nova from the OpenClaw wiki vault — not hand-edited. Edit source: wiki_apply → re-run render-wiki.py.</footer>
+</body></html>

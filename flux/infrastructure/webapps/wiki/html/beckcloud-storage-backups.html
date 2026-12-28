@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BeckCloud — Storage &amp; Backups · BeckCloud Wiki</title><style>
+:root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--tx:#c9d1d9;--dim:#8b949e;--acc:#58a6ff;--bd:#30363d}
+*{box-sizing:border-box}body{margin:0;font:15px/1.65 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--tx)}
+header{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--bd);padding:.7rem 1.2rem;display:flex;gap:.8rem;align-items:baseline;flex-wrap:wrap}
+header b{color:var(--acc);font-size:1.05rem}header span{color:var(--dim);font-size:.8rem;margin-left:auto}
+nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:.55rem 1.2rem;background:var(--bg);border-bottom:1px solid var(--bd)}
+nav a{color:var(--dim);text-decoration:none;font-size:.78rem;padding:.18rem .55rem;border:1px solid var(--bd);border-radius:99px}
+nav a:hover{color:var(--acc);border-color:var(--acc)}nav a.cur{color:#fff;background:#1f6feb;border-color:#1f6feb}
+main{max-width:1080px;margin:1.4rem auto;padding:0 1.2rem 4rem}
+h1{font-size:1.5rem;border-bottom:1px solid var(--bd);padding-bottom:.45rem}
+h2{font-size:1.15rem;margin-top:2rem;border-bottom:1px solid var(--bd);padding-bottom:.3rem}
+h3{font-size:1rem;margin-top:1.5rem}
+a{color:var(--acc)}code{background:var(--panel);border:1px solid var(--bd);border-radius:5px;padding:.08em .35em;font-size:.85em}
+pre{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:.85rem 1rem;overflow-x:auto}pre code{border:0;background:none}
+table{border-collapse:collapse;width:100%;margin:.8rem 0;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:.4rem .6rem;text-align:left;vertical-align:top;font-size:.86rem}th{background:var(--panel)}
+blockquote{border-left:3px solid var(--acc);margin:.8rem 0;padding:.1rem .9rem;color:var(--dim)}
+hr{border:0;border-top:1px solid var(--bd);margin:2rem 0}
+footer{color:var(--dim);font-size:.75rem;text-align:center;padding:1.2rem;border-top:1px solid var(--bd)}
+</style></head>
+<body>
+<header><b>BeckCloud Wiki</b><span>private · admin SSO · generated 2026-12-28 from wiki vault</span></header>
+<nav><a href="index.html">BeckCloud Cluster Wiki — Index</a><a href="beckcloud-hosts-physical-topology.html">BeckCloud — Hosts &amp; Physical Topology</a><a href="beckcloud-network-topology-traffic-paths.html">BeckCloud — Network Topology &amp; Traffic Paths</a><a href="beckcloud-firewall-rules-all-layers.html">BeckCloud — Firewall Rules (all layers)</a><a href="beckcloud-edge-ingress-traefik-tls.html">BeckCloud — Edge &amp; Ingress (Traefik + TLS)</a><a href="beckcloud-identity-sso-rbac.html">BeckCloud — Identity, SSO &amp; RBAC</a><a href="beckcloud-network-security-policies.html">BeckCloud — Network &amp; Security Policies</a><a href="beckcloud-service-catalog.html">BeckCloud — Service Catalog</a><a href="beckcloud-gitops-provisioning-workflows.html">BeckCloud — GitOps &amp; Provisioning Workflows</a><a href="beckcloud-storage-backups.html" class="cur">BeckCloud — Storage &amp; Backups</a></nav>
+<main><h1>BeckCloud — Storage \&amp; Backups</h1>
+<h2>Notes</h2>
+<!-- openclaw:human:start -->
+<!-- openclaw:human:end -->
+
+<h2>Summary</h2>
+<!-- openclaw:wiki:generated:start -->
+<h1>BeckCloud — Storage &amp; Backups</h1>
+<p><em>Live 2026-12-28. 79 PVs (74 Bound, 5 Terminating), 1 StorageClass, 15 Velero schedules.</em></p>
+<h2>Storage classes &amp; provisioners</h2>
+<ul>
+<li><code>local-path</code> (rancher.io/local-path) — default for ~62 dynamic PVs.</li>
+<li>Hand-made LVM PVs (<code>RECLAIM POLICY: Retain</code>) carved from hypervisor <code>vg_tank</code> → 40 TiB <code>BecklabMedia</code> image; RWX media shares mounted via NFS backing store.</li>
+</ul>
+<h2>Static PVs (Retain)</h2>
+<p>media-cache (45Ti, Bound) · media-audiobooks/books/youtube (5Ti, Bound) · torrent-downloads (5Ti, qbit+gluetun) · manyfold-libraries (5Ti) · minio-data (200Gi, velero target) · llama-models (5Ti, <strong>no consumer</strong> — kill-list) · ⚠️ <strong>still Terminating 20 days after the Dec-8 audit: media-anime + media-movies + media-shows (45Ti each) + media-downloads (5Ti)</strong> + <code>pvc-88ad3fb4…</code> (4Gi, webapps/silex-hosting). ~140 TiB of LVs stuck allocated on the hypervisor until someone finishes or cancels the deletion. This is a real open item, not steady state.</p>
+<h2>Velero v1.15.0 — 15 schedules (live; docs' "5" is stale)</h2>
+<table>
+<thead>
+<tr>
+<th>Schedule</th>
+<th>Cron</th>
+<th>Scope</th>
+<th>TTL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>velero-0</td>
+<td>0 */6 * * *</td>
+<td>identity</td>
+<td>30d</td>
+</tr>
+<tr>
+<td>velero-1</td>
+<td>0 2 * * *</td>
+<td>security</td>
+<td>90d</td>
+</tr>
+<tr>
+<td>velero-2</td>
+<td>0 1 * * *</td>
+<td>media</td>
+<td>14d</td>
+</tr>
+<tr>
+<td>velero-3</td>
+<td>0 3 * * *</td>
+<td>files</td>
+<td>14d</td>
+</tr>
+<tr>
+<td>velero-4</td>
+<td>0 2 * * 0</td>
+<td>ALL except kube-system</td>
+<td>90d</td>
+</tr>
+<tr>
+<td>velero-5…14</td>
+<td>staggered 04:00–05:40 daily</td>
+<td>webapps, micro, cadam, gridspace, user-alice, crowdsec, gaming, supabase, 3dprinting, monitoring</td>
+<td>14d</td>
+</tr>
+</tbody>
+</table>
+<p>All Enabled; last runs successful (15–19h). Target: MinIO <code>http://minio.velero.svc.cluster.local:9000</code> (STS in velero ns, PV minio-data). node-agent DS both nodes; <code>snapshotVolumes: false</code> + <code>defaultVolumesToFsBackup: true</code> (filesystem backup mode). velero-4 is the only all-namespace sweep; per-ns -5…-14 added ~Dec 12.</p>
+<h2>Media/NFS</h2>
+<p>Host: <code>09-backup-media-nfs.yml</code> provisions the NFS backup share; media RWX PVs ride NFS from hypervisor storage pool; PV/PVC audit trail in <code>docs/research/pv-pvc-cleanup-audit.md</code> and <code>velero-pvb-wedge.md</code>.</p>
+<h2>Restore notes</h2>
+<p><code>velero restore create --from-backup &lt;name&gt;</code>; DB apps (keycloak-postgres, redis, nextcloud-db…) need pod quiescence awareness; PVCs come back via fs-backup, PV Retain means re-link carefully. Runbook pointer: docs/runbooks/.</p>
+<!-- openclaw:wiki:generated:end -->
+
+<h2>Related</h2>
+<!-- openclaw:wiki:related:start -->
+<h3>Sources</h3>
+<ul>
+<li><a href="../sources/storage-backups.md">storage backups</a></li>
+<li><a href="../sources/beckcloud-audit-2026-12-28.md">beckcloud audit 2026 12 28</a></li>
+<li><a href="../sources/system-overview.md">system overview</a></li>
+</ul>
+<h3>Related Pages</h3>
+<ul>
+<li><a href="beckcloud-edge-ingress-traefik-tls.md">BeckCloud — Edge \&amp; Ingress (Traefik + TLS)</a></li>
+<li><a href="beckcloud-firewall-rules-all-layers.md">BeckCloud — Firewall Rules (all layers)</a></li>
+<li><a href="beckcloud-gitops-provisioning-workflows.md">BeckCloud — GitOps \&amp; Provisioning Workflows</a></li>
+<li><a href="beckcloud-hosts-physical-topology.md">BeckCloud — Hosts \&amp; Physical Topology</a></li>
+<li><a href="beckcloud-identity-sso-rbac.md">BeckCloud — Identity, SSO \&amp; RBAC</a></li>
+<li><a href="beckcloud-network-security-policies.md">BeckCloud — Network \&amp; Security Policies</a></li>
+<li><a href="beckcloud-network-topology-traffic-paths.md">BeckCloud — Network Topology \&amp; Traffic Paths</a></li>
+<li><a href="beckcloud-service-catalog.md">BeckCloud — Service Catalog</a></li>
+<li><a href="beckcloud-cluster-wiki-index.md">BeckCloud Cluster Wiki — Index</a></li>
+</ul>
+<!-- openclaw:wiki:related:end --></main>
+<footer>Generated by Nova from the OpenClaw wiki vault — not hand-edited. Edit source: wiki_apply → re-run render-wiki.py.</footer>
+</body></html>

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BeckCloud — Edge &amp; Ingress (Traefik + TLS) · BeckCloud Wiki</title><style>
+:root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--tx:#c9d1d9;--dim:#8b949e;--acc:#58a6ff;--bd:#30363d}
+*{box-sizing:border-box}body{margin:0;font:15px/1.65 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--tx)}
+header{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--bd);padding:.7rem 1.2rem;display:flex;gap:.8rem;align-items:baseline;flex-wrap:wrap}
+header b{color:var(--acc);font-size:1.05rem}header span{color:var(--dim);font-size:.8rem;margin-left:auto}
+nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:.55rem 1.2rem;background:var(--bg);border-bottom:1px solid var(--bd)}
+nav a{color:var(--dim);text-decoration:none;font-size:.78rem;padding:.18rem .55rem;border:1px solid var(--bd);border-radius:99px}
+nav a:hover{color:var(--acc);border-color:var(--acc)}nav a.cur{color:#fff;background:#1f6feb;border-color:#1f6feb}
+main{max-width:1080px;margin:1.4rem auto;padding:0 1.2rem 4rem}
+h1{font-size:1.5rem;border-bottom:1px solid var(--bd);padding-bottom:.45rem}
+h2{font-size:1.15rem;margin-top:2rem;border-bottom:1px solid var(--bd);padding-bottom:.3rem}
+h3{font-size:1rem;margin-top:1.5rem}
+a{color:var(--acc)}code{background:var(--panel);border:1px solid var(--bd);border-radius:5px;padding:.08em .35em;font-size:.85em}
+pre{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:.85rem 1rem;overflow-x:auto}pre code{border:0;background:none}
+table{border-collapse:collapse;width:100%;margin:.8rem 0;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:.4rem .6rem;text-align:left;vertical-align:top;font-size:.86rem}th{background:var(--panel)}
+blockquote{border-left:3px solid var(--acc);margin:.8rem 0;padding:.1rem .9rem;color:var(--dim)}
+hr{border:0;border-top:1px solid var(--bd);margin:2rem 0}
+footer{color:var(--dim);font-size:.75rem;text-align:center;padding:1.2rem;border-top:1px solid var(--bd)}
+</style></head>
+<body>
+<header><b>BeckCloud Wiki</b><span>private · admin SSO · generated 2026-12-28 from wiki vault</span></header>
+<nav><a href="index.html">BeckCloud Cluster Wiki — Index</a><a href="beckcloud-hosts-physical-topology.html">BeckCloud — Hosts &amp; Physical Topology</a><a href="beckcloud-network-topology-traffic-paths.html">BeckCloud — Network Topology &amp; Traffic Paths</a><a href="beckcloud-firewall-rules-all-layers.html">BeckCloud — Firewall Rules (all layers)</a><a href="beckcloud-edge-ingress-traefik-tls.html" class="cur">BeckCloud — Edge &amp; Ingress (Traefik + TLS)</a><a href="beckcloud-identity-sso-rbac.html">BeckCloud — Identity, SSO &amp; RBAC</a><a href="beckcloud-network-security-policies.html">BeckCloud — Network &amp; Security Policies</a><a href="beckcloud-service-catalog.html">BeckCloud — Service Catalog</a><a href="beckcloud-gitops-provisioning-workflows.html">BeckCloud — GitOps &amp; Provisioning Workflows</a><a href="beckcloud-storage-backups.html">BeckCloud — Storage &amp; Backups</a></nav>
+<main><h1>BeckCloud — Edge \&amp; Ingress (Traefik + TLS)</h1>
+<h2>Notes</h2>
+<!-- openclaw:human:start -->
+<!-- openclaw:human:end -->
+
+<h2>Summary</h2>
+<!-- openclaw:wiki:generated:start -->
+<h1>BeckCloud — Edge &amp; Ingress (Traefik + TLS)</h1>
+<p><em>Audited live 2026-12-28. Route/middleware truth regenerates via commands at bottom.</em></p>
+<h2>Traefik</h2>
+<ul>
+<li>v3.4.3 (Helm chart 36.3.0, HelmRelease <code>traefik/traefik</code>), 2 replicas, required anti-affinity, NodePort 30080/30443, <strong>ETP Local</strong>.</li>
+<li>Entrypoints: <code>web</code> :8000, <code>websecure</code> :8443 (tls), <code>traefik</code> :8080 dashboard, <code>metrics</code> :9100.</li>
+<li>Providers: kubernetescrd (<code>allowCrossNamespace=true</code>) + <code>file</code> provider (<code>/etc/traefik/dynamic</code>, ConfigMap <code>bouncer-file-provider</code>).</li>
+</ul>
+<h2>Two-tier middleware model (Dec 2026 restructure)</h2>
+<p><strong>Tier 1 — entrypoint default <code>secure-chain@file</code></strong> (both entrypoints via <code>--entrypoints.&lt;x&gt;.http.middlewares=secure-chain@file</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Type</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>crowdsec-bouncer</code></td>
+<td>plugin (maxlerebourg)</td>
+<td>WAF stream mode; LAPI crowdsec-service.crowdsec:8080; bouncer key mount; forwardedHeadersTrustedIps RFC1918</td>
+</tr>
+<tr>
+<td><code>edge-headers</code></td>
+<td>headers</td>
+<td>HSTS preload, X-Frame-Options DENY, nosniff, Referrer/Permissions-Policy. <strong>No CSP on purpose</strong> (entrypoint chain would outrank route CSP)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Tier 2 — route-level CSP carriers:</strong> <code>security-headers</code> (legacy bundle, still on most routes), overrides <code>kc-csp-override</code> (Keycloak), <code>jellyseerr-csp-override</code> (placed outermost), <code>vw-csp-override</code> (Bitwarden WASM), plus <code>inline-script-csp-override</code>, <code>oc-csp-override</code> seen live on routes.
+Legacy unreferenced: <code>redirect-to-https</code>, old CRD <code>traefik-crowdsec-bouncer</code>, <code>default/crowdsec-bouncer</code>.</p>
+<p><strong>Order:</strong> CrowdSec → route match → route chain (CSP → rate limit → SSO) → backend.</p>
+<h2>Routing inventory (live 2026-12-28)</h2>
+<ul>
+<li>71 IngressRoute objects / 98 rules / <strong>74 unique hosts</strong>; plus <strong>5 plain Ingress</strong> (easy to miss): <code>identity/oauth2-proxy</code>, <code>identity/oauth2-proxy-media</code>, <code>monitoring/kps-prometheus</code>, <code>monitoring/kps-alertmanager</code>, <code>security/wazuh-dashboard</code>.</li>
+<li><code>oauth2.becklab.cloud</code> deliberately served by both (Ingress = proxy, IngressRoute = header decoration).</li>
+<li>micro platform: 19 routes under <code>*.tools.becklab.cloud</code> + apex hub with <code>proxy-rewrite-*</code> re-routes; single wildcard cert <code>tools-tls</code> (Certificate <code>micro/tools-certificate</code>, 18+ SANs); 26 middlewares (rate-limit-*, maxbody, cors, ip-whitelist, paid-auth); ResourceQuota <code>micro-quota</code> 16 CPU/16 Gi.</li>
+</ul>
+<h2>TLS</h2>
+<ul>
+<li>57 Certificates, single ClusterIssuer <strong><code>letsencrypt-prod</code></strong> ("letsencrypt-production" in old docs is wrong).</li>
+<li>HTTP-01: solver Ingress must live in the certificate's own namespace (matters for <code>user-*</code> sandboxes); sandbox CNPs allow traefik→solver.</li>
+<li>Stale certs still renewing: <code>media/spotweb</code> (route, no backend), <code>webapps/homepage-tls</code> (Dashy took the host), <code>identity/mail-becklab</code> (cert, no route).</li>
+</ul>
+<h2>Known issues</h2>
+<ol>
+<li>LAN client-IP collapse (router hairpin) — open.</li>
+<li>Header double-application where routes still carry <code>security-headers</code> atop <code>edge-headers</code>; dedup pending.</li>
+<li><code>mail.becklab.cloud</code> cert with no route.</li>
+<li>NodePort+ETP Local is node-count-sensitive.</li>
+</ol>
+<h2>Regen</h2>
+<pre><code class="language-bash">kubectl get ingressroute -A -o json | jq -r '.items[] | .metadata.namespace+&quot;/&quot;+.metadata.name+&quot; :: &quot;+([.spec.routes[]?.match]|join(&quot; || &quot;))'
+kubectl get ingress -A; kubectl get middleware.traefik.io -A; kubectl get certificates -A
+</code></pre>
+<!-- openclaw:wiki:generated:end -->
+
+<h2>Related</h2>
+<!-- openclaw:wiki:related:start -->
+<h3>Sources</h3>
+<ul>
+<li><a href="../sources/networking-ingress.md">networking ingress</a></li>
+<li><a href="../sources/beckcloud-audit-2026-12-28.md">beckcloud audit 2026 12 28</a></li>
+</ul>
+<h3>Related Pages</h3>
+<ul>
+<li><a href="beckcloud-firewall-rules-all-layers.md">BeckCloud — Firewall Rules (all layers)</a></li>
+<li><a href="beckcloud-gitops-provisioning-workflows.md">BeckCloud — GitOps \&amp; Provisioning Workflows</a></li>
+<li><a href="beckcloud-hosts-physical-topology.md">BeckCloud — Hosts \&amp; Physical Topology</a></li>
+<li><a href="beckcloud-identity-sso-rbac.md">BeckCloud — Identity, SSO \&amp; RBAC</a></li>
+<li><a href="beckcloud-network-security-policies.md">BeckCloud — Network \&amp; Security Policies</a></li>
+<li><a href="beckcloud-network-topology-traffic-paths.md">BeckCloud — Network Topology \&amp; Traffic Paths</a></li>
+<li><a href="beckcloud-service-catalog.md">BeckCloud — Service Catalog</a></li>
+<li><a href="beckcloud-storage-backups.md">BeckCloud — Storage \&amp; Backups</a></li>
+<li><a href="beckcloud-cluster-wiki-index.md">BeckCloud Cluster Wiki — Index</a></li>
+</ul>
+<!-- openclaw:wiki:related:end --></main>
+<footer>Generated by Nova from the OpenClaw wiki vault — not hand-edited. Edit source: wiki_apply → re-run render-wiki.py.</footer>
+</body></html>
