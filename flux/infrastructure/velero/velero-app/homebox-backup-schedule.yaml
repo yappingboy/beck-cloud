@@ -15,7 +15,6 @@ metadata:
     app.kubernetes.io/managed-by: flux
 spec:
   schedule: "30 0 * * *"
-  ttl: 720h0m0s
   template:
     includedNamespaces:
     - media
