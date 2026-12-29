@@ -94,7 +94,7 @@ t('annotations survive normalize on every template panel', () => {
   TP.TEMPLATES.forEach((tpl) => {
     const built = TP.build(tpl.id, TP.defaults(tpl.id), G, {});
     const withAnn = built.panels.filter((pn) => (pn.shape.annotations || []).length);
-    if (['socks', 'sweater', 'cardigan', 'beanie', 'tshirt'].includes(tpl.id) && !withAnn.length) {
+    if (['socks', 'sock-single', 'sweater', 'cardigan', 'beanie', 'tshirt'].includes(tpl.id) && !withAnn.length) {
       throw new Error(tpl.id + ': expected guidance annotations');
     }
     withAnn.forEach((pn) => {
@@ -170,6 +170,51 @@ t('socks: side-seam instep+sole panels, heel tapers in and out', () => {
   built.panels.forEach((pn) => {
     const errs = SH.check(pn.shape);
     if (errs.length) throw new Error(pn.name + ': ' + errs.join('; '));
+  });
+});
+
+t('sock-single: one panel per sock, full-circumference cast-on, heel in both edges, toe rounds', () => {
+  const built = TP.build('sock-single', TP.defaults('sock-single'), G, {});
+  if (built.panels.length !== 2) throw new Error('expected one panel per sock, got ' + built.panels.length);
+  const footSts = Math.round(22 / 10 * 22);
+  built.panels.forEach((pn) => {
+    const shape = SH.normalize(pn.shape);
+    const errs = SH.check(shape);
+    if (errs.length) throw new Error(pn.name + ': ' + errs.join('; '));
+    const p = SH.profile(shape);
+    const w0 = p.hi[0] - p.lo[0];
+    const wEnd = p.hi[p.H - 1] - p.lo[p.H - 1];
+    if (Math.abs(w0 - footSts) > 4) throw new Error(pn.name + ': cast-on ' + w0 + ' want ~' + footSts);
+    if (pn.shape.edges.left.some((x) => x.kind === 'hold' || x.kind === 'sr')) {
+      throw new Error(pn.name + ': heel must shape width, not short-rows');
+    }
+    const kinds = pn.shape.edges.left.map((x) => x.kind);
+    const firstDec = kinds.indexOf('dec'), firstInc = kinds.indexOf('inc');
+    if (firstDec < 0 || firstInc < 0 || firstInc <= firstDec) {
+      throw new Error(pn.name + ': heel must taper in then out: ' + kinds.join(','));
+    }
+    if (kinds.lastIndexOf('inc') > kinds.lastIndexOf('dec')) {
+      throw new Error(pn.name + ': toe must end in decreases, got ' + kinds.join(','));
+    }
+    if (!(wEnd <= w0 / 2)) throw new Error(pn.name + ': toe must round down, got ' + wEnd + ' from ' + w0);
+    const minW = Math.min(...p.hi.map((h, i) => h - p.lo[i]));
+    if (minW < 10) throw new Error(pn.name + ': heel flap pinched to ' + minW);
+    const maxW = Math.max(...p.hi.map((h, i) => h - p.lo[i]));
+    if (maxW > w0 + 2) throw new Error(pn.name + ': gusset over-increased past foot width: ' + maxW + ' > ' + w0);
+  });
+});
+
+t('sock-single: smallest and largest sizes stay valid', () => {
+  [{ footCirc: 12, footLen: 12, legLen: 5 }, { footCirc: 40, footLen: 35, legLen: 45 }].forEach((over) => {
+    const built = TP.build('sock-single', Object.assign(TP.defaults('sock-single'), over), G, {});
+    built.panels.forEach((pn) => {
+      const shape = SH.normalize(pn.shape);
+      const errs = SH.check(shape);
+      if (errs.length) throw new Error(JSON.stringify(over) + '/' + pn.name + ': ' + errs.join('; '));
+      KS.validate(SH.toPattern(shape, pn.name));
+      const p = SH.profile(shape);
+      p.hi.forEach((h, i) => { if (h - p.lo[i] < 1) throw new Error('pinched to ' + (h - p.lo[i]) + ' at row ' + i); });
+    });
   });
 });
 

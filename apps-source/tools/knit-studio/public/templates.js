@@ -119,6 +119,65 @@
       }
     },
     {
+      id: 'sock-single', name: 'Socks (single-piece, seamed)', icon: '🧦',
+      blurb: 'One piece per sock: cast on full foot circumference at the cuff. Heel cup tapers in, works a flap, gusset tapers back out - shaped in the edges, so the seam turns it into a heel. Fold and seam ONE long edge: back of leg, around the heel, sole center. Live toe sts graft shut.',
+      fields: [
+        { key: 'footCirc', label: 'Foot circumference', def: 22, min: 12, max: 40 },
+        { key: 'footLen', label: 'Foot length (heel to toe)', def: 24, min: 12, max: 35 },
+        { key: 'legLen', label: 'Leg length (ankle to top)', def: 18, min: 5, max: 45 }
+      ],
+      build: function (d, g) {
+        var m = maker(g);
+        var footW = Math.max(24, m.sts(d.footCirc));
+        var legRows = m.rows(d.legLen);
+        var footRows = m.rows(d.footLen);
+        var legStraight = Math.max(2, legRows - 4);
+        var cupEach = Math.max(1, Math.floor(footW / 8));
+        var cupTimes = 2;
+        var cupEvery = 2;
+        var flapRows = Math.max(6, m.rows(5));
+        var gusEvery = 3;
+        var toeEv = Math.max(2, Math.min(Math.floor((footW - 12) / 4), Math.round(footRows * 0.18)));
+        var toeEach = Math.max(1, Math.min(2, Math.floor((footW - 12) / (2 * toeEv))));
+        var footStraight = Math.max(2, footRows - flapRows - gusEvery * cupTimes - toeEv * 2 - 2);
+        var totalRows = 4 + legStraight + cupEvery * cupTimes + flapRows +
+          gusEvery * cupTimes + footStraight + toeEv * 2 + 2;
+        var sockEdge = function () {
+          return edge(
+            st(4 + legStraight),
+            dec(cupEvery, cupEach, cupTimes),
+            st(flapRows),
+            inc(gusEvery, cupEach, cupTimes),
+            st(footStraight),
+            dec(2, toeEach, toeEv),
+            st(2)
+          );
+        };
+        var shape = {
+          name: 'sock', width: footW, gauge: g, mirror: true,
+          edges: { left: sockEdge(), right: sockEdge() },
+          annotations: [
+            { row: 3, off: 0, text: 'one piece: cast on at cuff = full foot circumference; top of chart = toe' },
+            { row: 5, off: 0, text: 'cuff: rib across full width' },
+            { row: 5 + legStraight, off: cupEach, text: 'heel cup: decrease at both edges to half width, then work flap straight' },
+            { row: 5 + legStraight + cupEvery * cupTimes + flapRows, off: 0, text: 'gusset: even increases back to foot width' },
+            { row: totalRows - toeEv * 2, off: 0, text: 'round toe: dec every other row at both edges, leave live sts for grafting' }
+          ]
+        };
+        return {
+          panels: [
+            { name: 'Sock L', role: 'other', shape: shape },
+            { name: 'Sock R', role: 'other', shape: JSON.parse(JSON.stringify(shape)) }
+          ],
+          notes: [
+            'The whole sock is one chart: cast-on edge = cuff, chart top = toe.',
+            'Seam: fold lengthwise and sew ONE long edge - down the back of the leg, around the heel cup, along sole center to the toe. The edge shaping closing up is what forms the heel.',
+            'Graft or seam the live toe sts last. Single seam per sock, nothing else to join.'
+          ]
+        };
+      }
+    },
+    {
       id: 'sweater', name: 'Sweater (pullover)', icon: '🧥',
       blurb: 'Pullover in pieces: pick how the sleeve hangs - set-in cap, drop shoulder, saddle shoulder or raglan - and the collar: turtleneck, crew, V-neck or shirt collar. Plus shoulder shaping and neck width/depth.',
       fields: [
