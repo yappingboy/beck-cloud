@@ -20,3 +20,4 @@ configMapGenerator:
       - html/beckcloud-service-catalog.html
       - html/beckcloud-storage-backups.html
       - html/index.html
+      - html/source-beckcloud-audit-2026-12-28.html

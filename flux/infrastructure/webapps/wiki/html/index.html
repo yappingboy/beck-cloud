@@ -3,55 +3,80 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BeckCloud Cluster Wiki — Index · BeckCloud Wiki</title><style>
 :root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--tx:#c9d1d9;--dim:#8b949e;--acc:#58a6ff;--bd:#30363d}
-*{box-sizing:border-box}body{margin:0;font:15px/1.65 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--tx)}
-header{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--bd);padding:.7rem 1.2rem;display:flex;gap:.8rem;align-items:baseline;flex-wrap:wrap}
-header b{color:var(--acc);font-size:1.05rem}header span{color:var(--dim);font-size:.8rem;margin-left:auto}
-nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:.55rem 1.2rem;background:var(--bg);border-bottom:1px solid var(--bd)}
-nav a{color:var(--dim);text-decoration:none;font-size:.78rem;padding:.18rem .55rem;border:1px solid var(--bd);border-radius:99px}
-nav a:hover{color:var(--acc);border-color:var(--acc)}nav a.cur{color:#fff;background:#1f6feb;border-color:#1f6feb}
-main{max-width:1080px;margin:1.4rem auto;padding:0 1.2rem 4rem}
-h1{font-size:1.5rem;border-bottom:1px solid var(--bd);padding-bottom:.45rem}
-h2{font-size:1.15rem;margin-top:2rem;border-bottom:1px solid var(--bd);padding-bottom:.3rem}
-h3{font-size:1rem;margin-top:1.5rem}
-a{color:var(--acc)}code{background:var(--panel);border:1px solid var(--bd);border-radius:5px;padding:.08em .35em;font-size:.85em}
-pre{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:.85rem 1rem;overflow-x:auto}pre code{border:0;background:none}
-table{border-collapse:collapse;width:100%;margin:.8rem 0;display:block;overflow-x:auto}
-th,td{border:1px solid var(--bd);padding:.4rem .6rem;text-align:left;vertical-align:top;font-size:.86rem}th{background:var(--panel)}
+*{box-sizing:border-box}body{margin:0;font:15px/1.7 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--tx)}
+a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr) 220px;max-width:1400px;margin:0 auto}
+aside{position:sticky;top:0;height:100vh;overflow-y:auto;border-right:1px solid var(--bd);padding:1.1rem .9rem}
+.brand{font-weight:700;color:#fff;font-size:1.02rem;padding:.2rem .5rem .1rem}
+.brand small{display:block;color:var(--dim);font-weight:400;font-size:.72rem;margin-top:2px}
+aside h3{color:var(--dim);font-size:.68rem;letter-spacing:.09em;text-transform:uppercase;margin:1.1rem .5rem .3rem}
+aside a{display:block;color:var(--tx);font-size:.84rem;padding:.3rem .55rem;border-radius:6px;line-height:1.35}
+aside a:hover{background:var(--panel);text-decoration:none}
+aside a.cur{background:#1f6feb;color:#fff}
+.genstamp{color:var(--dim);font-size:.68rem;margin:1.4rem .5rem 1rem}
+main{padding:1.4rem 2.2rem 4rem;min-width:0}
+article{max-width:860px}
+.toc{position:sticky;top:0;height:100vh;overflow-y:auto;padding:1.6rem .8rem;font-size:.78rem}
+.toc b{display:block;color:var(--dim);font-size:.68rem;letter-spacing:.09em;text-transform:uppercase;margin-bottom:.5rem}
+.toc a{display:block;color:var(--dim);padding:.14rem 0;line-height:1.35}
+.toc a:hover{color:var(--acc)}
+h1{font-size:1.55rem;line-height:1.3;margin:.2rem 0 1rem}
+h2{font-size:1.13rem;margin-top:2.2rem;border-bottom:1px solid var(--bd);padding-bottom:.3rem;scroll-margin-top:1rem}
+h3{font-size:.97rem;margin-top:1.6rem}
+h2 .pil,h3 .pil{opacity:0;font-size:.8em;margin-left:.35rem}
+h2:hover .pil,h3:hover .pil{opacity:.6}
+code{background:var(--panel);border:1px solid var(--bd);border-radius:5px;padding:.08em .35em;font-size:.84em}
+pre{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:.85rem 1rem;overflow-x:auto;line-height:1.5}
+pre code{border:0;background:none;padding:0}
+table{border-collapse:collapse;margin:.8rem 0;font-size:.85rem}
+th,td{border:1px solid var(--bd);padding:.4rem .65rem;text-align:left;vertical-align:top}
+th{background:var(--panel);white-space:nowrap}
 blockquote{border-left:3px solid var(--acc);margin:.8rem 0;padding:.1rem .9rem;color:var(--dim)}
 hr{border:0;border-top:1px solid var(--bd);margin:2rem 0}
-footer{color:var(--dim);font-size:.75rem;text-align:center;padding:1.2rem;border-top:1px solid var(--bd)}
+.pager{display:flex;justify-content:space-between;gap:1rem;margin:2.6rem 0 1.2rem;border-top:1px solid var(--bd);padding-top:1rem;font-size:.85rem}
+.pager .lbl{display:block;color:var(--dim);font-size:.68rem;text-transform:uppercase;letter-spacing:.08em}
+.pager a{max-width:46%}
+.pager .next{text-align:right;margin-left:auto}
+.sources{margin-top:1.4rem;font-size:.8rem;color:var(--dim)}
+.sources .chip{display:inline-block;background:var(--panel);border:1px solid var(--bd);border-radius:99px;padding:.12rem .6rem;margin:.18rem .25rem .18rem 0;color:var(--tx);font-size:.76rem}
+.sources .chip:hover{border-color:var(--acc)}
+.sources .chip i{font-style:normal;color:var(--dim);margin-left:.25rem;font-size:.9em}
+@media(max-width:1150px){.layout{grid-template-columns:230px minmax(0,1fr)}.toc{display:none}}
+@media(max-width:820px){.layout{display:block}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--bd)}
+aside nav{display:flex;gap:.4rem;overflow-x:auto;padding-bottom:.5rem}aside a{white-space:nowrap}aside h3{display:none}main{padding:1rem 1rem 3rem}}
 </style></head>
-<body>
-<header><b>BeckCloud Wiki</b><span>private · admin SSO · generated 2026-12-28 from wiki vault</span></header>
-<nav><a href="index.html" class="cur">BeckCloud Cluster Wiki — Index</a><a href="beckcloud-hosts-physical-topology.html">BeckCloud — Hosts &amp; Physical Topology</a><a href="beckcloud-network-topology-traffic-paths.html">BeckCloud — Network Topology &amp; Traffic Paths</a><a href="beckcloud-firewall-rules-all-layers.html">BeckCloud — Firewall Rules (all layers)</a><a href="beckcloud-edge-ingress-traefik-tls.html">BeckCloud — Edge &amp; Ingress (Traefik + TLS)</a><a href="beckcloud-identity-sso-rbac.html">BeckCloud — Identity, SSO &amp; RBAC</a><a href="beckcloud-network-security-policies.html">BeckCloud — Network &amp; Security Policies</a><a href="beckcloud-service-catalog.html">BeckCloud — Service Catalog</a><a href="beckcloud-gitops-provisioning-workflows.html">BeckCloud — GitOps &amp; Provisioning Workflows</a><a href="beckcloud-storage-backups.html">BeckCloud — Storage &amp; Backups</a></nav>
-<main><h1>BeckCloud Cluster Wiki — Index</h1>
-<h2>Notes</h2>
+<body><div class="layout">
+<aside><div class="brand">BeckCloud Wiki<small>private · admin SSO · Nova-generated</small></div>
+<nav><h3>Start</h3><a href="index.html" class="cur">Index</a><h3>Platform</h3><a href="beckcloud-hosts-physical-topology.html">Hosts &amp; Physical Topology</a><a href="beckcloud-service-catalog.html">Service Catalog</a><a href="beckcloud-gitops-provisioning-workflows.html">GitOps &amp; Provisioning Workflows</a><a href="beckcloud-storage-backups.html">Storage &amp; Backups</a><h3>Network</h3><a href="beckcloud-network-topology-traffic-paths.html">Network Topology &amp; Traffic Paths</a><a href="beckcloud-firewall-rules-all-layers.html">Firewall Rules (all layers)</a><a href="beckcloud-edge-ingress-traefik-tls.html">Edge &amp; Ingress (Traefik + TLS)</a><h3>Security</h3><a href="beckcloud-identity-sso-rbac.html">Identity, SSO &amp; RBAC</a><a href="beckcloud-network-security-policies.html">Network &amp; Security Policies</a></nav><div class="genstamp">generated 2026-12-29<br>from wiki vault</div></aside>
+<main><article>
+<h1>BeckCloud Cluster Wiki — Index</h1>
+<h2 id="notes">Notes<a class="pil" href="#notes">¶</a></h2>
 <!-- openclaw:human:start -->
 <!-- openclaw:human:end -->
 
-<h2>Summary</h2>
+<h2 id="summary">Summary<a class="pil" href="#summary">¶</a></h2>
 <!-- openclaw:wiki:generated:start -->
 <h1>BeckCloud Cluster Wiki — Index</h1>
 <p><em>Assembled 2026-12-28 from live cluster + beck-cloud repo (15 ingested sources). Every page states what was verified live vs sourced, and carries regen commands. Ground truth beats cached pages during incidents.</em></p>
-<h2>Pages</h2>
+<h2 id="pages">Pages<a class="pil" href="#pages">¶</a></h2>
 <ol>
-<li><strong>Hosts &amp; Physical Topology</strong> — bare metal, hypervisor, VMs, LAN hosts (.7/.20/.21/.22/.112), OpenNebula bridges, where each service's off-cluster backend lives.</li>
-<li><strong>Network Topology &amp; Traffic Paths</strong> — address plan (LAN/internal/pods/services/tenant nets), inbound traffic path, ETP-Local drop gotcha, LAN client-IP collapse, NodePort inventory, VPS tenant isolation design.</li>
-<li><strong>Firewall Rules (all layers)</strong> — router DNAT → hypervisor firewalld (port table + drift warning: possibly not running) → nodes (ufw OFF, nothing filtering) → Cilium policies → CrowdSec/rate-limits/SSO at the app edge.</li>
-<li><strong>Edge &amp; Ingress (Traefik + TLS)</strong> — v3.4.3 config, two-tier middleware (secure-chain@file + route CSP carriers), 71 IngressRoutes/98 rules/74 hosts + the 5 sneaky plain Ingresses, 57 certs, known issues.</li>
-<li><strong>Identity, SSO &amp; RBAC</strong> — LLDAP→Keycloak→oauth2-proxy→role-enforcer chain, all sso-*-chains and which apps use them, realm/client roles, LLDAP group mapping, auth flow.</li>
-<li><strong>Network &amp; Security Policies</strong> — all 19 NetworkPolicies + 6 sandbox CiliumNetworkPolicies decoded, CrowdSec/Falco/Suricata/Wazuh/Trivy status, gap list (default allow-all between app pods).</li>
-<li><strong>Service Catalog</strong> — every namespace: workloads, hostnames, auth chain per route, NodePorts, stale/offline entries (spotweb, kill-list namespaces).</li>
-<li><strong>GitOps &amp; Provisioning Workflows</strong> — Flux loop (1m sync, self-heal), live 4 Kustomizations + 12 HelmReleases, repo layout, SOPS+age, numbered Ansible playbooks 00→15.</li>
-<li><strong>Storage &amp; Backups</strong> — local-path + Retain LVM PVs, 5 stuck-Terminating PVs (140 TiB open item), 15 live Velero schedules table, MinIO target, restore notes.</li>
+<li><a href="beckcloud-hosts-physical-topology.html">Hosts &amp; Physical Topology</a> — bare metal, hypervisor, VMs, LAN hosts (.7/.20/.21/.22/.112), OpenNebula bridges, where each service's off-cluster backend lives.</li>
+<li><a href="beckcloud-network-topology-traffic-paths.html">Network Topology &amp; Traffic Paths</a> — address plan (LAN/internal/pods/services/tenant nets), inbound traffic path, ETP-Local drop gotcha, LAN client-IP collapse, NodePort inventory, VPS tenant isolation design.</li>
+<li><a href="beckcloud-firewall-rules-all-layers.html">Firewall Rules (all layers)</a> — router DNAT → hypervisor firewalld (port table + drift warning: possibly not running) → nodes (ufw OFF, nothing filtering) → Cilium policies → CrowdSec/rate-limits/SSO at the app edge.</li>
+<li><a href="beckcloud-edge-ingress-traefik-tls.html">Edge &amp; Ingress (Traefik + TLS)</a> — v3.4.3 config, two-tier middleware (secure-chain@file + route CSP carriers), 71 IngressRoutes/98 rules/74 hosts + the 5 sneaky plain Ingresses, 57 certs, known issues.</li>
+<li><a href="beckcloud-identity-sso-rbac.html">Identity, SSO &amp; RBAC</a> — LLDAP→Keycloak→oauth2-proxy→role-enforcer chain, all sso-*-chains and which apps use them, realm/client roles, LLDAP group mapping, auth flow.</li>
+<li><a href="beckcloud-network-security-policies.html">Network &amp; Security Policies</a> — all 19 NetworkPolicies + 6 sandbox CiliumNetworkPolicies decoded, CrowdSec/Falco/Suricata/Wazuh/Trivy status, gap list (default allow-all between app pods).</li>
+<li><a href="beckcloud-service-catalog.html">Service Catalog</a> — every namespace: workloads, hostnames, auth chain per route, NodePorts, stale/offline entries (spotweb, kill-list namespaces).</li>
+<li><a href="beckcloud-gitops-provisioning-workflows.html">GitOps &amp; Provisioning Workflows</a> — Flux loop (1m sync, self-heal), live 4 Kustomizations + 12 HelmReleases, repo layout, SOPS+age, numbered Ansible playbooks 00→15.</li>
+<li><a href="beckcloud-storage-backups.html">Storage &amp; Backups</a> — local-path + Retain LVM PVs, 5 stuck-Terminating PVs (140 TiB open item), 15 live Velero schedules table, MinIO target, restore notes.</li>
 </ol>
-<h2>Key numbers (live 2026-12-28)</h2>
+<h2 id="key-numbers-live-2026-12-28">Key numbers (live 2026-12-28)<a class="pil" href="#key-numbers-live-2026-12-28">¶</a></h2>
 <p>2 nodes · K3s v1.32.0+k3s1 · Cilium 1.17.0 · 32 namespaces · 137 workload objects · 74 public hosts · 19 NetPol + 6 CNP · 12 HelmReleases · 57 certs · 15 Velero schedules · 79 PVs (5 Terminating).</p>
-<h2>Drift register (docs vs live, newest wins)</h2>
+<h2 id="drift-register-docs-vs-live-newest-wins">Drift register (docs vs live, newest wins)<a class="pil" href="#drift-register-docs-vs-live-newest-wins">¶</a></h2>
 <ul>
 <li>Velero schedules 5→<strong>15</strong> · trivy-operator zero pods→<strong>deployed 1/1</strong> (scan output unverified) · Kustomizations: no <code>traefik-config</code> · no <code>homepage</code> HelmRelease · worker LAN-reachable at .21 (ProxyJump docs outdated) · firewalld live state unknown (Dec-11 audit: not running).</li>
 </ul>
-<h2>Open items worth watching</h2>
+<h2 id="open-items-worth-watching">Open items worth watching<a class="pil" href="#open-items-worth-watching">¶</a></h2>
 <ol>
 <li>media anime/movies/shows/downloads PVs Terminating 20 days — finish or cancel; 140 TiB LVs held.</li>
 <li>Confirm hypervisor firewalld actually runs.</li>
@@ -61,26 +86,13 @@ footer{color:var(--dim);font-size:.75rem;text-align:center;padding:1.2rem;border
 </ol>
 <!-- openclaw:wiki:generated:end -->
 
-<h2>Related</h2>
-<!-- openclaw:wiki:related:start -->
-<h3>Sources</h3>
-<ul>
-<li><a href="../sources/beckcloud-audit-2026-12-28.md">beckcloud audit 2026 12 28</a></li>
-<li><a href="../sources/readme.md">README</a></li>
-<li><a href="../sources/system-overview.md">system overview</a></li>
-</ul>
-<h3>Related Pages</h3>
-<ul>
-<li><a href="beckcloud-edge-ingress-traefik-tls.md">BeckCloud — Edge \&amp; Ingress (Traefik + TLS)</a></li>
-<li><a href="beckcloud-firewall-rules-all-layers.md">BeckCloud — Firewall Rules (all layers)</a></li>
-<li><a href="beckcloud-gitops-provisioning-workflows.md">BeckCloud — GitOps \&amp; Provisioning Workflows</a></li>
-<li><a href="beckcloud-hosts-physical-topology.md">BeckCloud — Hosts \&amp; Physical Topology</a></li>
-<li><a href="beckcloud-identity-sso-rbac.md">BeckCloud — Identity, SSO \&amp; RBAC</a></li>
-<li><a href="beckcloud-network-security-policies.md">BeckCloud — Network \&amp; Security Policies</a></li>
-<li><a href="beckcloud-network-topology-traffic-paths.md">BeckCloud — Network Topology \&amp; Traffic Paths</a></li>
-<li><a href="beckcloud-service-catalog.md">BeckCloud — Service Catalog</a></li>
-<li><a href="beckcloud-storage-backups.md">BeckCloud — Storage \&amp; Backups</a></li>
-</ul>
-<!-- openclaw:wiki:related:end --></main>
-<footer>Generated by Nova from the OpenClaw wiki vault — not hand-edited. Edit source: wiki_apply → re-run render-wiki.py.</footer>
-</body></html>
+<h2 id="publication-2026-12-28">Publication (2026-12-28)<a class="pil" href="#publication-2026-12-28">¶</a></h2>
+<p>This wiki is published at <strong>wiki.becklab.cloud</strong> — static render served by Deployment <code>webapps/wiki</code> (nginx), gated by <code>sso-admin-chain</code> (beckcloud.admin), TLS <code>webapps/wiki-tls</code>. GitOps source: <code>flux/infrastructure/webapps/wiki/</code> in beck-cloud. Re-render after any wiki change: <code>/var/tmp/wiki-render-venv/bin/python apps-source/scripts/render-wiki.py</code> (venv rebuildable via uv + <code>markdown</code>), then commit + push; configMap hash drives rollout. HTTP-01 renewals work: the solver route out-matches the SSO chain during challenges (proven by first issuance).</p>
+<div class="pager"><a class="next" href="beckcloud-hosts-physical-topology.html"><span class="lbl">Next →</span>Hosts &amp; Physical Topology</a></div>
+<div class="sources"><b>Sources:</b> <a class="chip" href="source-beckcloud-audit-2026-12-28.html">beckcloud audit 2026 12 28<i>internal</i></a><a class="chip" href="https://github.com/yappingboy/beck-cloud/blob/main/README.md">README<i>github</i></a><a class="chip" href="https://github.com/yappingboy/beck-cloud/blob/main/docs/reference/system-overview.md">system-overview<i>github</i></a></div>
+<p class="sources">Pages are generated by Nova from the OpenClaw wiki vault —
+edit at the source (<code>wiki_apply</code>), then re-run
+<code>render-wiki.py</code>. Commit <code>ffd4f8a</code> · 2026-12-29.</p>
+</article></main>
+<aside class="toc"><b>On this page</b><a href="#notes">Notes</a><a href="#summary">Summary</a><a href="#pages">Pages</a><a href="#key-numbers-live-2026-12-28">Key numbers (live 2026-12-28)</a><a href="#drift-register-docs-vs-live-newest-wins">Drift register (docs vs live, newest wins)</a><a href="#open-items-worth-watching">Open items worth watching</a><a href="#publication-2026-12-28">Publication (2026-12-28)</a></aside>
+</div></body></html>
