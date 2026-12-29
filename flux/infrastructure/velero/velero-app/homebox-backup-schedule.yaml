@@ -1,0 +1,27 @@
+# Dedicated tiny backup for the HomeBox inventory (SQLite DB + uploads).
+# Rationale: velero-2 (media schedule, 01:00 UTC) is the nightly velero trap —
+# it never finishes the multi-TiB media volumes, and PodVolumeBackups are
+# sequential, so homebox-config (a few MB) never gets a backup. Proven: zero
+# PVB records ever created for the homebox pod before 2026-12-29.
+# This schedule runs at 00:30 UTC (between identity and the media trap),
+# completes in seconds, and is what you restore from.
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+  name: homebox-inventory
+  namespace: velero
+  labels:
+    app.kubernetes.io/part-of: velero
+    app.kubernetes.io/managed-by: flux
+spec:
+  schedule: "30 0 * * *"
+  ttl: 720h0m0s
+  template:
+    includedNamespaces:
+    - media
+    labelSelector:
+      matchLabels:
+        app: homebox
+    storageLocation: default
+    snapshotVolumes: false
+    defaultVolumesToFsBackup: true

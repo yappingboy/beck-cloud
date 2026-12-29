@@ -86,6 +86,8 @@ kind: Service
 metadata:
   name: homebox
   namespace: media
+  labels:
+    app: homebox
 spec:
   selector:
     app: homebox

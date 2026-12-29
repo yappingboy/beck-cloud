@@ -3,6 +3,8 @@ kind: Certificate
 metadata:
   name: homebox
   namespace: media
+  labels:
+    app: homebox
 spec:
   secretName: homebox-tls
   issuerRef:

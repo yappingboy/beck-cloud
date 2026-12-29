@@ -5,3 +5,4 @@ resources:
   - ingressroute.yaml
   - velero.yaml
   - observability.yaml
+  - homebox-backup-schedule.yaml
