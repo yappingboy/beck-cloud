@@ -1,0 +1,14 @@
+---
+# cert for romm subdomain
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: romm
+  namespace: media
+spec:
+  secretName: romm-tls
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  dnsNames:
+    - romm.becklab.cloud

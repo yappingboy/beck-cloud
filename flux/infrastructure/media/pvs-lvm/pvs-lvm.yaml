@@ -167,3 +167,30 @@ spec:
               values:
                 - ip-192-168-100-11
 # Cache input/output for Tdarr transcode staging (media-cache PVC).
+---
+# RomM library (romm.becklab.cloud). Directory created manually on the
+# worker (the 10-media-datastore playbook referenced above is not in-repo):
+#   sudo mkdir -p /mnt/media/roms/{library,assets}
+#   sudo chown -R 1000:1000 /mnt/media/roms && sudo chmod -R 2775 /mnt/media/roms
+# 2026-12-29. Capacity is informational — shared 45Ti disk, ~5.5Ti free.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: media-roms-lvm
+spec:
+  capacity:
+    storage: 5Ti
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  local:
+    path: /mnt/media/roms
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - ip-192-168-100-11

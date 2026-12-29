@@ -22,4 +22,5 @@ resources:
   - swiparr
   - calibre-web-automated
   - audiobookshelf
+  - romm
 #  - sabnzbd
