@@ -7,6 +7,10 @@ metadata:
     app: homebox
 spec:
   replicas: 1
+  # RWO local-path PVC: rolling update would park the surge pod Pending waiting
+  # for the old pod to release the volume (same deadlock as fdmmonster, see 011f1aa).
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: homebox
@@ -46,7 +50,12 @@ spec:
           protocol: TCP
         volumeMounts:
         - name: config
-          mountPath: /app/data
+          # HomeBox (sysadminsmedia fork) stores its SQLite DB + uploads under
+          # /data (runtime evidence: PID 1 is `/app/api /data/config.yml`).
+          # /app/data was never written to; the DB lived in the container's
+          # ephemeral layer and was lost on every pod recreation. See 2026-12
+          # incident: mountPath fix makes storage actually persistent.
+          mountPath: /data
         startupProbe:
           exec:
             command:
