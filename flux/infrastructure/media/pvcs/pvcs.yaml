@@ -263,7 +263,8 @@ spec:
   storageClassName: local-path
 
 ---
-# RomM — library + assets (saves/states/uploads), subPath-split in the pod
+# RomM — library and assets (saves/states/uploads) as separate claims.
+# Single claim + two subPath volumes wedged kubelet with local PVs (see pvs-lvm.yaml).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -274,6 +275,20 @@ spec:
     - ReadWriteMany
   storageClassName: ""       # static binding — matches media-roms-lvm PV
   volumeName: media-roms-lvm
+  resources:
+    requests:
+      storage: 5Ti
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: media-roms-assets
+  namespace: media
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""       # static binding — matches media-roms-assets-lvm PV
+  volumeName: media-roms-assets-lvm
   resources:
     requests:
       storage: 5Ti

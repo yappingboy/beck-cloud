@@ -10,8 +10,9 @@
 #   - s6-overlay drops root→app uid internally, so no `capabilities: drop ALL`
 #     (needs SETUID/SETGID/CHOWN/FOWNER; crafty-controller precedent).
 #
-# Storage: media-roms PVC (LVM RWX /mnt/media/roms) split by subPath:
-#   library → /romm/library   assets → /romm/assets (saves/states/uploads)
+# Storage: two LVM RWX claims on /mnt/media/roms (worker-1), one per mount
+# (media-roms → library, media-roms-assets → assets). No subPath — two subPath
+# volumes sharing one local PV deadlock kubelet's volume manager (2026-12-29).
 # Small dirs stay on local-path like the rest of the media config volumes.
 #
 # First start: web UI shows a Setup Wizard — first account becomes Admin.
@@ -110,10 +111,8 @@ spec:
           volumeMounts:
             - name: library
               mountPath: /romm/library
-              subPath: library
             - name: assets
               mountPath: /romm/assets
-              subPath: assets
             - name: resources
               mountPath: /romm/resources
             - name: config
@@ -126,7 +125,7 @@ spec:
             claimName: media-roms
         - name: assets
           persistentVolumeClaim:
-            claimName: media-roms
+            claimName: media-roms-assets
         - name: resources
           persistentVolumeClaim:
             claimName: romm-resources
