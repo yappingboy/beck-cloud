@@ -16,6 +16,7 @@ metadata:
 spec:
   schedule: "30 0 * * *"
   template:
+    ttl: 720h0m0s
     includedNamespaces:
     - media
     labelSelector:
