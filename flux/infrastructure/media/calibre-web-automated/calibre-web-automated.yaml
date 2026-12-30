@@ -116,6 +116,11 @@ spec:
   routes:
   - match: Host(`books.becklab.cloud`) && (PathPrefix(`/opds`) || PathPrefix(`/read`) || PathPrefix(`/serve`) || PathPrefix(`/download`) || PathPrefix(`/display`) || PathPrefix(`/images`) || PathPrefix(`/sync`))
     middlewares:
+      # cwa-csp-override BEFORE security-headers: first-listed is outermost and its CSP wins.
+      # The EPUB reader (/read) ships inline bootstrap scripts + blob iframes; plain
+      # security-headers CSP broke book loading. See middlewares.yaml cwa-csp-override.
+      - name: cwa-csp-override
+        namespace: traefik
       - name: security-headers
         namespace: traefik
     kind: Rule
@@ -128,6 +133,8 @@ spec:
     - name: calibre-web-automated
       port: 8083
     middlewares:
+    - name: cwa-csp-override
+      namespace: traefik
     - name: security-headers
       namespace: traefik
     - name: sso-media-chain

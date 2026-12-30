@@ -91,6 +91,24 @@ spec:
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
+  name: cwa-csp-override
+  namespace: traefik
+spec:
+  headers:
+    customResponseHeaders:
+      # Calibre-Web-Automated needs more than inline-script-csp-override: the built-in EPUB
+      # reader (books.becklab.cloud) bootstraps with 5 inline <script> blocks, compiles
+      # underscore templates at runtime (new Function => needs 'unsafe-eval'), and epub.js
+      # renders sections through blob: iframes/workers. security-headers' script-src 'self'
+      # silently blocked the whole reader (books "never load", no server-side errors).
+      # Same convention as inline-script-csp-override: list BEFORE security-headers on the
+      # route (first-listed middleware is outermost, writes last). Guardrails from
+      # security-headers (frame-ancestors/base-uri/form-action/object-src) preserved.
+      Content-Security-Policy: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
   name: oc-csp-override
   namespace: traefik
 spec:
