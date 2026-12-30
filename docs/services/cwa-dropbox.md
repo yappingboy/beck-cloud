@@ -8,15 +8,18 @@ links make huge browser uploads fragile; dropbox ingest skips HTTP entirely).
 
 ## What it is
 
-- `lscr.io/linuxserver/samba` Deployment in `media`, pinned to
+- `dperson/samba` Deployment in `media`, pinned to
   `ip-192-168-100-11` (same node as CWA — `media-books` PV is node-local).
+  Stateless image (shares declared via args); `USERID/GROUPID=1000` map the
+  samba default user onto CWA's uid/gid so guest-dropped files land owned
+  1000:1000. (`lscr.io/linuxserver/samba` is retired upstream.)
 - `hostNetwork: true` on **445**: Windows/macOS SMB clients refuse non-445
   ports, so NodePort is not an option. 445/139 verified free on the node.
 - Share `cwa-dropbox` → media-books PVC `subPath .cwa-ingest` → `/data`.
   This is the exact directory mounted at `/cwa-book-ingest` in the
   `calibre-web-automated` pod; its inotify watcher imports anything dropped.
-- Custom `smb.conf` via ConfigMap mounted over `/config/samba/smb.conf`.
-  Config PVC: `cwa-dropbox-config` (local-path).
+- Custom share config via Deployment args (`-s "cwa-dropbox;/data;yes;no;yes"`).
+  No config PVC — image is stateless while guest-only.
 
 ## Access (LAN)
 
@@ -33,9 +36,10 @@ unless `pdf` is in `auto_convert_ignored_formats`).
 
 - Reachable by anything routable to the node's 445. Acceptable for the
   trusted LAN segments; if the node NICs ever gain untrusted reach, gate 445
-  at the firewall or convert the share to authenticated (add a samba user
-  with `kubectl exec deploy/cwa-dropbox -- smbpasswd -a abc` — persists on
-  the config PVC — then set `guest ok = no` in the ConfigMap).
+  at the firewall or convert the share to authenticated: add `-u
+  "<name>;<pass>;1000"` args (uid 1000 keeps file ownership correct) and
+  flip the share's guest field to `no` plus a users list — keep the password
+  out of git (sealed secret / manifests decision needed).
 - Windows 11 can block guest SMB by default ("insecure guest logons"); if
   that bites, either flip the client policy or use the authenticated route
   above.

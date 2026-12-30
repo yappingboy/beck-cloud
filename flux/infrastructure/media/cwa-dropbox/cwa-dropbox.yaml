@@ -5,61 +5,16 @@
 # hostNetwork on 445 because Windows/macOS SMB clients hardcode port 445 —
 # NodePort (e.g. 30445) is unreachable to them. Same node as CWA because the
 # media-books PV is a hostPath/local PV pinned to ip-192-168-100-11.
-# Guest access is intentional: LAN-only, single writable directory, no read
-# access to the library itself. Files dropped here are auto-ingested by CWA
-# (subject to its auto-convert policy — see calibre-web-automated-ingest).
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: cwa-dropbox-config
-  namespace: media
-  labels:
-    app: cwa-dropbox
-spec:
-  accessModes:
-    - ReadWriteOnce
-  storageClassName: local-path
-  resources:
-    requests:
-      storage: 1Gi
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: cwa-dropbox-smb-conf
-  namespace: media
-  labels:
-    app: cwa-dropbox
-data:
-  smb.conf: |
-    [global]
-       server string = BeckCloud CWA Dropbox
-       workgroup = WORKGROUP
-       dns proxy = no
-       log file = /config/log/smbd.%m
-       max log size = 1000
-       server min protocol = SMB2
-       # Guest write-only-style share: unknown/blank credentials map to guest.
-       map to guest = Bad User
-       guest account = abc
-       # macOS niceties (Apple SMB extensions); harmless for others.
-       fruit:aapl = yes
-
-    [cwa-dropbox]
-       comment = Calibre-Web ingest dropbox - files auto-import into the library
-       path = /data
-       browseable = yes
-       read only = no
-       guest ok = yes
-       force user = abc
-       create mask = 0664
-       directory mask = 0775
-       force create mode = 0664
-       force directory mode = 0775
-       vfs objects = catia fruit streams_xattr
-       fruit:metadata = stream
-       fruit:encoding = native
----
+#
+# Image: dperson/samba — declarative args, guest-friendly, no passdb state,
+# so no config PVC needed. USERID/GROUPID=1000 map the samba server's default
+# user onto CWA's uid/gid (dir .cwa-ingest is 1000:1000) so guest-dropped
+# files land readable/removable by the app. Guest write access is intentional:
+# LAN-only, single ingest directory, no read access to the library itself.
+# lscr.io/linuxserver/samba is retired (ghcr 403) — do not "modernize" to it.
+#
+# Share arg format: "<name>;<path>;[browse];[readonly];[guest];[users]..."
+#   → cwa-dropbox at /data, browseable, writable, guest allowed.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -89,7 +44,10 @@ spec:
           type: RuntimeDefault
       containers:
         - name: samba
-          image: lscr.io/linuxserver/samba:latest
+          image: dperson/samba:latest
+          args:
+            - "-s"
+            - "cwa-dropbox;/data;yes;no;yes"
           resources:
             requests:
               cpu: 50m
@@ -98,30 +56,16 @@ spec:
               cpu: 1000m
               memory: 512Mi
           env:
-            - name: PUID
+            - name: USERID
               value: "1000"
-            - name: PGID
+            - name: GROUPID
               value: "1000"
-            - name: TZ
-              value: America/Los_Angeles
           volumeMounts:
-            - name: config
-              mountPath: /config
             # The exact directory CWA's inotify watcher monitors.
             - name: media-books
               mountPath: /data
               subPath: .cwa-ingest
-            # Custom share config wins over the container default.
-            - name: smb-conf
-              mountPath: /config/samba/smb.conf
-              subPath: smb.conf
       volumes:
-        - name: config
-          persistentVolumeClaim:
-            claimName: cwa-dropbox-config
         - name: media-books
           persistentVolumeClaim:
             claimName: media-books
-        - name: smb-conf
-          configMap:
-            name: cwa-dropbox-smb-conf
