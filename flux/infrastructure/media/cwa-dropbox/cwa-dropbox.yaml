@@ -1,0 +1,127 @@
+# Samba sidecar exposing the Calibre-Web-Automated ingest dropbox
+# (/cwa-book-ingest → media-books PVC subPath .cwa-ingest) as an SMB share
+# on the LAN, so books can be dropped from a desktop without the web UI.
+#
+# hostNetwork on 445 because Windows/macOS SMB clients hardcode port 445 —
+# NodePort (e.g. 30445) is unreachable to them. Same node as CWA because the
+# media-books PV is a hostPath/local PV pinned to ip-192-168-100-11.
+# Guest access is intentional: LAN-only, single writable directory, no read
+# access to the library itself. Files dropped here are auto-ingested by CWA
+# (subject to its auto-convert policy — see calibre-web-automated-ingest).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cwa-dropbox-config
+  namespace: media
+  labels:
+    app: cwa-dropbox
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cwa-dropbox-smb-conf
+  namespace: media
+  labels:
+    app: cwa-dropbox
+data:
+  smb.conf: |
+    [global]
+       server string = BeckCloud CWA Dropbox
+       workgroup = WORKGROUP
+       dns proxy = no
+       log file = /config/log/smbd.%m
+       max log size = 1000
+       server min protocol = SMB2
+       # Guest write-only-style share: unknown/blank credentials map to guest.
+       map to guest = Bad User
+       guest account = abc
+       # macOS niceties (Apple SMB extensions); harmless for others.
+       fruit:aapl = yes
+
+    [cwa-dropbox]
+       comment = Calibre-Web ingest dropbox - files auto-import into the library
+       path = /data
+       browseable = yes
+       read only = no
+       guest ok = yes
+       force user = abc
+       create mask = 0664
+       directory mask = 0775
+       force create mode = 0664
+       force directory mode = 0775
+       vfs objects = catia fruit streams_xattr
+       fruit:metadata = stream
+       fruit:encoding = native
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cwa-dropbox
+  namespace: media
+  labels:
+    app: cwa-dropbox
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cwa-dropbox
+  template:
+    metadata:
+      labels:
+        app: cwa-dropbox
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: ip-192-168-100-11
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      securityContext:
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: samba
+          image: lscr.io/linuxserver/samba:latest
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 1000m
+              memory: 512Mi
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: America/Los_Angeles
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            # The exact directory CWA's inotify watcher monitors.
+            - name: media-books
+              mountPath: /data
+              subPath: .cwa-ingest
+            # Custom share config wins over the container default.
+            - name: smb-conf
+              mountPath: /config/samba/smb.conf
+              subPath: smb.conf
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: cwa-dropbox-config
+        - name: media-books
+          persistentVolumeClaim:
+            claimName: media-books
+        - name: smb-conf
+          configMap:
+            name: cwa-dropbox-smb-conf

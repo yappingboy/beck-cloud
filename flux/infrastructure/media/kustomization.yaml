@@ -21,6 +21,7 @@ resources:
   - spotweb
   - swiparr
   - calibre-web-automated
+  - cwa-dropbox   # SMB share onto CWA's .cwa-ingest dropbox (hostNetwork :445)
   - audiobookshelf
   - romm
 #  - sabnzbd
