@@ -68,6 +68,7 @@ const doc = {
   title: '',
   getElementById(id) { return els[id] || (els[id] = makeEl('div')); },
   createElement(tag) { return makeEl(tag); },
+  createTextNode(txt) { const el = makeEl('#text'); el.textContent = txt; return el; },
   querySelectorAll() { return []; },
   addEventListener() {},
   body: makeEl('body')
@@ -105,7 +106,7 @@ Object.assign(globalThis, {
 const KS = require(pub('core.js'));
 globalThis.KS = KS; // UMD would set this in browsers; keep identical for siblings
 t('boot browser scripts with no pattern (null-guard path)', () => {
-  const files = ['core.js', 'knop.js', 'shaping.js', 'templates.js', 'customtpl.js', 'slicer.js', 'ami.js', 'stamps.js', 'patterns.js', 'app.js'];
+  const files = ['core.js', 'knop.js', 'shaping.js', 'templates.js', 'customtpl.js', 'slicer.js', 'ami.js', 'stamps.js', 'patterns.js', 'inventory.js', 'app.js'];
   // strip 'use strict' so top-level vars/functions land on globalThis for probes
   for (const f of files) (0, eval)(readFileSync(pub(f), 'utf8').replace("'use strict';", ''));
   if (typeof globalThis.setTab !== 'function') throw new Error('app.js did not boot (no setTab global)');
@@ -118,7 +119,9 @@ t('index.html ids referenced by app.js all exist', () => {
     'dispSymbol', 'dispBoth', 'dispColor', 'dispKnit', 'dispHint',
     'btnFlipH', 'btnFlipV', 'btnRotL', 'btnRotR', 'tRuler', 'btnReal', 'unitSel', 'pSizeHint', 'btnPrint',
     'btnTrackPrev', 'btnTrackNext', 'trackLbl', 'btnRound', 'btnKnit',
-    'knitPanel', 'knCv', 'knInfo', 'knX', 'knY', 'knClose', 'knSwatch', 'knBeanie', 'knSweater', 'knMitten'];
+    'knitPanel', 'knCv', 'knInfo', 'knX', 'knY', 'knClose', 'knSwatch', 'knBeanie', 'knSweater', 'knMitten',
+    'stash', 'toolsinv', 'ySearch', 'yStatus', 'yHideEmpty', 'btnNewYarn', 'yCsv', 'yJson', 'yStats', 'yForm', 'yTable', 'yEmpty',
+    'tSearch', 'tKind', 'tCond', 'btnNewTool', 'tCsv', 'tJson', 'tStats', 'tForm', 'tTable', 'tEmpty'];
   for (const id of need) if (!html.includes('id="' + id + '"')) throw new Error('missing #' + id);
 });
 
@@ -273,6 +276,45 @@ t('knop: knitwear preview renders through stub canvas', () => {
 t('knop: print sheet html builds from live pattern', () => {
   const html = globalThis.KS.knop.printSheetHTML(globalThis.S.pat, { unit: 'cm' });
   if (html.indexOf('<svg') < 0) throw new Error('no svg in print sheet');
+});
+
+/* ---------- inventory tabs ---------- */
+t('inventory: stash table renders head + rows from engine columns', () => {
+  const it = globalThis.KS.inv.blank('yarn', 'Merino Classic');
+  it.id = 'merino-classic'; it.brand = 'Malabrigo'; it.hex = '#c0392b';
+  it.qty = 2; it.skeinMeters = 192;
+  globalThis.IV.yarn.items = [it];
+  els.yStatus.value = '';
+  globalThis.invRender('yarn');
+  const host = els.yTable;
+  if (host.children.length !== 2) throw new Error('head + 1 row, got ' + host.children.length);
+  if (String(els.yStats.textContent).indexOf('1 entries') < 0) throw new Error('stats line: ' + els.yStats.textContent);
+});
+t('inventory: add-yarn form builds from fields, prefills, and reads back', () => {
+  globalThis.invOpenForm('yarn', 'merino-classic');
+  if (!globalThis.IV.yarn.formReady) throw new Error('form not built');
+  const inputs = globalThis.IV.yarn.inputs;
+  if (inputs.brand.value !== 'Malabrigo') throw new Error('brand prefill: ' + inputs.brand.value);
+  if (String(inputs.qty.value) !== '2') throw new Error('qty prefill: ' + inputs.qty.value);
+  inputs.name.value = 'Merino Classic'; inputs.qty.value = '5'; inputs.tags.value = 'sock, gift';
+  const data = globalThis.invReadForm('yarn');
+  if (data.qty !== 5 || data.tags.join(',') !== 'sock,gift') throw new Error('readback: ' + JSON.stringify(data));
+  globalThis.invCloseForm('yarn');
+});
+t('inventory: tool shelf renders with loan column, filters apply', () => {
+  const t1 = globalThis.KS.inv.blank('tool', 'Takumi Lace');
+  t1.id = 'takumi'; t1.kind = 'crochet'; t1.sizeMm = 0.6; t1.loaned = true; t1.lender = 'Amy';
+  const t2 = globalThis.KS.inv.blank('tool', 'Circular 4mm');
+  t2.id = 'circ4'; t2.kind = 'needle-cn'; t2.qty = 2;
+  globalThis.IV.tool.items = [t1, t2];
+  els.tKind.value = ''; els.tCond.value = '';
+  globalThis.invRender('tool');
+  if (els.tTable.children.length !== 3) throw new Error('head + 2 rows, got ' + els.tTable.children.length);
+  els.tKind.value = 'needle-cn';
+  globalThis.invRender('tool');
+  if (els.tTable.children.length !== 2) throw new Error('kind filter: ' + els.tTable.children.length);
+  els.tKind.value = '';
+  if (globalThis.invStatsLine("tool", globalThis.IV.tool.items).indexOf('1 loaned out') < 0) throw new Error('loaned stat');
 });
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

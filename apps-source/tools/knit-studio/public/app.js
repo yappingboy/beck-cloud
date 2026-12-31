@@ -409,6 +409,8 @@ function setTab(t) {
   $('conv').classList.toggle('hidden', t !== 'conv');
   $('shape').classList.toggle('hidden', t !== 'shape');
   $('proj').classList.toggle('hidden', t !== 'proj');
+  $('stash').classList.toggle('hidden', t !== 'stash');
+  $('toolsinv').classList.toggle('hidden', t !== 'tools');
   $('tpl').classList.toggle('hidden', t !== 'tpl');
   $('cam').classList.toggle('hidden', t !== 'cam');
   $('ami').classList.toggle('hidden', t !== 'ami');
@@ -418,6 +420,8 @@ function setTab(t) {
   $('side').classList.toggle('hidden', t !== 'edit' && t !== 'view');
   if (t === 'lib') loadLib();
   if (t === 'proj') loadProjects();
+  if (t === 'stash') invLoad('yarn');
+  if (t === 'tools') invLoad('tool');
   if (t === 'tpl') renderTpl();
   if (t === 'cam') camDraw();
   if (t === 'ami') renderAmi();
@@ -3438,10 +3442,328 @@ function bindPatUI() {
   };
 }
 
+/* ---------- inventory (Stash + Tools) ---------- */
+var IV = {
+  yarn: {
+    items: [], editId: null, formReady: false, inputs: {}, formTitle: null,
+    ui: {
+      search: 'ySearch', f1: 'yStatus', f1ph: 'all statuses', hideEmpty: 'yHideEmpty',
+      stats: 'yStats', form: 'yForm', table: 'yTable', empty: 'yEmpty',
+      add: 'btnNewYarn', csv: 'yCsv', json: 'yJson', file: 'knit-studio-yarns'
+    }
+  },
+  tool: {
+    items: [], editId: null, formReady: false, inputs: {}, formTitle: null,
+    ui: {
+      search: 'tSearch', f1: 'tKind', f1ph: 'all kinds', f2: 'tCond', f2ph: 'any condition',
+      stats: 'tStats', form: 'tForm', table: 'tTable', empty: 'tEmpty',
+      add: 'btnNewTool', csv: 'tCsv', json: 'tJson', file: 'knit-studio-tools'
+    }
+  }
+};
+
+function invPath(k, id) {
+  return KS.inv.kind(k).endpoint + (id ? '/' + encodeURIComponent(id) : '');
+}
+
+function invLoad(k) {
+  api('GET', invPath(k)).then(function (j) {
+    IV[k].items = (k === 'yarn' ? j.yarns : j.tools) || [];
+    invRender(k);
+  }).catch(function (e) { status('Inventory: ' + e.message, true); });
+}
+
+function invFilter(k) {
+  var u = IV[k].ui, f = { q: $(u.search).value };
+  if (u.f1) f[k === 'yarn' ? 'status' : 'kind'] = $(u.f1).value;
+  if (u.f2) f.condition = $(u.f2).value;
+  if (u.hideEmpty) f.hideEmpty = $(u.hideEmpty).checked;
+  return f;
+}
+
+function invStatsLine(k, all) {
+  var s = KS.inv.stats(k, all);
+  if (k === 'yarn') {
+    var m = s.meters >= 1000 ? (s.meters / 1000).toFixed(1) + ' km' : s.meters + ' m';
+    return s.entries + ' entries \u00b7 ' + s.skeins + ' units \u00b7 ' + m + ' on hand \u00b7 ' +
+      (s.grams ? Math.round(s.grams / 1000 * 10) / 10 + ' kg \u00b7 ' : '') +
+      '~$' + s.value + ' \u00b7 ' + s.depleted + ' depleted';
+  }
+  return s.entries + ' entries \u00b7 ' + s.units + ' items \u00b7 ' + s.loaned + ' loaned out' +
+    (s.repair ? ' \u00b7 ' + s.repair + ' need repair' : '') +
+    (s.retired ? ' \u00b7 ' + s.retired + ' retired' : '');
+}
+
+function invRender(k) {
+  var u = IV[k].ui, st = IV[k];
+  var items = KS.inv.visible(k, st.items, invFilter(k));
+  $(u.stats).textContent = invStatsLine(k, st.items);
+  var host = $(u.table);
+  host.innerHTML = '';
+  host.classList.toggle('hidden', st.items.length === 0);
+  $(u.empty).classList.toggle('hidden', items.length > 0 || st.editId !== null);
+  var cols = KS.inv.columns(k);
+  var tpl = cols.map(function (c) { return c.w || 'auto'; }).join(' ') + ' 60px';
+  var head = document.createElement('div');
+  head.className = 'inv-row inv-head';
+  head.style.gridTemplateColumns = tpl;
+  cols.forEach(function (c) {
+    var d = document.createElement('div');
+    d.className = 'inv-cell'; d.textContent = c.label;
+    head.appendChild(d);
+  });
+  head.appendChild(document.createElement('div'));
+  host.appendChild(head);
+  items.forEach(function (it) { host.appendChild(invRow(k, it, cols, tpl)); });
+}
+
+function invRow(k, it, cols, tpl) {
+  var row = document.createElement('div');
+  row.className = 'inv-row' + ((it.qty || 0) === 0 ? ' inv-dim' : '');
+  row.style.gridTemplateColumns = tpl;
+  cols.forEach(function (c) {
+    var cell = document.createElement('div');
+    cell.className = 'inv-cell';
+    if (c.render === 'swatch') {
+      var sw = document.createElement('span');
+      sw.className = 'inv-swatch';
+      if (it.hex) sw.style.background = it.hex;
+      sw.title = [it.colorway, it.hex].filter(Boolean).join(' ');
+      cell.appendChild(sw);
+    } else if (c.render === 'qty') {
+      var box = document.createElement('div');
+      box.className = 'inv-qty';
+      var minus = document.createElement('button'); minus.textContent = '\u2212'; minus.title = 'one less';
+      var val = document.createElement('span'); val.textContent = it.qty || 0;
+      var plus = document.createElement('button'); plus.textContent = '+'; plus.title = 'one more';
+      minus.onclick = function () { invPatch(k, it.id, 'qty', Math.max(0, (it.qty || 0) - 1)); };
+      plus.onclick = function () { invPatch(k, it.id, 'qty', (it.qty || 0) + 1); };
+      box.appendChild(minus); box.appendChild(val); box.appendChild(plus);
+      cell.appendChild(box);
+    } else if (c.render === 'select') {
+      var sel = document.createElement('select');
+      c.options.forEach(function (o) {
+        var op = document.createElement('option');
+        op.value = o; op.textContent = o;
+        sel.appendChild(op);
+      });
+      sel.value = it[c.key] || c.options[0];
+      sel.onchange = function () { invPatch(k, it.id, c.key, sel.value); };
+      cell.appendChild(sel);
+    } else if (c.render === 'loan') {
+      var box2 = document.createElement('div');
+      box2.className = 'inv-loan';
+      var chk = document.createElement('input');
+      chk.type = 'checkbox'; chk.checked = !!it.loaned;
+      chk.onchange = function () {
+        var lender = it.lender || '';
+        if (chk.checked && !lender) lender = prompt('Who borrowed it?', '') || '';
+        invPatch2(k, it.id, { loaned: chk.checked, lender: chk.checked ? lender : '' });
+      };
+      box2.appendChild(chk);
+      if (it.loaned && it.lender) {
+        var who = document.createElement('span');
+        who.className = 'who'; who.textContent = it.lender; who.title = 'out with ' + it.lender;
+        box2.appendChild(who);
+      }
+      cell.appendChild(box2);
+    } else {
+      cell.textContent = c.get ? (c.get(it) || '') : '';
+      cell.title = cell.textContent;
+    }
+    row.appendChild(cell);
+  });
+  var acts = document.createElement('div');
+  acts.className = 'inv-cell inv-acts-cell';
+  var edit = document.createElement('button');
+  edit.textContent = '\u270e'; edit.title = 'edit all fields';
+  edit.onclick = function () { invOpenForm(k, it.id); };
+  var del = document.createElement('button');
+  del.textContent = '\u2715'; del.title = 'delete'; del.className = 'danger';
+  del.onclick = function () { invDelete(k, it.id); };
+  acts.appendChild(edit); acts.appendChild(del);
+  row.appendChild(acts);
+  return row;
+}
+
+function invItem(k, id) {
+  for (var i = 0; i < IV[k].items.length; i++) if (IV[k].items[i].id === id) return IV[k].items[i];
+  return null;
+}
+
+function invPatch(k, id, key, val) { invPatch2(k, id, (function () { var o = {}; o[key] = val; return o; })()); }
+
+function invPatch2(k, id, changes) {
+  var it = invItem(k, id);
+  if (!it) return;
+  var body = JSON.parse(JSON.stringify(it));
+  for (var key in changes) body[key] = changes[key];
+  api('PUT', invPath(k, id), body).then(function (saved) {
+    var i = IV[k].items.indexOf(it);
+    if (i >= 0) IV[k].items[i] = saved;
+    invRender(k);
+  }).catch(function (e) { status('Save failed: ' + e.message, true); invLoad(k); });
+}
+
+function invDelete(k, id) {
+  if (!confirm('Delete "' + id + '" from the inventory? Cannot be undone.')) return;
+  api('DELETE', invPath(k, id)).then(function () {
+    if (IV[k].editId === id) invCloseForm(k);
+    invLoad(k);
+    status('Deleted "' + id + '".');
+  }).catch(function (e) { status(e.message, true); });
+}
+
+function invBuildForm(k) {
+  var u = IV[k].ui, host = $(u.form);
+  host.innerHTML = '';
+  var h = document.createElement('h3');
+  IV[k].formTitle = h;
+  var grid = document.createElement('div');
+  grid.className = 'inv-form-grid';
+  IV[k].inputs = {};
+  KS.inv.fields(k).forEach(function (f) {
+    var el, lab;
+    if (f.type === 'check') {
+      lab = document.createElement('label');
+      lab.className = 'checkrow';
+      el = document.createElement('input'); el.type = 'checkbox';
+      lab.appendChild(el);
+      lab.appendChild(document.createTextNode(f.label));
+    } else {
+      lab = document.createElement('label');
+      lab.appendChild(document.createTextNode(f.label));
+      if (f.type === 'select') {
+        el = document.createElement('select');
+        var none = document.createElement('option');
+        none.value = ''; none.textContent = '\u2014';
+        el.appendChild(none);
+        f.options.forEach(function (o) {
+          var op = document.createElement('option');
+          op.value = o; op.textContent = (f.labels && f.labels[o]) || o;
+          el.appendChild(op);
+        });
+      } else if (f.type === 'area') {
+        el = document.createElement('textarea'); el.rows = 2;
+      } else {
+        el = document.createElement('input');
+        el.type = f.type === 'tags' ? 'text' : f.type;
+        if (f.type === 'tags') el.placeholder = 'comma,separated';
+        else if (f.ph) el.placeholder = f.ph;
+        if (f.min !== undefined) el.min = f.min;
+        if (f.max !== undefined && f.type !== 'area') el.max = f.max;
+        if (f.step !== undefined) el.step = f.step;
+      }
+      lab.appendChild(el);
+    }
+    if (f.type === 'area' || f.type === 'tags') lab.className = (lab.className ? lab.className + ' ' : '') + 'wide';
+    IV[k].inputs[f.key] = el;
+    grid.appendChild(lab);
+  });
+  var btns = document.createElement('div');
+  btns.className = 'inv-form-actions';
+  var save = document.createElement('button');
+  save.className = 'primary'; save.textContent = 'Save';
+  var cancel = document.createElement('button');
+  cancel.className = 'secondary'; cancel.textContent = 'Cancel';
+  btns.appendChild(save); btns.appendChild(cancel);
+  host.appendChild(h); host.appendChild(grid); host.appendChild(btns);
+  save.onclick = function () { invSubmit(k); };
+  cancel.onclick = function () { invCloseForm(k); };
+  IV[k].formReady = true;
+}
+
+function invOpenForm(k, id) {
+  if (!IV[k].formReady) invBuildForm(k);
+  var kd = KS.inv.kind(k);
+  IV[k].editId = id;
+  var it = id ? JSON.parse(JSON.stringify(invItem(k, id) || kd.blank(''))) : kd.blank('');
+  IV[k].formTitle.textContent = id ? 'Edit: ' + (it.name || id) : (k === 'yarn' ? 'Add yarn' : 'Add tool');
+  KS.inv.fields(k).forEach(function (f) {
+    var el = IV[k].inputs[f.key];
+    if (f.type === 'check') el.checked = !!it[f.key];
+    else if (f.type === 'tags') el.value = (it[f.key] || []).join(', ');
+    else el.value = it[f.key] === null || it[f.key] === undefined ? '' : it[f.key];
+  });
+  $(IV[k].ui.form).classList.remove('hidden');
+}
+
+function invCloseForm(k) {
+  IV[k].editId = null;
+  $(IV[k].ui.form).classList.add('hidden');
+  invRender(k);
+}
+
+function invReadForm(k) {
+  var out = { format: KS.inv.kind(k).format };
+  KS.inv.fields(k).forEach(function (f) {
+    var el = IV[k].inputs[f.key];
+    if (f.type === 'check') out[f.key] = !!el.checked;
+    else if (f.type === 'number') out[f.key] = String(el.value).trim() === '' ? null : Number(el.value);
+    else if (f.type === 'tags') out[f.key] = String(el.value).split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    else out[f.key] = el.value;
+  });
+  return out;
+}
+
+function invSubmit(k) {
+  var data = invReadForm(k);
+  try { KS.inv.validate(k, data); } catch (e) { status(e.message, true); return; }
+  if (!String(data.name || '').trim()) { status('Give it a name first.', true); return; }
+  var base = k === 'yarn'
+    ? [data.brand, data.name, data.colorway].filter(Boolean).join(' ')
+    : [data.name, data.sizeLabel || data.sizeMm].filter(Boolean).join(' ');
+  var id = IV[k].editId || KS.inv.uniqueId(IV[k].items, base);
+  api('PUT', invPath(k, id), data).then(function (saved) {
+    invCloseForm(k);
+    invLoad(k);
+    status('Saved "' + saved.name + '" to the ' + (k === 'yarn' ? 'stash' : 'tool shelf') + '.');
+  }).catch(function (e) { status('Save failed: ' + e.message, true); });
+}
+
+function invCsv(k) {
+  if (!IV[k].items.length) { status('Nothing to export yet.', true); return; }
+  download(IV[k].ui.file + '.csv', KS.inv.toCsv(k, IV[k].items), 'text/csv');
+}
+
+function invJson(k) {
+  if (!IV[k].items.length) { status('Nothing to export yet.', true); return; }
+  download(IV[k].ui.file + '.json', JSON.stringify(IV[k].items, null, 1), 'application/json');
+}
+
+function invPopulate(selId, firstLabel, values, labels) {
+  var sel = $(selId);
+  values.forEach(function (v) {
+    var op = document.createElement('option');
+    op.value = v; op.textContent = (labels && labels[v]) || v;
+    sel.appendChild(op);
+  });
+}
+
+function bindInvUI(k) {
+  var u = IV[k].ui;
+  $(u.search).oninput = function () { invRender(k); };
+  $(u.add).onclick = function () { invOpenForm(k, null); };
+  $(u.csv).onclick = function () { invCsv(k); };
+  $(u.json).onclick = function () { invJson(k); };
+  if (k === 'yarn') {
+    invPopulate(u.f1, 'all statuses', KS.inv.YARN_STATUSES);
+    $(u.f1).onchange = function () { invRender(k); };
+    $(u.hideEmpty).onchange = function () { invRender(k); };
+  } else {
+    invPopulate(u.f1, 'all kinds', KS.inv.TOOL_KINDS, KS.inv.TOOL_KIND_LABELS);
+    invPopulate(u.f2, 'any condition', KS.inv.TOOL_CONDITIONS);
+    $(u.f1).onchange = function () { invRender(k); };
+    $(u.f2).onchange = function () { invRender(k); };
+  }
+}
+
 bindCamUI();
 bindAmiUI();
 bindStampUI();
 bindPatUI();
+bindInvUI('yarn');
+bindInvUI('tool');
 
 setTab('lib');
 draw();

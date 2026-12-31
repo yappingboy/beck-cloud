@@ -37,11 +37,16 @@ tools/knit-studio/
 │   ├── customtpl.js # user-defined templates + storage (UMD: KS.customTpl)
 │   ├── stamps.js    # pixel-art stamps: grid model, transforms, composite (UMD: KS.stamps)
 │   ├── patterns.js  # repeat generators: colorwork + stitch fills (UMD: KS.patterns)
+│   ├── inventory.js # yarn + tool inventory: formats, validation, stats,
+│   │                #   table/form field descriptors, CSV (UMD: KS.inv)
 │   ├── slicer.js    # S2S/CAM slicer
 │   ├── ami.js       # amigurumi round parser
 │   └── app.js       # UI wiring
 ├── library/         # pattern storage: one JSON file per pattern, <id>.json
-│   └── index.json is NOT used — listing scans the dir
+│   ├── projects/    # projects (same dir idiom, under the library volume)
+│   ├── yarns/       # yarn inventory items (dir under the library volume)
+│   └── tools/       # tool inventory items (dir under the library volume)
+│   index.json is NOT used — listing scans the dir
 └── scripts/
     ├── selftest.mjs           # core model/transforms/exports
     ├── selftest-shaping.mjs   # shaping engine
@@ -53,6 +58,7 @@ tools/knit-studio/
     ├── selftest-patterns.mjs  # patterning tools
     ├── selftest-profiles.mjs  # stitch profiles + step checklist engine
     ├── selftest-knop.mjs      # Knithub-style ops + display layer
+    ├── selftest-inventory.mjs # yarn + tool inventory engine + live server CRUD
     └── uismoke.mjs            # stub-DOM boot of app.js + profile/checklist/UI probes
 ```
 
@@ -423,6 +429,34 @@ edgeApply`, `dispFor(mode, profile)`, `drawTracker/drawSel/drawRuler`,
 renderKnitwear`. `core.renderChart` gained an optional `view.dispCell` hook —
 symbol rendering stays byte-identical when it is absent.
 
+## Yarn stash & tool shelf (inventory)
+
+Two inventory tabs, one engine (`public/inventory.js`, `KS.inv`). Field
+descriptors per kind drive the edit form, table columns, CSV export and
+validation — a field is defined once. Server stores one JSON file per item,
+atomic-write like patterns.
+
+**Yarn** `knit-studio-yarn/1` — brand/line/colorway + hex swatch, fiber,
+weight (`lace`→`jumbo`), unit (`skein|hank|ball|cone|bobbin|set`), qty,
+grams/meters per unit, needle mm, dye lot, location, status
+(`stash|project|depleted|gifted|swapped`), project link, source/price/
+currency/purchase date, tags, notes. Normalizing rules: enums land on
+defaults instead of guessing, hex lowercases or drops, tags dedupe/lower/
+cap at 20, qty clamps to `0..99999`, dates must be `YYYY-MM-DD` with sane
+month/day. A stash entry zeroed out flips `stash`→`depleted` (an empty
+stash is a memory; gifted/swapped stays as said). Stats: units, meters and
+grams on hand, rough value, depleted count.
+
+**Tools** `knit-studio-tool/1` — kind (circulars, dpns, crochet, machine,
+notions, …), size mm + label, length, material, qty, condition
+(`new|good|fair|repair|retired`), location, loan tracking (`loaned` +
+`lender` — lender is cleared unless the tool is actually out), same
+source/price/tags/notes fields. Stats flag loaned-out and repair counts.
+
+UI (Stash / Tools tabs): live search + filters, inline qty ± and
+status/condition dropdowns (each saves immediately), swatch chips, full
+field editor, CSV + JSON export for spreadsheets and backups.
+
 ## API
 
 - `GET  /api/health`
@@ -434,14 +468,23 @@ symbol rendering stays byte-identical when it is absent.
 - `GET  /api/projects/:id`      → full project JSON
 - `PUT  /api/projects/:id`      → create/update (body = full project; panel charts validated)
 - `DELETE /api/projects/:id`
+- `GET  /api/yarns`             → full yarn items `[{id,...}, ...]` (sets are small)
+- `GET  /api/yarns/:id`         → full item JSON
+- `PUT  /api/yarns/:id`         → create/update (engine-normalized; unknown enums land on defaults)
+- `DELETE /api/yarns/:id`
+- `GET  /api/tools`             → full tool items `[{id,...}, ...]`
+- `GET  /api/tools/:id` / `PUT` / `DELETE` — same shape as yarns
 
 Projects store under `PROJECTS_DIR` (default: `library/projects/` inside the
-library volume, so existing PVCs keep them without manifest changes).
+library volume, so existing PVCs keep them without manifest changes). Yarns
+and tools follow the same idiom under `YARNS_DIR`/`TOOLS_DIR` (defaults
+`library/yarns/`, `library/tools/`). Inventory validation lives in
+`public/inventory.js` — the server requires it, so format rules exist once.
 
 ## Tests
 
 ```sh
-npm test                              # all nine selftest suites + UI smoke
+npm test                              # all eleven selftest suites + UI smoke
 node scripts/selftest.mjs             # core model/transforms/exports
 node scripts/selftest-shaping.mjs     # shaping engine
 node scripts/selftest-projects.mjs    # projects + CAM slicer
@@ -452,5 +495,6 @@ node scripts/selftest-stamps.mjs      # pixel-art stamps
 node scripts/selftest-patterns.mjs    # patterning tools
 node scripts/selftest-profiles.mjs    # stitch profiles + step checklist
 node scripts/selftest-knop.mjs        # Knithub-style ops + display layer
+node scripts/selftest-inventory.mjs   # inventory engine + live-server CRUD
 node scripts/uismoke.mjs              # stub-DOM app boot + UI probes (no browser needed)
 ```

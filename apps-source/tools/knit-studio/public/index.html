@@ -14,6 +14,8 @@
     <button class="tab" data-tab="edit">Editor</button>
     <button class="tab" data-tab="shape">Shaping</button>
     <button class="tab" data-tab="proj">Projects</button>
+    <button class="tab" data-tab="stash">Stash</button>
+    <button class="tab" data-tab="tools">Tools</button>
     <button class="tab" data-tab="tpl">Templates</button>
     <button class="tab" data-tab="cam">CAM</button>
     <button class="tab" data-tab="ami">Ami</button>
@@ -223,6 +225,36 @@
       </div>
       <div class="hint">Each panel carries its own chart (+ shaping model when generated). Edit opens it in the editor; \u201cUpdate\u201d writes the chart back. Export gives all panels as one instruction sheet.</div>
     </div>
+  </section>
+
+  <section id="stash" class="panel-wide hidden">
+    <div class="libbar">
+      <input id="ySearch" placeholder="Search brand, name, colorway, dye lot, tag&hellip;">
+      <select id="yStatus"><option value="">all statuses</option></select>
+      <label class="checkrow"><input type="checkbox" id="yHideEmpty"> hide depleted</label>
+      <button id="btnNewYarn" class="primary">+ Add yarn</button>
+      <button id="yCsv" class="secondary">CSV</button>
+      <button id="yJson" class="secondary">JSON backup</button>
+    </div>
+    <div id="yStats" class="inv-stats hint"></div>
+    <div id="yForm" class="inv-form hidden"></div>
+    <div id="yTable" class="inv-table hidden"></div>
+    <div id="yEmpty" class="hint big hidden">Stash is empty. Add your first yarn &mdash; brand, colorway, dye lot, how many skeins.</div>
+  </section>
+
+  <section id="toolsinv" class="panel-wide hidden">
+    <div class="libbar">
+      <input id="tSearch" placeholder="Search tool, size, location, tag&hellip;">
+      <select id="tKind"><option value="">all kinds</option></select>
+      <select id="tCond"><option value="">any condition</option></select>
+      <button id="btnNewTool" class="primary">+ Add tool</button>
+      <button id="tCsv" class="secondary">CSV</button>
+      <button id="tJson" class="secondary">JSON backup</button>
+    </div>
+    <div id="tStats" class="inv-stats hint"></div>
+    <div id="tForm" class="inv-form hidden"></div>
+    <div id="tTable" class="inv-table hidden"></div>
+    <div id="tEmpty" class="hint big hidden">Tool shelf is empty. Add needles, hooks, cables &mdash; anything with a size and a drawer.</div>
   </section>
 
   <section id="tpl" class="panel-wide hidden">
@@ -498,6 +530,7 @@
 <script src="ami.js"></script>
 <script src="stamps.js"></script>
 <script src="patterns.js"></script>
+<script src="inventory.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

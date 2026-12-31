@@ -14,6 +14,9 @@ const LIB = process.env.LIBRARY_DIR
 const PROJ = process.env.PROJECTS_DIR
   ? path.resolve(process.env.PROJECTS_DIR)
   : path.join(LIB, 'projects');
+const YARNS = process.env.YARNS_DIR ? path.resolve(process.env.YARNS_DIR) : path.join(LIB, 'yarns');
+const TOOLS = process.env.TOOLS_DIR ? path.resolve(process.env.TOOLS_DIR) : path.join(LIB, 'tools');
+const INV = require(path.join(__dirname, 'public', 'inventory.js')); // local file: validation lives with the format
 const MAX_BODY = 8 * 1024 * 1024;
 const ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 
@@ -29,6 +32,8 @@ const MIME = {
 
 fs.mkdirSync(LIB, { recursive: true });
 fs.mkdirSync(PROJ, { recursive: true });
+fs.mkdirSync(YARNS, { recursive: true });
+fs.mkdirSync(TOOLS, { recursive: true });
 
 function send(res, code, body, type) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(body);
@@ -90,6 +95,66 @@ function listProjects() {
   } catch (e) { /* dir missing */ }
   out.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
   return out;
+}
+
+/* Inventory collections (yarns/tools): one JSON file per item, same
+ * atomic-write idiom as patterns. Full items are listed (sets are small);
+ * validation/normalization is the engine's — one definition per format. */
+function invList(dir, kd) {
+  const out = [];
+  try {
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.endsWith('.json')) continue;
+      const id = f.slice(0, -5);
+      if (!ID_RE.test(id)) continue;
+      try {
+        const it = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+        it.id = id;
+        out.push(it);
+      } catch (e) { /* skip corrupt */ }
+    }
+  } catch (e) { /* dir missing */ }
+  return out;
+}
+
+async function invApi(kindName, dir, req, res, rawId) {
+  const kd = INV.kind(kindName);
+  const plural = kindName === 'yarn' ? 'yarns' : 'tools';
+  if (!rawId) {
+    if (req.method === 'GET') return json(res, 200, { [plural]: invList(dir, kd) });
+    return bad(res, 405, 'method not allowed');
+  }
+  const id = decodeURIComponent(rawId);
+  if (!ID_RE.test(id)) return bad(res, 400, 'invalid ' + kindName + ' id');
+  const fp = path.join(dir, id + '.json');
+
+  if (req.method === 'GET') {
+    if (!fs.existsSync(fp)) return bad(res, 404, 'not found');
+    try { return send(res, 200, fs.readFileSync(fp), MIME['.json']); }
+    catch (e) { return bad(res, 500, 'unreadable ' + kindName + ' file'); }
+  }
+
+  if (req.method === 'PUT' || req.method === 'POST') {
+    let body;
+    try { body = JSON.parse((await readBody(req)).toString('utf8')); }
+    catch (e) { return bad(res, 400, 'invalid JSON: ' + e.message); }
+    let item;
+    try { item = kd.validate(body); }
+    catch (e) { return bad(res, 400, e.message); }
+    item.id = id;
+    item.updatedAt = new Date().toISOString();
+    const tmp = fp + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(item, null, 1));
+    fs.renameSync(tmp, fp);
+    return json(res, 200, item);
+  }
+
+  if (req.method === 'DELETE') {
+    if (!fs.existsSync(fp)) return bad(res, 404, 'not found');
+    fs.unlinkSync(fp);
+    return json(res, 200, { deleted: id });
+  }
+  return bad(res, 405, 'method not allowed');
 }
 
 function summarize(id, p) {
@@ -165,6 +230,10 @@ async function api(req, res, url) {
     }
     return bad(res, 405, 'method not allowed');
   }
+
+  if (parts[1] === 'yarns') return invApi('yarn', YARNS, req, res, parts[2]);
+
+  if (parts[1] === 'tools') return invApi('tool', TOOLS, req, res, parts[2]);
 
   if (parts[1] === 'projects') {
     if (parts.length === 2) {
