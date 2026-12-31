@@ -5,4 +5,5 @@ resources:
   - user-invite
   - toolbox
   - cadam
+  - roborock
   # homepage: moved to infrastructure/webapps/
