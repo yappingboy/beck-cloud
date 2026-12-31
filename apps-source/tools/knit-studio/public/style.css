@@ -76,7 +76,7 @@ button.primary:hover { background: var(--acc-hi); }
 .hint.big { text-align: center; margin-top: 15vh; font-size: 14px; }
 
 .stage { flex: 1; position: relative; min-width: 0; background: #262626; }
-#cv { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; display: block; }
+#cv { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; display: block; touch-action: none; }
 .zoombar { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 4px; }
 .zoombar button, .zoombar span {
   width: auto; margin: 0; padding: 4px 12px; background: rgba(43,43,43,0.9);
@@ -367,3 +367,42 @@ button.primary:hover { background: var(--acc-hi); }
 .stamp-pick-item canvas { image-rendering: pixelated; background: rgba(255,255,255,0.06); border-radius: 2px; }
 .stamp-pick-item.active { outline: 2px solid var(--acc); }
 .stamp-pick-item span { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- phone / narrow viewport ---------- */
+@media (max-width: 760px) {
+  html, body { height: 100dvh; }
+  header { flex-wrap: wrap; gap: 6px 10px; padding: 6px 8px; }
+  .brand { font-size: 13px; }
+  #tabs { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  #tabs::-webkit-scrollbar { display: none; }
+  .tab { padding: 6px 11px; font-size: 12px; white-space: nowrap; }
+  .spacer { display: none; }
+  .status { max-width: 46vw; font-size: 11px; }
+  main { flex-direction: column; }
+  .panel { width: 100%; flex: 0 0 auto; border-right: none; }
+  /* editor stacks: toolbar strip on top, chart in the middle, pattern form below */
+  #toolbar { display: flex; align-items: flex-start; gap: 12px; max-height: 32vh; overflow: auto; }
+  #toolbar .group { flex: 0 0 200px; margin-bottom: 0; border-bottom: none; padding-bottom: 0; }
+  .stage { flex: 1 1 auto; min-height: 40vh; }
+  #side { border-top: 1px solid #000; max-height: 44vh; overflow-y: auto; }
+  .zoombar { gap: 6px; }
+  .zoombar button, .zoombar span { padding: 8px 14px; }
+  .steps { padding: 10px 12px 64px; }
+  .steps-actions button { padding: 7px 12px; }
+  /* wide tabs: everything single-column, full width */
+  .panel-wide { padding: 10px 12px; }
+  .libbar { flex-wrap: wrap; }
+  .libbar input { flex: 1 1 150px; min-width: 120px; }
+  .libbar button { width: auto; flex: 0 0 auto; }
+  .cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .shape-grid, .cam-grid, .ami-grid, .conv-grid { flex-direction: column; gap: 12px; }
+  .shape-form, .cam-form, .ami-form, .conv-form { width: 100%; }
+  .shape-view, .cam-view, .ami-view, .conv-preview { width: 100%; min-width: 0; }
+  .tpl-grid, .tpl-dims { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  /* inventory tables scroll sideways instead of crushing their columns */
+  .inv-table { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .inv-row { min-width: 560px; }
+  .inv-form { padding: 10px; }
+  .inv-form-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .stamps-wrap { gap: 12px; }
+}

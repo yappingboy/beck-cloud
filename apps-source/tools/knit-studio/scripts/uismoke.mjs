@@ -360,5 +360,35 @@ t('stamp tool: submenu lists stamps, pick swaps, ghost draws, drop uses pick', (
   if (globalThis.S.stampHover) throw new Error('ghost should clear when leaving the stamp tool');
 });
 
+t('mobile: responsive css, canvas touch-action, pinch/pan gesture math', () => {
+  const css = readFileSync(pub('style.css'), 'utf8');
+  if (css.indexOf('@media (max-width: 760px)') < 0) throw new Error('no phone media block');
+  if (!/#cv \{[^}]*touch-action: none/.test(css)) throw new Error('#cv lacks touch-action: none');
+  const mq = css.slice(css.indexOf('@media (max-width: 760px)'));
+  for (const need of ['#toolbar', '.shape-grid', '.inv-table', '#tabs'])
+    if (mq.indexOf(need) < 0) throw new Error('media block missing ' + need);
+  // touch gesture sim: 1st finger is a normal press, 2nd starts pinch, spread zooms
+  globalThis.S.pat = globalThis.KS.blank('pinch', 10, 10);
+  globalThis.S.tab = 'edit';
+  globalThis.S.zoom = 4; globalThis.S.ox = 10; globalThis.S.oy = 20;
+  globalThis.TPTS = {}; globalThis.pinchZ = null;
+  const f1 = { pointerType: 'touch', pointerId: 1, clientX: 0, clientY: 0 };
+  const f2 = { pointerType: 'touch', pointerId: 2, clientX: 100, clientY: 0 };
+  if (globalThis.touchDown(f1) !== false) throw new Error('first finger must pass through to tools');
+  if (globalThis.touchDown(f2) !== true) throw new Error('second finger must hijack into pinch');
+  if (!globalThis.pinchZ) throw new Error('pinch state missing');
+  globalThis.TPTS[1] = { x: 0, y: 0 }; globalThis.TPTS[2] = { x: 150, y: 0 };
+  globalThis.pinchMove();
+  if (Math.abs(globalThis.S.zoom - 6) > 1e-9) throw new Error('pinch zoom: ' + globalThis.S.zoom);
+  // world point under the start midpoint (50px) must sit under the new midpoint (75px)
+  if (Math.abs(globalThis.S.ox - 15) > 1e-9) throw new Error('pinch anchor ox: ' + globalThis.S.ox);
+  globalThis.touchUp(f2);
+  if (globalThis.pinchZ !== null) throw new Error('pinch must end when a finger lifts');
+  globalThis.touchUp(f1);
+  if (Object.keys(globalThis.TPTS).length !== 0) throw new Error('stale touch points');
+  // mouse events must never enter the touch path
+  if (globalThis.touchDown({ pointerType: 'mouse', pointerId: 9, clientX: 0, clientY: 0 }) !== false) throw new Error('mouse hijacked');
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

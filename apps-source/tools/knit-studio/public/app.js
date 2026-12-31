@@ -915,6 +915,7 @@ function inBounds(c) { var p = S.pat; return p && c.x >= 0 && c.y >= 0 && c.x < 
 
 cv.addEventListener('pointerdown', function (e) {
   if (!activePat()) return;
+  if (touchDown(e)) return; // 2nd+ finger: belongs to a pan/pinch gesture, not a tool
   if (S.pasteArm && S.tab === 'edit' && e.button === 0 && !e.shiftKey && inBounds(cellAt(e))) {
     var pc = cellAt(e);
     var n = KS.knop.pasteRegion(S.pat, pc.x, pc.y, S.pasteArm, true);
@@ -1061,6 +1062,58 @@ cv.addEventListener('wheel', function (e) {
   var r = cv.getBoundingClientRect();
   zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.18 : 1 / 1.18);
 }, { passive: false });
+
+/* ---------- touch: two-finger pan & pinch-zoom ---------- */
+var TPTS = {};
+function tptsN() { var n = 0; for (var k in TPTS) n++; return n; }
+var pinchZ = null;
+function pinchStart() {
+  var ids = Object.keys(TPTS);
+  if (ids.length < 2) return;
+  var a = TPTS[ids[0]], b = TPTS[ids[1]];
+  var r = cv.getBoundingClientRect();
+  pinchZ = {
+    d: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+    cx: (a.x + b.x) / 2 - r.left, cy: (a.y + b.y) / 2 - r.top,
+    zoom: S.zoom, ox: S.ox, oy: S.oy
+  };
+}
+function pinchMove() {
+  if (!pinchZ || tptsN() < 2) return;
+  var ids = Object.keys(TPTS);
+  var a = TPTS[ids[0]], b = TPTS[ids[1]];
+  var r = cv.getBoundingClientRect();
+  var d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+  var mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+  var nz = Math.min(64, Math.max(2, pinchZ.zoom * (d / pinchZ.d)));
+  // keep the chart point that sat under the pinch midpoint under the fingers
+  var wx = (pinchZ.cx - pinchZ.ox) / pinchZ.zoom;
+  var wy = (pinchZ.cy - pinchZ.oy) / pinchZ.zoom;
+  S.zoom = nz; S.ox = mx - wx * nz; S.oy = my - wy * nz;
+  draw();
+}
+function touchDown(e) {
+  if (e.pointerType !== 'touch') return false;
+  var second = TPTS[e.pointerId] === undefined && tptsN() >= 1;
+  TPTS[e.pointerId] = { x: e.clientX, y: e.clientY };
+  if (!second) return false;
+  cv.setPointerCapture(e.pointerId);
+  S.drag = null; S.stampHover = null; S.mcell = null;
+  pinchStart();
+  return true;
+}
+function touchUp(e) {
+  if (e.pointerType !== 'touch') return;
+  delete TPTS[e.pointerId];
+  if (tptsN() < 2) pinchZ = null;
+}
+cv.addEventListener('pointermove', function (e) {
+  if (e.pointerType !== 'touch' || !TPTS[e.pointerId]) return;
+  TPTS[e.pointerId] = { x: e.clientX, y: e.clientY };
+  pinchMove();
+});
+cv.addEventListener('pointerup', touchUp);
+cv.addEventListener('pointercancel', touchUp);
 
 function paintAt(c) {
   if (!inBounds(c)) return;

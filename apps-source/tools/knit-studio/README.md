@@ -475,6 +475,28 @@ UI (Stash / Tools tabs): live search + filters, inline qty ± and
 status/condition dropdowns (each saves immediately), swatch chips, full
 field editor, CSV + JSON export for spreadsheets and backups.
 
+## Mobile (phone-width layout)
+
+At \u2264 760px the UI reflows for touch (`style.css` media block):
+
+- Tab bar drops below the brand and scrolls horizontally.
+- Editor stacks: tool toolbar becomes a horizontal strip above the chart,
+  the pattern form sits below it.
+- Shaping / CAM / Ami / Convert / Stamps workbenches go single-column;
+  library and inventory cards re-grid; filter bars wrap.
+- Inventory tables keep their column widths and scroll sideways instead
+  of crushing.
+- Layout height uses `100dvh` so mobile browser chrome doesn't clip.
+
+Touch behavior on the chart canvases (`touch-action: none` so drawing
+never scrolls the page):
+
+- One finger draws / pans exactly like the mouse equivalent (Viewer pans).
+- Two fingers pan and pinch-zoom the Editor/Viewer chart: the chart point
+  under the pinch midpoint stays under the fingers (shared math in
+  `app.js` `touchDown`/`pinchMove`).
+- Zoom buttons and Fit work everywhere as a no-gesture fallback.
+
 ## API
 
 - `GET  /api/health`
