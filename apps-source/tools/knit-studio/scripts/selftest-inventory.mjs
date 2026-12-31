@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import http from 'node:http';
 const require = createRequire(import.meta.url);
 const INV = require('../public/inventory.js');
+const KS = require('../public/core.js');
 const dir = path.dirname(fileURLToPath(import.meta.url));
 
 let pass = 0, fail = 0;
@@ -145,6 +146,32 @@ t('unknown kind throws on every entry point', () => {
   });
 });
 
+/* ---------- editor links: colors[].yarnId + meta.needles ---------- */
+
+t('core: color slots keep a valid yarnId, drop a malformed one', () => {
+  const p = KS.blank('linked', 2, 1);
+  p.rows = ['ab'];
+  p.colors = [
+    { name: 'Malabrigo Lobster', hex: '#C0392B', yarnId: 'merino-lobster' },
+    { name: 'Sneaky', hex: '#0000ff', yarnId: '../evil path' }
+  ];
+  KS.validate(p);
+  eq(p.colors[0].yarnId, 'merino-lobster');
+  if (p.colors[1].yarnId) throw new Error('malformed yarnId must be stripped');
+  const back = KS.validate(JSON.parse(JSON.stringify(p)));
+  eq(back.colors[0].yarnId, 'merino-lobster'); // survives JSON round-trip + re-validate
+});
+
+t('core: toText lists tagged needles, absent when none', () => {
+  const p = KS.blank('tagme', 2, 1);
+  p.rows = ['kk'];
+  let txt = KS.toText(p);
+  if (txt.includes('needles:')) throw new Error('no needles, no line');
+  p.meta.needles = [{ id: 'circ4', label: 'Addi 4 mm' }, { id: 'dpn', label: 'DPNs US6' }];
+  txt = KS.toText(p);
+  if (!txt.includes('needles: Addi 4 mm \u00b7 DPNs US6')) throw new Error('line: ' + txt.split('\n')[1]);
+});
+
 /* ---------- live server: spawn with a temp library ---------- */
 
 const PORT = 8931 + Math.floor(Math.random() * 60);
@@ -247,9 +274,22 @@ async function serverTests() {
   r = await req('GET', '/api/tools');
   eq(r.json.tools, []);
 
+  // patterns carry inventory links untouched
+  const linked = {
+    format: 'knit-studio/1', name: 'linked', width: 2, height: 1, rows: ['ab'],
+    colors: [{ name: 'Lobster', hex: '#c0392b', yarnId: 'merino-lobster' }],
+    meta: { tags: [], notes: '', needles: [{ id: 'takumi-06', label: 'Takumi 0.6 mm' }] }
+  };
+  r = await req('PUT', '/api/patterns/linked-chart', linked);
+  eq(r.status, 200);
+  r = await req('GET', '/api/patterns/linked-chart');
+  eq(r.json.colors[0].yarnId, 'merino-lobster');
+  eq(r.json.meta.needles[0].label, 'Takumi 0.6 mm');
+
   // patterns/projects untouched
   r = await req('GET', '/api/patterns');
   eq(r.status, 200);
+  eq(r.json.patterns.length, 1);
   r = await req('GET', '/api/projects');
   eq(r.status, 200);
 }

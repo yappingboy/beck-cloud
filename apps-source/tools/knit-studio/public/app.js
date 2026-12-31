@@ -631,6 +631,7 @@ function renderColorPanel() {
   host.innerHTML = '';
   var p = activePat();
   if (!p) return;
+  invEnsure('yarn');
   var stored = KS.colorsOf(p);
   var need = Math.max(2, stored.length);
   var rows = [];
@@ -638,7 +639,11 @@ function renderColorPanel() {
   var used = {};
   KS.usedColorCodes(p).forEach(function (code) { used[code] = true; });
   function write() {
-    p.colors = rows.map(function (r) { return { name: r.name || '', hex: r.hex }; });
+    p.colors = rows.map(function (r) {
+      var e = { name: r.name || '', hex: r.hex };
+      if (r.yarnId) e.yarnId = r.yarnId;
+      return e;
+    });
     _palColRef = p.colors;
     dirty();
     draw();
@@ -652,24 +657,49 @@ function renderColorPanel() {
     var sw = document.createElement('input');
     sw.type = 'color'; sw.value = r.hex;
     sw.title = 'Color for chart code "' + code + '"';
-    sw.onchange = function () { r.hex = sw.value.toLowerCase(); write(); };
+    sw.onchange = function () { r.hex = sw.value.toLowerCase(); r.yarnId = null; write(); };
     var nm = document.createElement('input');
     nm.type = 'text'; nm.maxLength = 24;
     nm.value = r.name || ''; nm.placeholder = 'Color ' + (i + 1);
-    nm.onchange = function () { r.name = nm.value.trim(); write(); };
+    nm.onchange = function () { r.name = nm.value.trim(); r.yarnId = null; write(); };
+    var ys = document.createElement('select');
+    ys.className = 'color-yarn';
+    ys.title = 'Link this slot to a yarn in the stash: name + color snap over';
+    var ynone = document.createElement('option');
+    ynone.value = ''; ynone.textContent = '\ud83e\uddf6 \u2014';
+    ys.appendChild(ynone);
+    IV.yarn.items.forEach(function (y) {
+      var op = document.createElement('option');
+      op.value = y.id;
+      var bits = [y.weight, y.qty ? y.qty + '\u00d7' : ''].filter(Boolean).join(' ');
+      op.textContent = ((y.brand ? y.brand + ' ' : '') + (y.colorway || y.name) +
+        (bits ? ' (' + bits + ')' : '')).substring(0, 42);
+      ys.appendChild(op);
+    });
+    ys.value = r.yarnId || '';
+    ys.onchange = function () {
+      if (!ys.value) { r.yarnId = null; write(); return; }
+      var y = invItem('yarn', ys.value);
+      if (y) {
+        r.name = invYarnSlotLabel(y) || r.name;
+        if (y.hex) r.hex = y.hex;
+        r.yarnId = y.id;
+      }
+      write();
+    };
     var del = document.createElement('button');
     del.textContent = '\u2715';
     del.disabled = !!used[code];
     del.title = used[code] ? 'in use in this chart' : 'remove color';
     del.onclick = function () { rows.splice(i, 1); write(); };
-    row.appendChild(sw); row.appendChild(nm); row.appendChild(del);
+    row.appendChild(sw); row.appendChild(nm); row.appendChild(ys); row.appendChild(del);
     host.appendChild(row);
   });
   var add = document.createElement('button');
   add.textContent = '+ add color';
   add.disabled = rows.length >= KS.COLOR_CODES.length;
   add.onclick = function () {
-    rows.push({ name: null, hex: KS.COLOR_RAMP[rows.length] || '#888888' });
+    rows.push({ name: null, hex: KS.COLOR_RAMP[rows.length] || '#888888', yarnId: null });
     write();
   };
   host.appendChild(add);
@@ -1040,13 +1070,14 @@ function syncForm() {
       : '';
   }
   ['pName', 'pTags', 'pGSts', 'pGRows', 'pNotes', 'rzW', 'rzH', 'rzMode', 'rzGS', 'rzGR', 'rzCmW', 'rzCmH',
-   'btnResize', 'btnDup', 'btnPatFill']
+   'btnResize', 'btnDup', 'btnPatFill', 'ndlPick']
     .forEach(function (id) { $(id).disabled = !editable; });
   ['btnFlipH', 'btnFlipV', 'btnRotL', 'btnRotR'].forEach(function (id) {
     if ($(id)) $(id).disabled = !editable;
   });
   ['btnSave', 'btnSaveAs'].forEach(function (id) { $(id).disabled = S.tab !== 'edit'; });
   ['btnExJson', 'btnExPng', 'btnExSvg', 'btnExTxt', 'btnPrint'].forEach(function (id) { $(id).disabled = !p; });
+  renderNeedles();
   syncUnitCtl();
   if (!p) return;
   $('pName').value = p.name || '';
@@ -3466,11 +3497,31 @@ function invPath(k, id) {
   return KS.inv.kind(k).endpoint + (id ? '/' + encodeURIComponent(id) : '');
 }
 
+function invYarnSlotLabel(it) {
+  var s = [it.brand, it.colorway].filter(Boolean).join(' ') || it.name || '';
+  return s.substring(0, 24);
+}
+
+// ensure a kind's items are in memory for pickers that live outside the tabs
+function invEnsure(k) {
+  if (!IV[k].loaded && !IV[k].loading) invLoad(k);
+}
+
 function invLoad(k) {
+  IV[k].loading = true;
   api('GET', invPath(k)).then(function (j) {
     IV[k].items = (k === 'yarn' ? j.yarns : j.tools) || [];
+    IV[k].loading = false;
+    IV[k].loaded = true;
     invRender(k);
-  }).catch(function (e) { status('Inventory: ' + e.message, true); });
+    // pickers elsewhere refresh once data actually arrives
+    var cp = $('colorPanel');
+    if (k === 'yarn' && cp && !cp.classList.contains('hidden')) renderColorPanel();
+    if (k === 'tool' && (S.tab === 'edit' || S.tab === 'view')) renderNeedles();
+  }).catch(function (e) {
+    IV[k].loading = false;
+    status('Inventory: ' + e.message, true);
+  });
 }
 
 function invFilter(k) {
@@ -3758,12 +3809,91 @@ function bindInvUI(k) {
   }
 }
 
+/* ---------- needle tagging (Editor side panel \u2192 tool shelf) ---------- */
+function needleLabel(t) {
+  var size = t.sizeLabel || (t.sizeMm ? t.sizeMm + ' mm' : '');
+  return (t.name || 'tool') + (size ? ' ' + size : '');
+}
+
+function needlePickRefresh() {
+  var sel = $('ndlPick');
+  sel.innerHTML = '';
+  var keep = document.createElement('option');
+  keep.value = ''; keep.textContent = '+ add from tool shelf\u2026';
+  sel.appendChild(keep);
+  var seen = {};
+  var p = S.tab === 'edit' ? S.pat : null;
+  ((p && p.meta && p.meta.needles) || []).forEach(function (n) { seen[n.id] = 1; });
+  IV.tool.items
+    .filter(function (t) { return t.condition !== 'retired' && !seen[t.id]; })
+    .sort(function (a, b) {
+      return String(a.kind).localeCompare(String(b.kind)) || needleLabel(a).localeCompare(needleLabel(b));
+    })
+    .forEach(function (t) {
+      var op = document.createElement('option');
+      op.value = t.id;
+      op.textContent = (KS.inv.TOOL_KIND_LABELS[t.kind] || t.kind || 'tool') + ': ' + needleLabel(t) +
+        (t.loaned ? ' (out: ' + (t.lender || '?') + ')' : '');
+      sel.appendChild(op);
+    });
+  sel.value = '';
+}
+
+function needleAdd() {
+  var sel = $('ndlPick');
+  var id = sel.value;
+  if (!id) return;
+  var t = invItem('tool', id);
+  if (!t) { needlePickRefresh(); return; }
+  var p = S.tab === 'edit' ? S.pat : null;
+  if (!p) { status('Open a chart in the Editor to tag needles.', true); return; }
+  p.meta = p.meta || {};
+  var arr = Array.isArray(p.meta.needles) ? p.meta.needles : (p.meta.needles = []);
+  arr.push({ id: t.id, label: needleLabel(t) });
+  dirty();
+  renderNeedles();
+  status('Tagged ' + needleLabel(t) + ' \u2014 save the pattern to persist.');
+}
+
+function renderNeedles() {
+  invEnsure('tool');
+  var host = $('ndlChips');
+  host.innerHTML = '';
+  var p = activePat();
+  var arr = p && p.meta && Array.isArray(p.meta.needles) ? p.meta.needles : [];
+  arr.forEach(function (n, i) {
+    var chip = document.createElement('span');
+    chip.className = 'inv-chip';
+    chip.textContent = (n.label || n.id) + ' \u2715';
+    var tool = invItem('tool', n.id);
+    chip.title = tool
+      ? ((tool.location ? 'in ' + tool.location : 'on the shelf') +
+         (tool.loaned ? ' \u00b7 OUT with ' + (tool.lender || '?') : '') +
+         (S.tab === 'edit' ? ' \u00b7 click to remove' : ''))
+      : 'this tool is no longer on the shelf';
+    chip.onclick = function () {
+      var p2 = S.tab === 'edit' ? S.pat : null;
+      if (!p2 || !p2.meta || !Array.isArray(p2.meta.needles)) return;
+      p2.meta.needles.splice(i, 1);
+      dirty();
+      renderNeedles();
+    };
+    host.appendChild(chip);
+  });
+  needlePickRefresh();
+}
+
+function bindNeedlesUI() {
+  $('ndlPick').onchange = needleAdd;
+}
+
 bindCamUI();
 bindAmiUI();
 bindStampUI();
 bindPatUI();
 bindInvUI('yarn');
 bindInvUI('tool');
+bindNeedlesUI();
 
 setTab('lib');
 draw();

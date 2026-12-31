@@ -352,3 +352,10 @@ button.primary:hover { background: var(--acc-hi); }
 .inv-form-grid .wide { grid-column: 1 / -1; }
 .inv-form-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
 .inv-form-actions button { width: auto; padding: 5px 16px; margin: 0; }
+.color-row select.color-yarn { flex: 0 1 132px; width: auto; min-width: 0; margin: 0; padding: 2px 4px; font-size: 11px; }
+.inv-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
+.inv-chip {
+  display: inline-block; background: var(--bg4); border: 1px solid #555; border-radius: 10px;
+  padding: 1px 8px; font-size: 11px; color: var(--fg); cursor: pointer; white-space: nowrap;
+}
+.inv-chip:hover { border-color: var(--err); color: var(--err); }

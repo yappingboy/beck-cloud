@@ -272,14 +272,18 @@ in the same badges — that angle ** the angle your tentacle corkscrews at.
 
 ## Intarsia colors
 
-The chart carries its own color table: `colors: [{name, hex}]`, one entry
-per color slot, up to **38 colors** (chart codes `a` `b` `0`-`9` `A`-`Z`).
+The chart carries its own color table: `colors: [{name, hex, yarnId?}]`, one
+entry per color slot, up to **38 colors** (chart codes `a` `b` `0`-`9` `A`-`Z`).
 The ✎ button under the palette edits it: native color pickers, names,
-add/remove (removal blocked while a color is in the chart). Slots without an
-entry fall back to a built-in ramp; `a`/`b` keep their historic magenta/blue
-so old charts look unchanged. Everything follows the table: editor canvas,
-library thumbnails, PNG/SVG export (SVG gets a name + hex legend), and the
-`.txt` instructions list every used color.
+add/remove (removal blocked while a color is in the chart), and a
+\ud83e\uddf6 dropdown that links a slot to the **yarn stash** — picking a stash
+yarn copies its colorway name + color onto the chart and keeps the inventory
+id alongside, so instructions and legends read like your shelf while the
+chart stays standalone (name+hex are a snapshot; a manual recolor unlinks).
+Slots without an entry fall back to a built-in ramp; `a`/`b` keep their
+historic magenta/blue so old charts look unchanged. Everything follows the
+table: editor canvas, library thumbnails, PNG/SVG export (SVG gets a name +
+hex legend), and the `.txt` instructions list every used color.
 
 ## Patterning tools
 
@@ -324,6 +328,17 @@ clobbering a color.
 - Saved stamps live in browser localStorage (`ks-stamps`), separate from
   the pattern library. Engine: `public/stamps.js` (`KS.stamps`), DOM-free,
   selftested.
+
+## Needle tagging (Editor \u2192 tool shelf)
+
+The Editor's **My needles** group tags a chart with tools from the **Tools**
+inventory: the dropdown lists what's on the shelf (grouped by kind, size,
+and loan status; retired tools hidden), each pick lands a removable chip on
+the pattern, and the `.txt` instructions carry a `needles: ...` line. Tags
+snapshot `{id, label}` at `meta.needles` \u2014 the label stays readable if the
+tool entry is later deleted, while a live tool still answers on hover
+(storage spot, loan status). Old charts without the field behave exactly as
+before.
 
 ## Annotating the shaping diagram
 

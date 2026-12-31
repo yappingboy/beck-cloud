@@ -129,6 +129,7 @@
   };
 
   function colorIndex(code) { return COLOR_CODES.indexOf(code); }
+  var YARN_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
   function colorsOf(p) {
     var out = [];
     if (p && Array.isArray(p.colors)) {
@@ -136,7 +137,11 @@
         if (out.length >= COLOR_CODES.length) return;
         var hex = c && /^#[0-9a-f]{6}$/i.test(String(c.hex)) ? String(c.hex).toLowerCase() : (COLOR_RAMP[out.length] || '#888888');
         var name = c ? String(c.name || '').trim().substring(0, 24) : '';
-        out.push({ name: name || null, hex: hex });
+        var entry = { name: name || null, hex: hex };
+        // link to a yarn-stash inventory item (knit-studio-yarn/1 id); name+hex
+        // snapshot onto the chart so exports never need the inventory loaded
+        if (c && typeof c.yarnId === 'string' && YARN_ID_RE.test(c.yarnId)) entry.yarnId = c.yarnId;
+        out.push(entry);
       });
     }
     return out;
@@ -513,6 +518,9 @@
     var lines = [p.name + ' \u2014 ' + p.width + ' st x ' + p.height + ' rows' +
       (hand ? ' (hand-stitch chart)' : '')];
     if (p.gauge) lines.push('gauge: ' + p.gauge.stsPer10cm + ' sts x ' + p.gauge.rowsPer10cm + ' rows / 10cm');
+    var nds = p.meta && Array.isArray(p.meta.needles)
+      ? p.meta.needles.map(function (n) { return n && n.label ? String(n.label) : ''; }).filter(Boolean) : [];
+    if (nds.length) lines.push('needles: ' + nds.join(' \u00b7 '));
     lines.push('');
     for (var r = 0; r < p.height; r++) {
       var y = p.height - 1 - r; // bottom-up

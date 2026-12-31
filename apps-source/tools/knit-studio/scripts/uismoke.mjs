@@ -121,7 +121,8 @@ t('index.html ids referenced by app.js all exist', () => {
     'btnTrackPrev', 'btnTrackNext', 'trackLbl', 'btnRound', 'btnKnit',
     'knitPanel', 'knCv', 'knInfo', 'knX', 'knY', 'knClose', 'knSwatch', 'knBeanie', 'knSweater', 'knMitten',
     'stash', 'toolsinv', 'ySearch', 'yStatus', 'yHideEmpty', 'btnNewYarn', 'yCsv', 'yJson', 'yStats', 'yForm', 'yTable', 'yEmpty',
-    'tSearch', 'tKind', 'tCond', 'btnNewTool', 'tCsv', 'tJson', 'tStats', 'tForm', 'tTable', 'tEmpty'];
+    'tSearch', 'tKind', 'tCond', 'btnNewTool', 'tCsv', 'tJson', 'tStats', 'tForm', 'tTable', 'tEmpty',
+    'ndlChips', 'ndlPick'];
   for (const id of need) if (!html.includes('id="' + id + '"')) throw new Error('missing #' + id);
 });
 
@@ -315,6 +316,29 @@ t('inventory: tool shelf renders with loan column, filters apply', () => {
   if (els.tTable.children.length !== 2) throw new Error('kind filter: ' + els.tTable.children.length);
   els.tKind.value = '';
   if (globalThis.invStatsLine("tool", globalThis.IV.tool.items).indexOf('1 loaned out') < 0) throw new Error('loaned stat');
+});
+t('inventory link: slot label + needle tagging through the editor', () => {
+  const yarn = globalThis.KS.inv.blank('yarn', 'Merino');
+  yarn.id = 'merino'; yarn.brand = 'Mal'; yarn.colorway = 'Lobster'; yarn.hex = '#c0392b';
+  globalThis.IV.yarn.items = [yarn];
+  if (globalThis.invYarnSlotLabel(yarn) !== 'Mal Lobster') throw new Error('slot label: ' + globalThis.invYarnSlotLabel(yarn));
+  const tool = globalThis.KS.inv.blank('tool', 'Circular');
+  tool.id = 'circ4'; tool.kind = 'needle-cn'; tool.sizeMm = 4;
+  globalThis.IV.tool.items = [tool];
+  const p = globalThis.KS.blank('tagme', 4, 2);
+  p.meta = { tags: [], notes: '' };
+  globalThis.S.pat = p; globalThis.S.tab = 'edit';
+  globalThis.renderNeedles();
+  els.ndlPick.value = 'circ4';
+  globalThis.needleAdd();
+  if (!p.meta.needles || p.meta.needles[0].id !== 'circ4') throw new Error('tag not added');
+  if (p.meta.needles[0].label !== 'Circular 4 mm') throw new Error('label: ' + p.meta.needles[0].label);
+  if (els.ndlChips.children.length !== 1) throw new Error('chip count: ' + els.ndlChips.children.length);
+  // tagged tools leave the picker; a second tag of the same tool is prevented
+  globalThis.needlePickRefresh();
+  if (els.ndlPick.children.length !== 1) throw new Error('picker should only hold the placeholder');
+  // toText carries the tag
+  if (globalThis.KS.toText(p).indexOf('needles: Circular 4 mm') < 0) throw new Error('toText needles line');
 });
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
