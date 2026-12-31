@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: roborock-local-server
+  namespace: roborock
+  labels:
+    app: roborock-local-server
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: roborock-local-server
+  template:
+    metadata:
+      labels:
+        app: roborock-local-server
+    spec:
+      # Robot-facing listeners must own the node IP directly (DNS sends
+      # roborock hostnames to 172.16.0.20 :443 / :8883 — no proxy hops).
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      nodeSelector:
+        kubernetes.io/hostname: ip-172-16-0-20
+      tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        effect: NoSchedule
+      initContainers:
+      - name: stage-certs
+        image: busybox:1.36
+        command:
+        - sh
+        - -c
+        - |
+          mkdir -p /data/certs
+          cp /leaf/tls.crt /data/certs/fullchain.pem
+          cp /leaf/tls.key /data/certs/privkey.pem
+          chmod 600 /data/certs/privkey.pem
+        volumeMounts:
+        - name: leaf
+          mountPath: /leaf
+          readOnly: true
+        - name: data
+          mountPath: /data
+      containers:
+      - name: roborock-local-server
+        image: ghcr.io/python-roborock/local_roborock_server@sha256:bf620b8799973f3666328fb22fc518597694e7663a04dab22bfc310394cdfccc  # latest @ 2026-12-31
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 443
+          name: https
+        - containerPort: 8883
+          name: mqtt-tls
+        startupProbe:
+          httpGet:
+            path: /admin
+            port: 443
+            scheme: HTTPS
+          periodSeconds: 10
+          failureThreshold: 30
+        livenessProbe:
+          httpGet:
+            path: /admin
+            port: 443
+            scheme: HTTPS
+          periodSeconds: 60
+          timeoutSeconds: 5
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 1Gi
+        volumeMounts:
+        - name: config
+          mountPath: /app/config.toml
+          subPath: config.toml
+          readOnly: true
+        - name: data
+          mountPath: /data
+      volumes:
+      - name: config
+        secret:
+          secretName: roborock-stack-config
+      - name: leaf
+        secret:
+          secretName: roborock-leaf
+      - name: data
+        persistentVolumeClaim:
+          claimName: roborock-data
