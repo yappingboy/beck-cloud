@@ -476,6 +476,7 @@ function draw() {
       KS.knop.drawGhost(ctx, view, S.drag.clip, S.drag.cx || 0, S.drag.cy || 0);
     if (S.pasteArm && S.mcell)
       KS.knop.drawGhost(ctx, view, S.pasteArm, S.mcell.x, S.mcell.y);
+    if (S.tool === 'stamp' && S.stampHover && S.tab === 'edit') drawStampGhost(p, view);
     if (S.ruler && p.gauge) KS.knop.drawRuler(ctx, p, view, S.unit);
     if (S.edge && S.tab === 'edit' && !S.drag) KS.knop.drawEdgeLane(ctx, S.edge);
   }
@@ -562,6 +563,10 @@ function setTool(t) {
     b.classList.toggle('active', b.dataset.tool === t);
   });
   cv.style.cursor = t === 'pick' ? 'copy' : 'crosshair';
+  $('stampPickGroup').classList.toggle('hidden', t !== 'stamp');
+  if (t === 'stamp') renderStampPick();
+  else if (S.stampHover) S.stampHover = null;
+  draw();
 }
 /* ---------- color slots (intarsia) ---------- */
 var _palPatRef = null, _palColRef = null, _palProfId = null;
@@ -959,7 +964,7 @@ cv.addEventListener('pointerdown', function (e) {
     status('Edge: ' + hit.btn + ' ' + hit.side + ' at line ' + (hit.idx + 1));
     return;
   }
-  if (S.tool === 'stamp') { stPlace(S.pat, c.x, c.y, S.stWork || KS.stamps.library()[0], true); return; }
+  if (S.tool === 'stamp') { stPlace(S.pat, c.x, c.y, stampSelected(), true); return; }
   cv.setPointerCapture(e.pointerId);
   if (S.tool === 'bucket') {
     if (inBounds(c)) { KS.floodFill(S.pat, c.y, c.x, S.code); pushHist(); }
@@ -979,7 +984,11 @@ cv.addEventListener('pointermove', function (e) {
     var hc = cellAt(e);
     var hit = KS.knop.edgeGeom(S.pat, { zoom: S.zoom, ox: S.ox, oy: S.oy }, hc.mx, hc.my, 14, e.altKey);
     if (hit !== S.edge) { S.edge = hit; hovering = true; }
-  } else if (S.edge) { S.edge = null; hovering = true; }
+    if (S.tool === 'stamp') {
+      var was = S.stampHover;
+      if (!was || was.x !== hc.x || was.y !== hc.y) { S.stampHover = { x: hc.x, y: hc.y }; hovering = true; }
+    } else if (S.stampHover) { S.stampHover = null; hovering = true; }
+  } else if (S.edge || S.stampHover) { S.edge = null; S.stampHover = null; hovering = true; }
   if (S.pasteArm) { S.mcell = cellAt(e); hovering = true; }
   if (S.drag) {
     if (S.drag.pan) {
@@ -3148,6 +3157,83 @@ new ResizeObserver(function () { draw(); }).observe($('stage'));
 bindTpl();
 bindShapeUI();
 bindProjUI();
+
+/* ---------- stamp tool: submenu picker + ghost preview ---------- */
+function stampSelected() {
+  return S.stStamp || S.stWork || KS.stamps.library()[0];
+}
+
+function renderStampPick() {
+  var host = $('stampPick');
+  host.innerHTML = '';
+  var entries = [];
+  if (S.stWork) entries.push(S.stWork); // the Stamps-tab draft leads the line
+  KS.stamps.library().forEach(function (st) { entries.push(st); });
+  KS.stamps.list().forEach(function (row) {
+    var st = KS.stamps.getStamp(row.id);
+    if (st) entries.push(st);
+  });
+  if (!entries.length) return;
+  if (S.stSelIdx == null || !entries[S.stSelIdx]) S.stSelIdx = 0;
+  entries.forEach(function (st, i) {
+    var b = document.createElement('button');
+    b.className = 'stamp-pick-item' + (i === S.stSelIdx ? ' active' : '');
+    b.title = st.name + ' \u00b7 ' + st.w + '\u00d7' + st.h +
+      (st === S.stWork ? ' (draft from Stamps tab)' : '');
+    var cell = Math.max(2, Math.floor(30 / Math.max(st.w, st.h)));
+    var c = document.createElement('canvas');
+    c.width = cell * st.w; c.height = cell * st.h;
+    var g = c.getContext('2d');
+    for (var y = 0; y < st.h; y++) for (var x = 0; x < st.w; x++) {
+      var ch = st.rows[y][x];
+      if (ch === '.') continue;
+      g.fillStyle = KS.stamps.slotColor(st, KS.COLOR_CODES.indexOf(ch)).hex || '#888888';
+      g.fillRect(x * cell, y * cell, cell, cell);
+    }
+    b.appendChild(c);
+    var nm = document.createElement('span');
+    nm.textContent = st.name;
+    b.appendChild(nm);
+    b.onclick = function () {
+      S.stSelIdx = i;
+      S.stStamp = JSON.parse(JSON.stringify(st));
+      renderStampPick();
+      draw();
+      status('Stamp: ' + st.name + ' \u2014 click the chart to drop it.');
+    };
+    host.appendChild(b);
+  });
+}
+
+// Semi-transparent preview of the selected stamp at the hovered cell,
+// anchored top-left exactly like the drop is (clipped at chart edges).
+function drawStampGhost(p, view) {
+  var st = KS.stamps.normalize(stampSelected());
+  var x = S.stampHover.x, y = S.stampHover.y;
+  var x0 = Math.max(0, x), y0 = Math.max(0, y);
+  var x1 = Math.min(p.width, x + st.w), y1 = Math.min(p.height, y + st.h);
+  if (x1 <= x0 || y1 <= y0) return;
+  ctx.save();
+  ctx.globalAlpha = 0.55;
+  for (var yy = y0; yy < y1; yy++) {
+    for (var xx = x0; xx < x1; xx++) {
+      var ch = st.rows[yy - y][xx - x];
+      if (ch === '.') continue;
+      var slot = KS.COLOR_CODES.indexOf(ch);
+      var hex = (st.colors[slot] && st.colors[slot].hex) ||
+        KS.stamps.slotColor(st, slot).hex || '#888888';
+      ctx.fillStyle = hex;
+      ctx.fillRect(Math.round(view.ox + xx * view.zoom), Math.round(view.oy + yy * view.zoom),
+        Math.ceil(view.zoom), Math.ceil(view.zoom));
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#00d0ff';
+  ctx.setLineDash([4, 3]);
+  ctx.strokeRect(view.ox + x0 * view.zoom - 0.5, view.oy + y0 * view.zoom - 0.5,
+    (x1 - x0) * view.zoom, (y1 - y0) * view.zoom);
+  ctx.restore();
+}
 
 /* ---------- stamps (intarsia pixel art) ---------- */
 S.stWork = null; S.stSlot = 0; S.stErasing = false; S.stDrag = null;

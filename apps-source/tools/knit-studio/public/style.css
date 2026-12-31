@@ -359,3 +359,11 @@ button.primary:hover { background: var(--acc-hi); }
   padding: 1px 8px; font-size: 11px; color: var(--fg); cursor: pointer; white-space: nowrap;
 }
 .inv-chip:hover { border-color: var(--err); color: var(--err); }
+.stamp-pick { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.stamp-pick-item {
+  width: auto; margin: 0; padding: 3px 6px; font-size: 11px; display: flex; align-items: center; gap: 4px;
+  background: var(--bg4); border: 1px solid #555; color: var(--fg); border-radius: 4px;
+}
+.stamp-pick-item canvas { image-rendering: pixelated; background: rgba(255,255,255,0.06); border-radius: 2px; }
+.stamp-pick-item.active { outline: 2px solid var(--acc); }
+.stamp-pick-item span { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

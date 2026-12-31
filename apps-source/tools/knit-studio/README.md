@@ -322,9 +322,12 @@ clobbering a color.
   per cell, `.` = empty. Paste pixel art in, export `.txt` out.
 - Placing: **Stamp onto open chart** drops the motif centered on the chart
   open in the Editor or Viewer (refuses when it would not fit). In the
-  Editor, the 📮 Stamp tool (key `s`) drops the current stamp under each
-  click, clipping at chart edges. Panel charts work too: open a project
-  panel in the editor, stamp, save the project.
+  Editor, the 📮 Stamp tool (key `s`) opens a **stamp submenu** under the
+  tool grid: every stock motif, saved stamp, and the Stamps-tab draft, each
+  with a mini thumbnail; click one to arm it. The armed stamp previews
+  **semi-transparent under the cursor** (dashed outline, clipped at chart
+  edges) and the click drops it at that exact spot. Panel charts work too:
+  open a project panel in the editor, stamp, save the project.
 - Saved stamps live in browser localStorage (`ks-stamps`), separate from
   the pattern library. Engine: `public/stamps.js` (`KS.stamps`), DOM-free,
   selftested.

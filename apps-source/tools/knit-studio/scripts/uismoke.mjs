@@ -340,6 +340,25 @@ t('inventory link: slot label + needle tagging through the editor', () => {
   // toText carries the tag
   if (globalThis.KS.toText(p).indexOf('needles: Circular 4 mm') < 0) throw new Error('toText needles line');
 });
+t('stamp tool: submenu lists stamps, pick swaps, ghost draws, drop uses pick', () => {
+  globalThis.S.stWork = null; globalThis.S.stStamp = null; globalThis.S.stSelIdx = null;
+  const stock = globalThis.KS.stamps.library();
+  if (!stock.length) throw new Error('stock stamps should ship non-empty');
+  globalThis.setTool('stamp');
+  const host = els.stampPick;
+  if (host.children.length < stock.length) throw new Error('submenu entries: ' + host.children.length);
+  host.children[1].onclick();
+  if (!globalThis.S.stStamp || globalThis.S.stStamp.name !== stock[1].name) throw new Error('pick swap failed');
+  globalThis.S.pat = globalThis.KS.blank('ghosttest', 20, 20);
+  globalThis.S.tab = 'edit';
+  globalThis.S.stampHover = { x: 3, y: 3 };
+  globalThis.draw(); // ghost render must survive the stub ctx
+  const before = globalThis.S.pat.rows.join('');
+  globalThis.stPlace(globalThis.S.pat, 0, 0, globalThis.stampSelected(), true);
+  if (globalThis.S.pat.rows.join('') === before) throw new Error('drop painted nothing');
+  globalThis.setTool('brush');
+  if (globalThis.S.stampHover) throw new Error('ghost should clear when leaving the stamp tool');
+});
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
