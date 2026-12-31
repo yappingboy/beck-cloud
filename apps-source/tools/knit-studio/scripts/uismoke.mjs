@@ -390,5 +390,45 @@ t('mobile: responsive css, canvas touch-action, pinch/pan gesture math', () => {
   if (globalThis.touchDown({ pointerType: 'mouse', pointerId: 9, clientX: 0, clientY: 0 }) !== false) throw new Error('mouse hijacked');
 });
 
+t('stamp touch: arm on press, ghost anchored to drop center, lift drops at finger', () => {
+  const app = readFileSync(pub('app.js'), 'utf8');
+  // ghost and stPlace must share one anchor formula
+  if (app.indexOf('S.stampHover.x - Math.floor(st.w / 2)') < 0) throw new Error('ghost not anchored to drop center');
+  if (app.indexOf('cx - Math.floor(st.w / 2)') < 0) throw new Error('stPlace anchor drifted');
+  globalThis.S.pat = globalThis.KS.blank('touchdrop', 40, 40);
+  globalThis.S.tab = 'edit'; globalThis.S.tool = 'stamp';
+  globalThis.S.zoom = 10; globalThis.S.ox = 0; globalThis.S.oy = 0;
+  const stn = globalThis.KS.stamps.normalize(globalThis.stampSelected());
+  // press arms + shows the ghost, paints nothing yet
+  globalThis.stampDown({ pointerType: 'touch', pointerId: 1 }, { x: 20, y: 20 });
+  if (!globalThis.S.stampPending || !globalThis.S.stampHover) throw new Error('touch press must arm and show ghost');
+  if (globalThis.S.pat.rows.join('').indexOf('.') !== 0) throw new Error('press must not paint');
+  // finger slides to (25,25), lift drops there
+  globalThis.S.stampHover = { x: 25, y: 25 };
+  globalThis.endDrag({ type: 'pointerup', clientX: 255, clientY: 255 });
+  if (globalThis.S.stampPending) throw new Error('lift must clear pending');
+  if (globalThis.S.stampHover) throw new Error('ghost must clear after drop');
+  const rows = globalThis.S.pat.rows.join('\n').split('\n');
+  const x0 = 25 - Math.floor(stn.w / 2), y0 = 25 - Math.floor(stn.h / 2);
+  let painted = 0, outside = 0;
+  for (let yy = 0; yy < 40; yy++) for (let xx = 0; xx < 40; xx++) {
+    const inside = xx >= x0 && xx < x0 + stn.w && yy >= y0 && yy < y0 + stn.h;
+    if (rows[yy][xx] === '.') continue;
+    if (inside) painted++; else outside++;
+  }
+  if (!painted) throw new Error('lift did not drop at the finger cell');
+  if (outside) throw new Error('drop landed outside the ghost anchor: ' + outside + ' cells');
+  // pointercancel aborts without painting
+  const snap = globalThis.S.pat.rows.join('');
+  globalThis.stampDown({ pointerType: 'touch', pointerId: 2 }, { x: 5, y: 5 });
+  globalThis.endDrag({ type: 'pointercancel', pointerId: 2 });
+  if (globalThis.S.stampPending || globalThis.S.pat.rows.join('') !== snap) throw new Error('cancel must abort silently');
+  // mouse still drops on press
+  const before = globalThis.S.pat.rows.join('');
+  globalThis.stampDown({ pointerType: 'mouse', pointerId: 3 }, { x: 35, y: 35 });
+  if (globalThis.S.stampPending) throw new Error('mouse must not arm the touch path');
+  if (globalThis.S.pat.rows.join('') === before) throw new Error('mouse press must drop immediately');
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

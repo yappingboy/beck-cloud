@@ -913,6 +913,19 @@ function cellAt(e) {
 }
 function inBounds(c) { var p = S.pat; return p && c.x >= 0 && c.y >= 0 && c.x < p.width && c.y < p.height; }
 
+// Touch has no hover: arm on press, ghost follows the finger, drop on lift.
+// Mouse keeps press-to-drop.
+function stampDown(e, c) {
+  if (e.pointerType === 'touch') {
+    S.stampPending = true;
+    S.stampHover = { x: c.x, y: c.y };
+    cv.setPointerCapture(e.pointerId);
+    draw();
+    return;
+  }
+  stPlace(S.pat, c.x, c.y, stampSelected(), true);
+}
+
 cv.addEventListener('pointerdown', function (e) {
   if (!activePat()) return;
   if (touchDown(e)) return; // 2nd+ finger: belongs to a pan/pinch gesture, not a tool
@@ -965,7 +978,7 @@ cv.addEventListener('pointerdown', function (e) {
     status('Edge: ' + hit.btn + ' ' + hit.side + ' at line ' + (hit.idx + 1));
     return;
   }
-  if (S.tool === 'stamp') { stPlace(S.pat, c.x, c.y, stampSelected(), true); return; }
+  if (S.tool === 'stamp') { stampDown(e, c); return; }
   cv.setPointerCapture(e.pointerId);
   if (S.tool === 'bucket') {
     if (inBounds(c)) { KS.floodFill(S.pat, c.y, c.x, S.code); pushHist(); }
@@ -1023,6 +1036,14 @@ cv.addEventListener('pointermove', function (e) {
 });
 
 function endDrag(e) {
+  if (S.stampPending) {
+    S.stampPending = null;
+    var pc = (e && e.type !== 'pointercancel') ? cellAt(e) : null;
+    S.stampHover = null;
+    if (pc) stPlace(S.pat, pc.x, pc.y, stampSelected(), true);
+    draw();
+    return;
+  }
   if (!S.drag) return;
   if (S.drag.selStart) {
     var d = S.dragSel || S.drag;
@@ -1098,7 +1119,7 @@ function touchDown(e) {
   TPTS[e.pointerId] = { x: e.clientX, y: e.clientY };
   if (!second) return false;
   cv.setPointerCapture(e.pointerId);
-  S.drag = null; S.stampHover = null; S.mcell = null;
+  S.drag = null; S.stampHover = null; S.mcell = null; S.stampPending = null;
   pinchStart();
   return true;
 }
@@ -3262,7 +3283,9 @@ function renderStampPick() {
 // anchored top-left exactly like the drop is (clipped at chart edges).
 function drawStampGhost(p, view) {
   var st = KS.stamps.normalize(stampSelected());
-  var x = S.stampHover.x, y = S.stampHover.y;
+  // stPlace(..., underClick) puts the stamp CENTER on the cursor cell; the
+  // ghost must use the same anchor or it lies about where the drop lands.
+  var x = S.stampHover.x - Math.floor(st.w / 2), y = S.stampHover.y - Math.floor(st.h / 2);
   var x0 = Math.max(0, x), y0 = Math.max(0, y);
   var x1 = Math.min(p.width, x + st.w), y1 = Math.min(p.height, y + st.h);
   if (x1 <= x0 || y1 <= y0) return;
