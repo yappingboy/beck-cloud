@@ -50,8 +50,12 @@
       hint: 'intarsia color slot ' + (i + 1), color: true
     };
   });
+  // Structural extras shared by both profiles.
+  CODES['m'] = { label: 'Marker', hint: 'stitch marker at this stitch' };
+  CODES['l'] = { label: 'M1L', hint: 'make one left: lifted strand, twisted knit, left-leaning increase' };
+  CODES['r'] = { label: 'M1R', hint: 'make one right: lifted strand, twisted knit, right-leaning increase' };
   // Symbol palette: non-color tools; color slots render dynamically per chart.
-  var PALETTE = ['.', 'k', 'x', 'h', '<', '>', 'i', 'd', 't'];
+  var PALETTE = ['.', 'k', 'x', 'h', '<', '>', 'i', 'd', 't', 'm'];
 
   /* ---------- stitch profiles ----------
    * The chart format never changes; a profile decides what the cells MEAN
@@ -61,7 +65,7 @@
    * <=SSK, >=k2tog, t=k2tog, d=decrease. Stored at meta.profile ('hand';
    * absent means machine) and honored by the canvas, SVG export, .txt
    * instructions, editor palette and step checklist. */
-  var SHAPE_CODES = { '<': 1, '>': 1, 'h': 1, 'i': 1, 'd': 1, 't': 1 };
+  var SHAPE_CODES = { '<': 1, '>': 1, 'h': 1, 'i': 1, 'd': 1, 't': 1, 'l': 1, 'r': 1, 'm': 1 };
   // [singular, plural] words per shaping code, per profile.
   var PROFILES = {
     machine: {
@@ -72,32 +76,38 @@
       words: {
         '<': ['transfer left', 'transfers left'], '>': ['transfer right', 'transfers right'],
         't': ['k2tog', 'k2tog'], 'd': ['decrease', 'decreases'],
-        'i': ['increase', 'increases'], 'h': ['holding', 'holding']
+        'i': ['increase', 'increases'], 'h': ['holding', 'holding'],
+        'm': ['marker', 'markers'], 'l': ['M1L', 'M1Ls'], 'r': ['M1R', 'M1Rs']
       }
     },
     hand: {
       id: 'hand', label: 'Hand',
       desc: 'Hand-knit stitches: knit, purl, yarn over, decreases',
-      palette: ['.', 'k', 'x', 'h', 'i', 'd', 't', '<'],
+      palette: ['.', 'k', 'x', 'h', 'i', 'd', 't', '<', 'l', 'r', 'm'],
       names: {
         'k': 'Knit', 'x': 'Purl', 'h': 'Wrap & Turn', 'i': 'Yarn Over',
-        'd': 'Decrease', 't': 'K2tog', '<': 'SSK', '>': 'K2tog'
+        'd': 'Decrease', 't': 'K2tog', '<': 'SSK', '>': 'K2tog',
+        'l': 'M1L', 'r': 'M1R', 'm': 'Marker'
       },
       hints: {
         'k': 'knit stitch (blank cell, standard hand-chart RS)',
-        'x': 'purl stitch (dot)',
+        'x': 'purl stitch (filled dot)',
         'h': 'wrap & turn at this stitch (short rows)',
-        'i': 'yarn over (yo)',
+        'i': 'yarn over (yo): open circle, adds a stitch',
         'd': 'decrease at this stitch',
         't': 'knit 2 together, right-leaning',
         '<': 'slip slip knit, left-leaning decrease',
-        '>': 'knit 2 together, right-leaning'
+        '>': 'knit 2 together, right-leaning',
+        'l': 'make one left: lift strand front-to-back, knit into front loop; left-leaning',
+        'r': 'make one right: lift strand back-to-front, knit into back loop; right-leaning',
+        'm': 'place marker at this stitch (marks sections/repeats, not a stitch)' 
       },
-      tokens: { 'k': 'k', 'x': 'p', 'h': 'w&t', 'i': 'yo', 'd': 'dec', 't': 'k2tog', '<': 'ssk', '>': 'k2tog' },
+      tokens: { 'k': 'k', 'x': 'p', 'h': 'w&t', 'i': 'yo', 'd': 'dec', 't': 'k2tog', '<': 'ssk', '>': 'k2tog', 'l': 'm1L', 'r': 'm1R', 'm': 'pm' },
       words: {
         '<': ['SSK', 'SSKs'], '>': ['k2tog', 'k2tog'], 't': ['k2tog', 'k2tog'],
         'd': ['decrease', 'decreases'], 'i': ['yarn over', 'yarn overs'],
-        'h': ['wrap & turn', 'wraps & turns']
+        'h': ['wrap & turn', 'wraps & turns'],
+        'l': ['M1L', 'M1Ls'], 'r': ['M1R', 'M1Rs'], 'm': ['marker', 'markers']
       }
     }
   };
@@ -502,7 +512,7 @@
       var ch = row[x];
       if (SHAPE_CODES[ch]) counts[ch] = (counts[ch] || 0) + 1;
     }
-    ['<', '>', 't', 'd', 'i', 'h'].forEach(function (c) {
+    ['<', '>', 't', 'd', 'i', 'h', 'l', 'r', 'm'].forEach(function (c) {
       if (!counts[c]) return;
       var w = (prof.words && prof.words[c]) || PROFILES.machine.words[c];
       out.push({ code: c, n: counts[c], word: counts[c] > 1 ? w[1] : w[0] });
@@ -580,7 +590,7 @@
       return rowMarks(p.rows[y(r)], prof).map(function (m) { return m.n + ' ' + m.word; });
     }
     function side(r) { return r % 2 ? 'RS' : 'WS'; }
-    function shaping(r) { return /[<>hidt]/.test(p.rows[y(r)]); }
+    function shaping(r) { return /[<>hidtlr]/.test(p.rows[y(r)]); }
     function colored(r) {
       var s = p.rows[y(r)];
       for (var x = 0; x < s.length; x++) if (colorIndex(s[x]) >= 0) return true;
@@ -711,18 +721,28 @@
       return '<rect x="' + (px + m) + '" y="' + (py + m) + '" width="' + (c - 2 * m) + '" height="' + (c - 2 * m) +
         '" fill="' + colorHex(p, ci) + '" stroke="#101010" stroke-width="0.5"/>';
     }
-    if (hand && (code === 'x' || code === 'i' || code === '<' || code === '>' || code === 't')) {
-      // standard hand-chart symbols: purl dot, yo circle, slanting decreases
+    if (hand) {
+      // print/SVG hand-chart symbols, mirrored from drawCell (paper is white)
       if (code === 'x') {
-        s += '<circle cx="' + (px + c / 2) + '" cy="' + (py + c / 2) + '" r="' + (c * 0.14) + '" fill="#111"/>';
+        s += '<circle cx="' + (px + c / 2) + '" cy="' + (py + c / 2) + '" r="' + (c * 0.16) + '" fill="#111"/>';
       } else if (code === 'i') {
-        s += '<circle cx="' + (px + c / 2) + '" cy="' + (py + c / 2) + '" r="' + (c * 0.32) + '" fill="none" stroke="#111" stroke-width="1.5"/>';
-      } else if (code === '<') { // SSK: backslash
-        s += '<line x1="' + (px + c * 0.15) + '" y1="' + (py + c * 0.15) + '" x2="' + (px + c * 0.85) + '" y2="' + (py + c * 0.85) + '" stroke="#8959a8" stroke-width="2"/>';
-      } else { // '>' and 't': k2tog slash
-        s += '<line x1="' + (px + c * 0.15) + '" y1="' + (py + c * 0.85) + '" x2="' + (px + c * 0.85) + '" y2="' + (py + c * 0.15) + '" stroke="#8959a8" stroke-width="2"/>';
+        s += '<circle cx="' + (px + c / 2) + '" cy="' + (py + c / 2) + '" r="' + (c * 0.3) + '" fill="none" stroke="#111" stroke-width="1.5"/>';
+      } else if (code === 'h') {
+        s += '<rect x="' + (px + c * 0.3) + '" y="' + (py + c * 0.3) + '" width="' + (c * 0.4) + '" height="' + (c * 0.4) + '" fill="#111"/>';
+      } else if (code === 'd') {
+        s += '<polygon points="' + (px + m) + ',' + (py + m) + ' ' + (px + c - m) + ',' + (py + m) + ' ' + (px + c / 2) + ',' + (py + c - m) + '" fill="#111"/>';
+      } else if (code === '<' || code === '>' || code === 't') {
+        var ap = code === '<' ? 0.32 : 0.68;
+        s += '<polyline points="' + (px + c * 0.12) + ',' + (py + c * 0.18) + ' ' + (px + c * ap) + ',' + (py + c * 0.85) + ' ' + (px + c * 0.88) + ',' + (py + c * 0.18) + '" fill="none" stroke="#111" stroke-width="1.6"/>';
+      } else if (code === 'l' || code === 'r') {
+        var pts = code === 'r'
+          ? (px + c * 0.18) + ',' + (py + c * 0.85) + ' ' + (px + c * 0.82) + ',' + (py + c * 0.15) + ' ' + (px + c * 0.52) + ',' + (py + c * 0.15)
+          : (px + c * 0.82) + ',' + (py + c * 0.85) + ' ' + (px + c * 0.18) + ',' + (py + c * 0.15) + ' ' + (px + c * 0.48) + ',' + (py + c * 0.15);
+        s += '<polyline points="' + pts + '" fill="none" stroke="#111" stroke-width="1.6"/>';
+      } else if (code === 'm') {
+        s += '<polygon points="' + (px + c / 2) + ',' + (py + c * 0.14) + ' ' + (px + c * 0.86) + ',' + (py + c / 2) + ' ' + (px + c / 2) + ',' + (py + c * 0.86) + ' ' + (px + c * 0.14) + ',' + (py + c / 2) + '" fill="none" stroke="#111" stroke-width="1.3"/>';
       }
-      return s;
+      return s; // 'k' and anything else: empty paper cell
     }
     switch (code) {
       case 'x': s += '<rect x="' + px + '" y="' + py + '" width="' + c + '" height="' + c + '" fill="#111"/>'; break;
@@ -734,6 +754,9 @@
       case 't':
         s += '<line x1="' + (px + c * 0.18) + '" y1="' + (py + c - m) + '" x2="' + (px + c * 0.78) + '" y2="' + (py + m) + '" stroke="#8959a8" stroke-width="' + Math.max(1, c * 0.13) + '"/>';
         s += '<line x1="' + (px + c * 0.55) + '" y1="' + (py + c - m) + '" x2="' + (px + c * 0.72) + '" y2="' + (py + c * 0.55) + '" stroke="#8959a8" stroke-width="' + Math.max(1, c * 0.1) + '"/>';
+        break;
+      case 'm':
+        s += '<polygon points="' + (px + c / 2) + ',' + (py + c * 0.14) + ' ' + (px + c * 0.86) + ',' + (py + c / 2) + ' ' + (px + c / 2) + ',' + (py + c * 0.86) + ' ' + (px + c * 0.14) + ',' + (py + c / 2) + '" fill="none" stroke="#b06f00" stroke-width="1.5"/>';
         break;
     }
     return s;
@@ -951,28 +974,54 @@
       return;
     }
     ctx.save();
-    if (hand && code !== 'k' && code !== 'h' && code !== 'd') {
-      // hand-chart symbols: purl dot, yo circle, slanting decrease strokes
-      if (code === 'x') {
-        ctx.fillStyle = '#101010';
+    if (hand) {
+      // Standard hand-chart symbols in black; knit = empty cell on the paper
+      // background painted by renderChart. All symbols visible on paper.
+      ctx.strokeStyle = '#111';
+      ctx.fillStyle = '#111';
+      ctx.lineCap = 'round';
+      if (code === 'k') { /* knit: empty cell */ }
+      else if (code === 'x') {
         ctx.beginPath();
-        ctx.arc(px + c / 2, py + c / 2, Math.max(1.5, c * 0.14), 0, Math.PI * 2);
+        ctx.arc(px + c / 2, py + c / 2, Math.max(1.5, c * 0.16), 0, Math.PI * 2);
         ctx.fill();
       } else if (code === 'i') {
-        ctx.strokeStyle = '#2aa198';
-        ctx.lineWidth = Math.max(1, c * 0.09);
+        ctx.lineWidth = Math.max(1, c * 0.08);
         ctx.beginPath();
         ctx.arc(px + c / 2, py + c / 2, c * 0.3, 0, Math.PI * 2);
         ctx.stroke();
-      } else {
-        // '<' SSK = backslash, '>' / 't' k2tog = slash
-        ctx.strokeStyle = '#8959a8';
-        ctx.lineWidth = Math.max(1.5, c * 0.12);
-        ctx.lineCap = 'round';
+      } else if (code === 'h') {
+        ctx.fillRect(px + c * 0.3, py + c * 0.3, c * 0.4, c * 0.4);
+      } else if (code === 'd') {
         ctx.beginPath();
-        if (code === '<') { ctx.moveTo(px + c * 0.15, py + c * 0.15); ctx.lineTo(px + c * 0.85, py + c * 0.85); }
-        else { ctx.moveTo(px + c * 0.15, py + c * 0.85); ctx.lineTo(px + c * 0.85, py + c * 0.15); }
+        ctx.moveTo(px + m, py + m); ctx.lineTo(px + c - m, py + m); ctx.lineTo(px + c / 2, py + c - m);
+        ctx.closePath(); ctx.fill();
+      } else if (code === '<' || code === '>' || code === 't') {
+        // decrease: two legs merge into one stitch; apex side = lean
+        var ap = code === '<' ? 0.32 : 0.68;
+        ctx.lineWidth = Math.max(1.5, c * 0.11);
+        ctx.beginPath();
+        ctx.moveTo(px + c * 0.12, py + c * 0.18); ctx.lineTo(px + c * ap, py + c * 0.85);
+        ctx.moveTo(px + c * ap, py + c * 0.85); ctx.lineTo(px + c * 0.88, py + c * 0.18);
         ctx.stroke();
+      } else if (code === 'l' || code === 'r') {
+        // lifted increase, half of the full increase symbol; m1L mirrors m1R
+        ctx.lineWidth = Math.max(1.5, c * 0.11);
+        ctx.beginPath();
+        if (code === 'r') {
+          ctx.moveTo(px + c * 0.18, py + c * 0.85); ctx.lineTo(px + c * 0.82, py + c * 0.15);
+          ctx.lineTo(px + c * 0.52, py + c * 0.15);
+        } else {
+          ctx.moveTo(px + c * 0.82, py + c * 0.85); ctx.lineTo(px + c * 0.18, py + c * 0.15);
+          ctx.lineTo(px + c * 0.48, py + c * 0.15);
+        }
+        ctx.stroke();
+      } else if (code === 'm') {
+        ctx.lineWidth = Math.max(1, c * 0.07);
+        ctx.beginPath();
+        ctx.moveTo(px + c / 2, py + c * 0.14); ctx.lineTo(px + c * 0.86, py + c / 2);
+        ctx.lineTo(px + c / 2, py + c * 0.86); ctx.lineTo(px + c * 0.14, py + c / 2);
+        ctx.closePath(); ctx.stroke();
       }
       ctx.restore();
       return;
@@ -1000,6 +1049,14 @@
       ctx.beginPath();
       ctx.moveTo(px + m, py + m); ctx.lineTo(px + c - m, py + m); ctx.lineTo(px + c / 2, py + c - m);
       ctx.closePath(); ctx.fill();
+    } else if (code === 'm') {
+      // machine-chart marker: amber diamond in the cell
+      ctx.strokeStyle = '#e0a040';
+      ctx.lineWidth = Math.max(1, c * 0.1);
+      ctx.beginPath();
+      ctx.moveTo(px + c / 2, py + c * 0.14); ctx.lineTo(px + c * 0.86, py + c / 2);
+      ctx.lineTo(px + c / 2, py + c * 0.86); ctx.lineTo(px + c * 0.14, py + c / 2);
+      ctx.closePath(); ctx.stroke();
     } else if (code === 't') {
       // k2tog: right-leaning decrease, two legs merging into one
       ctx.strokeStyle = '#8959a8';
@@ -1022,6 +1079,7 @@
   // view: { zoom, ox, oy, showGrid, showNumbers, w, h } -> draws pattern
   function renderChart(ctx, p, view) {
     var z = view.zoom, ox = view.ox, oy = view.oy;
+    var handProf = profileOf(p).id === 'hand';
     ctx.fillStyle = '#262626';
     ctx.fillRect(0, 0, view.w, view.h);
     var x0 = Math.max(0, Math.floor(-ox / z));
@@ -1029,8 +1087,9 @@
     var x1 = Math.min(p.width, Math.ceil((view.w - ox) / z));
     var y1 = Math.min(p.height, Math.ceil((view.h - oy) / z));
     if (x1 <= x0 || y1 <= y0) return;
-    // background: empty area slightly lighter
-    ctx.fillStyle = '#2e2e2e';
+    // background: hand charts render paper-style (black symbols on light),
+    // machine charts stay dark with light symbols
+    ctx.fillStyle = handProf ? '#e8e5dc' : '#2e2e2e';
     ctx.fillRect(ox + x0 * z, oy + y0 * z, (x1 - x0) * z, (y1 - y0) * z);
     for (var y = y0; y < y1; y++) {
       var row = p.rows[y];
@@ -1040,7 +1099,7 @@
       }
     }
     if (view.showGrid && z >= 6) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.strokeStyle = handProf ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.22)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (var gx = x0; gx <= x1; gx++) {
@@ -1052,7 +1111,7 @@
         ctx.moveTo(ox + x0 * z, oy + gy * z + 0.5); ctx.lineTo(ox + x1 * z, oy + gy * z + 0.5);
       }
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.strokeStyle = handProf ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.55)';
       ctx.beginPath();
       for (var gx2 = x0; gx2 <= x1; gx2++) {
         if (gx2 % 10) continue;
@@ -1066,29 +1125,30 @@
     }
     if (view.showNumbers && z >= 6) {
       ctx.font = '11px monospace';
-      ctx.fillStyle = '#ccc';
+      ctx.fillStyle = handProf ? '#333' : '#ccc';
       ctx.textBaseline = 'middle';
       for (var r = 1; r <= p.height; r++) {
         var py = oy + (p.height - r) * z;
         if (py + z / 2 < oy || py > oy + p.height * z) continue;
         if (py > view.h || py + z < 0) continue;
         if (r % 5 === 0) {
-          ctx.fillStyle = r % 10 === 0 ? '#e0a040' : '#aaa';
+          ctx.fillStyle = r % 10 === 0 ? '#e0a040' : (handProf ? '#333' : '#aaa');
           ctx.fillText(String(r), Math.min(view.w - 24, ox + p.width * z + 4), py + z / 2);
           if (ox > 14) { ctx.textAlign = 'right'; ctx.fillText(String(r), ox - 4, py + z / 2); ctx.textAlign = 'left'; }
         }
       }
-      ctx.fillStyle = '#aaa';
-      for (var c = 0; c < p.width; c += 10) {
-        var px = ox + c * z + z * 5;
-        if (px < 0 || px > view.w) continue;
-        ctx.textAlign = 'center';
-        ctx.fillText(String(c), px, Math.max(8, oy - 6));
-        ctx.textAlign = 'left';
+      ctx.textAlign = 'center';
+      // stitch numbers label the stitch they sit above (1-based), every 10th
+      for (var cn = 10; cn <= p.width; cn += 10) {
+        var pxn = ox + (cn - 1) * z + z / 2;
+        if (pxn < 0 || pxn > view.w) continue;
+        ctx.fillStyle = cn % 50 === 0 ? '#e0a040' : (handProf ? '#333' : '#aaa');
+        ctx.fillText(String(cn), pxn, Math.max(8, oy - 6));
       }
+      ctx.textAlign = 'left';
     }
     // border
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.strokeStyle = handProf ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.35)';
     ctx.strokeRect(ox + 0.5, oy + 0.5, p.width * z, p.height * z);
   }
 

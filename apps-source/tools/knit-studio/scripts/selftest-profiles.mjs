@@ -204,5 +204,55 @@ t('buildSteps reads pattern profile by default', () => {
   has(dec.text, 'decreases');
 });
 
+
+t('hand profile: m1L/m1R/markers codes, words, paper symbols', () => {
+  const p = KS.blank('sym', 8, 2); p.meta.profile = 'hand';
+  p.rows = ['kkllrrmk', 'kxikd<tk'];
+  KS.validate(p); // must accept l r m
+  if (KS.CODES.l.label !== 'M1L' || KS.CODES.r.label !== 'M1R' || KS.CODES.m.label !== 'Marker') throw new Error('CODES labels');
+  if (!KS.PALETTE.includes('m')) throw new Error('machine palette missing marker');
+  const hp = KS.profiles.of('hand');
+  for (const c of ['l', 'r', 'm'])
+    if (!hp.palette.includes(c)) throw new Error('hand palette missing ' + c);
+  const txt = KS.toText(p);
+  if (!/M1Ls?/.test(txt) || !/M1Rs?/.test(txt)) throw new Error('toText missing m1 words');
+  if (!/marker/.test(txt)) throw new Error('toText missing marker count');
+  // steps: a row with m1 reads as shaping
+  const st = KS.buildSteps(p);
+  if (!st.steps.some((s) => /M1L|M1R/.test(s.text))) throw new Error('steps miss m1');
+});
+t('renderChart: stitch numbers sit on the stitch they count, every 10th', () => {
+  const p = KS.blank('nums', 35, 3);
+  const texts = [];
+  const ctx = new Proxy({ fillText: (s, x, y) => texts.push([String(s), x, y]) }, {
+    get(o, k) { return k in o ? o[k] : (typeof k === 'string' ? function () {} : undefined); },
+    set() { return true; }
+  });
+  KS.renderChart(ctx, p, { zoom: 10, ox: 0, oy: 20, showGrid: false, showNumbers: true, w: 1000, h: 300 });
+  const lab = texts.filter((t) => /^\d+$/.test(t[0]) && t[2] < 20); // above the chart = top ruler
+  const got = Object.fromEntries(lab.map(([s, x]) => [s, Math.round(x)]));
+  if (!('10' in got) || got['10'] !== 95) throw new Error('label 10 at ' + got['10'] + ', expected 95 (stitch 10 center)');
+  if (got['20'] !== 195 || got['30'] !== 295) throw new Error('labels drift: ' + JSON.stringify(got));
+  if ('0' in got) throw new Error('ghost zero label back');
+});
+t('toSvg: hand m1 glyphs + marker diamond; machine marker', () => {
+  const p = KS.blank('svgh', 4, 1); p.meta.profile = 'hand'; p.rows = ['llrm'];
+  let s = KS.toSvg(p, 10);
+  const polys = (s.match(/<polyline/g) || []).length;
+  if (polys < 2) throw new Error('m1 polylines: ' + polys);
+  if (!/polygon[^>]*stroke="#111"/.test(s)) throw new Error('marker diamond missing (hand)');
+  const q = KS.blank('svgm', 2, 1); q.rows = ['mk'];
+  const t2 = KS.toSvg(q, 10);
+  if (!/polygon[^>]*stroke="#b06f00"/.test(t2)) throw new Error('marker diamond missing (machine)');
+});
+t('drawCell: new codes draw through the canvas stub without throwing', () => {
+  const c = new Proxy({}, { get(o, k) { return k in o ? o[k] : function () {}; }, set(o, k, v) { o[k] = v; return true; } });
+  const hp = KS.blank('dc', 2, 1); hp.meta.profile = 'hand'; hp.rows = ['ll'];
+  for (const code of ['l', 'r', 'm', 'x', 'i', '<', '>', 't', 'd', 'h', 'k']) {
+    KS.drawCell(c, code, 0, 0, 20, hp);
+    KS.drawCell(c, code, 0, 0, 20, null, 'machine');
+  }
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

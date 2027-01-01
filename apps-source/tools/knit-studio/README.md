@@ -116,13 +116,21 @@ machine notation — every pre-profile chart renders exactly as before.
 | code | machine (default)      | hand (`meta.profile:"hand"`)     |
 |------|------------------------|----------------------------------|
 | `k`  | needle in work (□)     | knit stitch (blank)              |
-| `x`  | needle out (■)         | purl stitch (dot)                |
+| `x`  | needle out (■)         | purl stitch (filled dot)         |
 | `h`  | holding position       | wrap & turn                      |
 | `<`  | transfer left          | SSK (left-leaning dec)            |
 | `>`  | transfer right         | k2tog (right-leaning dec)         |
-| `i`  | increase shaping       | yarn over (circle)               |
+| `i`  | increase shaping       | yarn over (open circle)          |
 | `d`  | decrease shaping       | decrease                         |
 | `t`  | k2tog                  | k2tog                            |
+| `l`  | —                      | M1L (lifted increase, left)      |
+| `r`  | —                      | M1R (lifted increase, right)     |
+| `m`  | marker (amber ◇)       | marker (black ◇)                 |
+
+Hand charts render paper-style: light ground, black symbols, empty knit
+cells — like a printed chart. The column ruler numbers every 10th stitch
+above the stitch it counts. Markers mark sections/repeats; the checklist
+reads them as `pm`, and they don't count as shaping.
 
 Engine: `KS.profiles` (`list()`, `of(ref)`, `name/hint/token`), profile-aware
 `rle`, `rowMarks`, `toText`, `toSvg`, `drawCell`. UI: Editor toolbar "Stitch
