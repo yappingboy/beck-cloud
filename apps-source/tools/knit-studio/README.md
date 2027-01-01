@@ -384,9 +384,10 @@ crown decreases — with how-to annotations pinned on the diagrams. The
 10 cm** and **per 4 in** (4 in = 10.16 cm), converting the typed values in
 place — switching never eats your numbers. Storage stays metric (dims cm,
 gauge per 10 cm); only the form speaks inches. **Sizes:** every template
-offers preset buttons (XS–3XL garments, child→men's socks, baby→XL beanies,
+offers a Sizes dropdown (XS–3XL garments, child→men's socks, baby→XL beanies,
 scarf/shawl sizes) that fill the fields from standard knitting-size charts;
-the filled fields stay editable and any manual edit drops the preset marker.
+the filled fields stay editable and any manual edit drops the selection back
+to "Custom". Hovering an option shows its measurements.
 Sweater,
 cardigan and T-shirt each take a **shoulder shaping** choice (straight, short-row
 slope, decrease wedge) plus **neck width and depth**; neckbands are cut to the

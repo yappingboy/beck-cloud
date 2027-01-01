@@ -335,7 +335,7 @@ function renderTplForm() {
   });
 }
 
-/* size preset chips: fill the fields, stay fully editable */
+/* size preset dropdown: fills the fields, stays fully editable */
 function renderTplSizes(t) {
   var host = $('tplSizes');
   var sizes = t && t.sizes;
@@ -347,27 +347,37 @@ function renderTplSizes(t) {
   host.appendChild(lab);
   var labels = {};
   t.fields.forEach(function (f) { labels[f.key] = f.label; });
+  var sel = document.createElement('select');
+  sel.id = 'tplSizeSel';
+  var cust = document.createElement('option');
+  cust.value = ''; cust.textContent = 'Custom';
+  sel.appendChild(cust);
   sizes.forEach(function (s) {
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'secondary size-btn' + (STpl.size === s.name ? ' active' : '');
-    b.textContent = s.name;
-    b.title = Object.keys(s.dims).map(function (k) { return (labels[k] || k) + ': ' + s.dims[k] + ' cm'; }).join('\n');
-    b.onclick = function () {
-      var live = tplLiveCm() || {};
-      Object.keys(s.dims).forEach(function (k) { live[k] = s.dims[k]; });
-      STpl.live = live;
-      STpl.size = s.name;
-      renderTplForm();
-    };
-    host.appendChild(b);
+    var op = document.createElement('option');
+    op.value = s.name; op.textContent = s.name;
+    op.title = Object.keys(s.dims).map(function (k) { return (labels[k] || k) + ': ' + s.dims[k] + ' cm'; }).join('\n');
+    sel.appendChild(op);
   });
+  sel.value = STpl.size || '';
+  sel.onchange = function () {
+    var name = sel.value;
+    if (!name) { STpl.size = null; return; }
+    var s = null;
+    sizes.forEach(function (x) { if (x.name === name) s = x; });
+    if (!s) return;
+    var live = tplLiveCm() || {};
+    Object.keys(s.dims).forEach(function (k) { live[k] = s.dims[k]; });
+    STpl.live = live;
+    STpl.size = name;
+    renderTplForm();
+  };
+  host.appendChild(sel);
 }
 function tplEditedSize() {
   if (!STpl.size) return;
   STpl.size = null;
-  Array.prototype.forEach.call($('tplSizes').querySelectorAll('.size-btn'),
-    function (b) { b.classList.remove('active'); });
+  var sel = $('tplSizeSel');
+  if (sel) sel.value = '';
 }
 
 function tplCollectDims() {
