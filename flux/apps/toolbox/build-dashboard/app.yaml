@@ -18,7 +18,7 @@ spec:
       serviceAccountName: dashboard-builder
       containers:
       - name: server
-        image: ghcr.io/yappingboy/build-dashboard@sha256:156cc0618c1483046c8647e079c22b5edfa066a83167f7155e495bc453623bde
+        image: ghcr.io/yappingboy/build-dashboard@sha256:450b08185637090ea01a287976171e272099c1a6ed8e7c9fa9d744e2bf6fd0d6
         command:
         - /usr/local/bin/node
         - /app/server.js
