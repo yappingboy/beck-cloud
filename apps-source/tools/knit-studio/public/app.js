@@ -789,6 +789,17 @@ function setProfile(id) {
   status('Stitch profile: ' + KS.profiles.of(p).label + ' \u2014 save to persist.');
 }
 
+function setConstruction(round) {
+  var p = S.pat;
+  if (!p) { status('Open or create a pattern first.', true); $('tRound').checked = false; return; }
+  p.meta = p.meta || {};
+  if (round) p.meta.round = true;
+  else delete p.meta.round;
+  dirty();
+  status(round ? 'Knitting in the round \u2014 every row is a right-side round. Save to persist.'
+    : 'Flat construction \u2014 rows alternate RS/WS. Save to persist.');
+}
+
 /* ---------- viewer step checklist ---------- */
 var stepsState = { res: null, done: {}, key: '' };
 function stepsKey(p) { return 'ks-steps-' + (S.id || KS.slug(p.name)); }
@@ -1161,7 +1172,7 @@ function syncForm() {
       : '';
   }
   ['pName', 'pTags', 'pGSts', 'pGRows', 'pNotes', 'rzW', 'rzH', 'rzMode', 'rzGS', 'rzGR', 'rzCmW', 'rzCmH',
-   'btnResize', 'btnDup', 'btnPatFill', 'ndlPick']
+   'btnResize', 'btnDup', 'btnPatFill', 'ndlPick', 'tRound']
     .forEach(function (id) { $(id).disabled = !editable; });
   ['btnFlipH', 'btnFlipV', 'btnRotL', 'btnRotR'].forEach(function (id) {
     if ($(id)) $(id).disabled = !editable;
@@ -1171,6 +1182,7 @@ function syncForm() {
   renderNeedles();
   syncUnitCtl();
   if (!p) return;
+  $('tRound').checked = KS.isRound(p);
   $('pName').value = p.name || '';
   $('pW').value = p.width;
   $('pH').value = p.height;
@@ -3116,6 +3128,7 @@ document.querySelectorAll('#tabs .tab').forEach(function (b) {
 });
 bind('tGrid', 'change', draw);
 bind('tNums', 'change', draw);
+bind('tRound', 'change', function () { setConstruction($('tRound').checked); });
 (function () {
   var modes = { dispSymbol: 'symbol', dispBoth: 'both', dispColor: 'color', dispKnit: 'knit' };
   if (modes[S.disp]) $(S.disp).checked = true;

@@ -139,6 +139,13 @@ chart; machine leaves `meta` clean. Hand `.txt`/SVG stay distinct from
 machine output; machine output is byte-identical to pre-profile builds
 (regression-tested).
 
+**Construction** — the editor's "Knit in the round" checkbox stores
+`meta.round: true`. Round charts word everything as rounds: `Round N` in
+exports and the checklist, `Rounds 2–5: work 3 rounds even` for runs, no
+RS/WS side tags (every round is right side). Flat is the default; absent
+or false leaves output byte-identical. `KS.isRound(p)` reads it, and
+`validate()` keeps only a strict `true`.
+
 ## Step checklist (Viewer)
 
 `KS.buildSteps(p)` turns a chart into an ordered pattern: `cast-on` (stitch

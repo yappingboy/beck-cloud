@@ -254,5 +254,40 @@ t('drawCell: new codes draw through the canvas stub without throwing', () => {
   }
 });
 
+
+t('construction: knit-in-the-round toggle rewires wording; flat unchanged', () => {
+  const mk = () => { const p = KS.blank('rnd', 4, 4); p.rows = ['k>k<', 'kkkk', 'kkkk', 'kkkk']; return p; };
+  const flat = mk();
+  if (KS.isRound(flat)) throw new Error('default must be flat');
+  const ftxt = KS.toText(flat);
+  if (!/Row 1 \(RS\)|Row 2 \(WS\)/.test(ftxt) || !/4 rows/.test(ftxt)) throw new Error('flat toText changed');
+  const fres = KS.buildSteps(flat);
+  if (fres.round) throw new Error('flat res.round truthy');
+  const ftx = fres.steps.map((s) => s.text).join('\n');
+  if (!/Rows 1\u20133: work 3 rows even/.test(ftx)) throw new Error('flat even-run gone: ' + ftx);
+  if (!/Row 4 \(WS\)/.test(ftx)) throw new Error('flat single-row WS gone');
+  const rnd = mk(); rnd.meta.round = true;
+  if (!KS.isRound(rnd)) throw new Error('isRound false with meta.round');
+  const rtxt = KS.toText(rnd);
+  if (!/Round 1:/.test(rtxt) || /\(WS\)|Row /.test(rtxt) || !/4 rounds/.test(rtxt))
+    throw new Error('round toText: ' + rtxt.split('\n')[0] + ' / ' + rtxt.split('\n')[2]);
+  const rres = KS.buildSteps(rnd);
+  if (rres.round !== true) throw new Error('res.round not true');
+  const rtx = rres.steps.map((s) => s.text).join('\n');
+  if (!/Rounds 1\u20133: work 3 rounds even/.test(rtx)) throw new Error('round even-run: ' + rtx);
+  if (!/Round 4:/.test(rtx) || /\(RS\)|\(WS\)/.test(rtx)) throw new Error('round singles tag sides');
+  if (!/in the round/.test(KS.stepsToText(rres, {}))) throw new Error('steps header missing round');
+  if (/in the round/.test(KS.stepsToText(fres, {}))) throw new Error('flat header says round');
+  // persistence: validate keeps strict true, strips everything else
+  const ok = KS.validate(JSON.parse(JSON.stringify(rnd)));
+  if (ok.meta.round !== true) throw new Error('validate dropped round:true');
+  const bad = JSON.parse(JSON.stringify(rnd)); bad.meta.round = 'yes';
+  if ('round' in KS.validate(bad).meta) throw new Error('validate kept string round');
+  // project panels carry it: chart inside a panel survives validateProject
+  const proj = KS.blankProject('pj'); proj.panels = [{ id: 'front', name: 'Front', role: 'body', chart: rnd }];
+  KS.validateProject(proj);
+  if (!KS.isRound(proj.panels[0].chart)) throw new Error('panel lost round');
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -117,6 +117,9 @@
     var id = ref && ref.meta && ref.meta.profile;
     return PROFILES[id] || PROFILES.machine;
   }
+  // construction: meta.round === true means worked in the round (every
+  // round is a right-side round, no wrong-side turns). Absent/false = flat.
+  function isRound(p) { return !!(p && p.meta && p.meta.round === true); }
   function profName(prof, code) {
     return (prof.names && prof.names[code]) || (CODES[code] && CODES[code].label) || code;
   }
@@ -224,6 +227,7 @@
     if (!p.meta || typeof p.meta !== 'object') p.meta = { tags: [], notes: '' };
     if (!Array.isArray(p.meta.tags)) p.meta.tags = [];
     if (p.meta.profile && !PROFILES[p.meta.profile]) delete p.meta.profile;
+    if (p.meta.round !== true) delete p.meta.round; // normalize: strict bool only
     return p;
   }
 
@@ -525,8 +529,10 @@
   function toText(p) {
     var prof = profileOf(p);
     var hand = prof.id === 'hand';
-    var lines = [p.name + ' \u2014 ' + p.width + ' st x ' + p.height + ' rows' +
-      (hand ? ' (hand-stitch chart)' : '')];
+    var rnd = isRound(p);
+    var lines = [p.name + ' \u2014 ' + p.width + ' st x ' + p.height + ' ' + (rnd ? 'rounds' : 'rows') +
+      (hand ? (rnd ? ' (hand-stitch chart, in the round)' : ' (hand-stitch chart)')
+            : (rnd ? ' (in the round)' : ''))];
     if (p.gauge) lines.push('gauge: ' + p.gauge.stsPer10cm + ' sts x ' + p.gauge.rowsPer10cm + ' rows / 10cm');
     var nds = p.meta && Array.isArray(p.meta.needles)
       ? p.meta.needles.map(function (n) { return n && n.label ? String(n.label) : ''; }).filter(Boolean) : [];
@@ -541,7 +547,7 @@
         var mk = rowMarks(p.rows[y], prof);
         if (mk.length) marks = '  \u2014  ' + mk.map(function (m) { return m.n + ' ' + m.word; }).join(', ');
       }
-      lines.push('Row ' + (r + 1) + ' (' + side + '): ' +
+      lines.push((rnd ? 'Round ' + (r + 1) + ': ' : 'Row ' + (r + 1) + ' (' + side + '): ') +
         (body || 'not worked (short rows / held edge - see chart turns)') + marks);
     }
     var uc = usedColorCodes(p);
@@ -579,6 +585,8 @@
   function buildSteps(p, opts) {
     opts = opts || {};
     var prof = profileOf(opts.profile || p);
+    var rnd = isRound(p);
+    var RW = rnd ? 'Rounds' : 'Rows', rw = rnd ? 'rounds' : 'rows', each = rnd ? 'round' : 'row';
     var H = p.height, W = p.width;
     var steps = [], n = 0;
     function y(r) { return H - r; }                    // knitting row -> rows[] index
@@ -589,7 +597,7 @@
     function marks(r) {
       return rowMarks(p.rows[y(r)], prof).map(function (m) { return m.n + ' ' + m.word; });
     }
-    function side(r) { return r % 2 ? 'RS' : 'WS'; }
+    function side(r) { return rnd ? 'RS' : (r % 2 ? 'RS' : 'WS'); }
     function shaping(r) { return /[<>hidtlr]/.test(p.rows[y(r)]); }
     function colored(r) {
       var s = p.rows[y(r)];
@@ -613,13 +621,13 @@
       if (L >= 2) {
         mk = marks(r);
         if (!shaping(r) && !colored(r)) {
-          add('work', r, hi, 'Rows ' + r + '\u2013' + hi + ': work ' + L + ' rows even' +
+          add('work', r, hi, RW + ' ' + r + '\u2013' + hi + ': work ' + L + ' ' + rw + ' even' +
             (body(r) ? ' \u2014 ' + body(r) : ''));
         } else if (!shaping(r)) {
-          add('color', r, hi, 'Rows ' + r + '\u2013' + hi + ': repeat "' + body(r) +
+          add('color', r, hi, RW + ' ' + r + '\u2013' + hi + ': repeat "' + body(r) +
             '" ' + L + '\u00d7', [body(r)]);
         } else {
-          add('shape', r, hi, 'Rows ' + r + '\u2013' + hi + ': each row \u2014 ' + body(r) +
+          add('shape', r, hi, RW + ' ' + r + '\u2013' + hi + ': each ' + each + ' \u2014 ' + body(r) +
             (mk.length ? ' (' + mk.join(', ') + ')' : '') + ' \u00d7' + L);
         }
         r = hi + 1; continue;
@@ -634,15 +642,15 @@
         if (P >= 2 && seq.length >= 2 * P) {
           var unitRows = seq.slice(0, P).map(function (row) { return rle(row, prof); });
           add('color', r, r + seq.length - 1,
-            'Rows ' + r + '\u2013' + (r + seq.length - 1) + ': repeat block of ' + P +
-            ' rows ' + Math.floor(seq.length / P) + '\u00d7 \u2014 ' + unitRows.join(' / '),
+            RW + ' ' + r + '\u2013' + (r + seq.length - 1) + ': repeat block of ' + P +
+            ' ' + rw + ' ' + Math.floor(seq.length / P) + '\u00d7 \u2014 ' + unitRows.join(' / '),
             unitRows);
           r += seq.length; continue;
         }
       }
       mk = marks(r);
       add(mk.length ? 'shape' : (colored(r) ? 'color' : 'work'), r, r,
-        'Row ' + r + ' (' + side(r) + '): ' + (body(r) || 'not worked \u2014 held edge / short-row gap') +
+        (rnd ? 'Round ' + r + ': ' : 'Row ' + r + ' (' + side(r) + '): ') + (body(r) || 'not worked \u2014 held edge / short-row gap') +
         (mk.length ? '  \u2014  ' + mk.join(', ') : ''));
       r++;
     }
@@ -656,14 +664,15 @@
     }
     return {
       name: p.name || 'pattern', profile: prof.id, width: W, height: H,
-      gaugeText: gaugeText, total: steps.length, steps: steps
+      round: rnd, gaugeText: gaugeText, total: steps.length, steps: steps
     };
   }
 
   // Plain-text checklist; doneMap {stepN: true} ticks boxes for export.
   function stepsToText(res, doneMap) {
     var lines = [res.name + ' \u2014 step checklist (' +
-      (res.profile === 'hand' ? 'hand-knit stitches' : 'machine-chart') + ')'];
+      (res.profile === 'hand' ? 'hand-knit stitches' : 'machine-chart') +
+      (res.round ? ' \u00b7 in the round' : '') + ')'];
     if (res.gaugeText) lines.push(res.gaugeText);
     lines.push('');
     res.steps.forEach(function (s) {
@@ -1182,6 +1191,7 @@
     COLOR_CODES: COLOR_CODES, COLOR_RAMP: COLOR_RAMP,
     rle: rle, toText: toText, toSvg: toSvg, slug: slug,
     profiles: profiles, buildSteps: buildSteps, stepsToText: stepsToText,
+    isRound: isRound,
     drawCell: drawCell, renderChart: renderChart, fitView: fitView
   };
 });
