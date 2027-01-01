@@ -230,6 +230,16 @@ t('knop: color/both/knit modes paint via draw() without throwing', () => {
   globalThis.S.disp = 'knit'; globalThis.draw();
   globalThis.S.disp = 'symbol'; globalThis.draw();
 });
+t('LOOK radios adopt the persisted display mode (canvas/radio desync)', () => {
+  globalThis.S.disp = 'knit'; globalThis.syncDispRadio();
+  if (!els.dispKnit.checked || els.dispSymbol.checked)
+    throw new Error('knit mode left the Symbols radio checked');
+  globalThis.S.disp = 'both'; globalThis.syncDispRadio();
+  if (!els.dispBoth.checked || els.dispKnit.checked) throw new Error('both-mode sync broken');
+  globalThis.S.disp = 'bogus'; globalThis.syncDispRadio();
+  if (!els.dispSymbol.checked || els.dispKnit.checked) throw new Error('junk mode did not fall back to Symbols');
+  globalThis.S.disp = 'symbol'; globalThis.syncDispRadio();
+});
 t('knop: edge-lane click inserts via pointer path data + undo restores', () => {
   const p = globalThis.S.pat;
   globalThis.S.zoom = 10; globalThis.S.ox = 50; globalThis.S.oy = 40;

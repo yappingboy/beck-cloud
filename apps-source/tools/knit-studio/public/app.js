@@ -16,7 +16,8 @@ var S = {
   knit: { on: false, kind: 'swatch' }
 };
 try {
-  S.disp = localStorage.getItem('ks-disp') || 'symbol';
+  var d0 = localStorage.getItem('ks-disp');
+  S.disp = (d0 === 'both' || d0 === 'color' || d0 === 'knit' || d0 === 'symbol') ? d0 : 'symbol';
   S.unit = localStorage.getItem('ks-units') || 'cm';
 } catch (e) {}
 
@@ -3237,17 +3238,30 @@ document.querySelectorAll('#tabs .tab').forEach(function (b) {
 bind('tGrid', 'change', draw);
 bind('tNums', 'change', draw);
 bind('tRound', 'change', function () { setConstruction($('tRound').checked); });
+// LOOK radios: S.disp is mode text ('symbol'|'both'|'color'|'knit'), persisted
+// in localStorage. The id is DISP_IDS[mode] - the old code indexed the
+// mode->id table by id, so a persisted non-default mode never re-checked its
+// radio: the canvas silently rendered knit fabric under a "Symbols" radio.
+var DISP_IDS = { symbol: 'dispSymbol', both: 'dispBoth', color: 'dispColor', knit: 'dispKnit' };
+function syncDispRadio() {
+  var id = DISP_IDS[S.disp] || DISP_IDS.symbol;
+  Object.keys(DISP_IDS).forEach(function (m) {
+    var el = $(DISP_IDS[m]);
+    if (el) el.checked = DISP_IDS[m] === id;
+  });
+}
 (function () {
-  var modes = { dispSymbol: 'symbol', dispBoth: 'both', dispColor: 'color', dispKnit: 'knit' };
-  if (modes[S.disp]) $(S.disp).checked = true;
-  Object.keys(modes).forEach(function (id) {
+  Object.keys(DISP_IDS).forEach(function (m) {
+    var id = DISP_IDS[m];
     if (!$(id)) return;
     bind(id, 'change', function () {
-      S.disp = modes[id];
+      S.disp = m;
       try { localStorage.setItem('ks-disp', S.disp); } catch (e) {}
+      syncDispRadio();
       draw();
     });
   });
+  syncDispRadio(); // adopt the persisted mode into the UI (radio AND canvas)
   if ($('tRuler')) bind('tRuler', 'change', function () { S.ruler = $('tRuler').checked; draw(); });
   if ($('btnReal')) $('btnReal').onclick = function () {
     var p = activePat();
