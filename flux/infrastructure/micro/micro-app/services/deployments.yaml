@@ -869,7 +869,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: knit-studio
-        image: ghcr.io/yappingboy/knit-studio@sha256:5637d1f902a945848ac464c7a0792fe754f86714213f6ff37ebec6cf56c62a16
+        image: ghcr.io/yappingboy/knit-studio@sha256:2117406368cdf961a5c7259ea626cdc50d21cfaf427811e1af09a97d268c2e42
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
