@@ -127,10 +127,12 @@ machine notation — every pre-profile chart renders exactly as before.
 | `r`  | —                      | M1R (lifted increase, right)     |
 | `m`  | marker (amber ◇)       | marker (black ◇)                 |
 
-Hand charts render paper-style: light ground, black symbols, empty knit
-cells — like a printed chart. The column ruler numbers every 10th stitch
-above the stitch it counts. Markers mark sections/repeats; the checklist
-reads them as `pm`, and they don't count as shaping.
+The in-app chart stays dark for both profiles — hand symbols draw in light
+ink (`#e0e0e0`) on the same dark ground, so purls, yo's and markers are all
+visible against the UI. Paper style (light ground, black symbols) belongs to
+the **printable SVG export**, like a printed chart. The column ruler numbers
+every 10th stitch above the stitch it counts. Markers mark sections/repeats;
+the checklist reads them as `pm`, and they don't count as shaping.
 
 Engine: `KS.profiles` (`list()`, `of(ref)`, `name/hint/token`), profile-aware
 `rle`, `rowMarks`, `toText`, `toSvg`, `drawCell`. UI: Editor toolbar "Stitch

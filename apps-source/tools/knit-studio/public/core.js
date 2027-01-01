@@ -984,10 +984,10 @@
     }
     ctx.save();
     if (hand) {
-      // Standard hand-chart symbols in black; knit = empty cell on the paper
-      // background painted by renderChart. All symbols visible on paper.
-      ctx.strokeStyle = '#111';
-      ctx.fillStyle = '#111';
+      // Standard hand-chart symbols in light ink on the app's dark chart
+      // ground; knit = empty cell. Paper-style export lives in toSvg.
+      ctx.strokeStyle = '#e0e0e0';
+      ctx.fillStyle = '#e0e0e0';
       ctx.lineCap = 'round';
       if (code === 'k') { /* knit: empty cell */ }
       else if (code === 'x') {
@@ -1088,7 +1088,6 @@
   // view: { zoom, ox, oy, showGrid, showNumbers, w, h } -> draws pattern
   function renderChart(ctx, p, view) {
     var z = view.zoom, ox = view.ox, oy = view.oy;
-    var handProf = profileOf(p).id === 'hand';
     ctx.fillStyle = '#262626';
     ctx.fillRect(0, 0, view.w, view.h);
     var x0 = Math.max(0, Math.floor(-ox / z));
@@ -1096,9 +1095,7 @@
     var x1 = Math.min(p.width, Math.ceil((view.w - ox) / z));
     var y1 = Math.min(p.height, Math.ceil((view.h - oy) / z));
     if (x1 <= x0 || y1 <= y0) return;
-    // background: hand charts render paper-style (black symbols on light),
-    // machine charts stay dark with light symbols
-    ctx.fillStyle = handProf ? '#e8e5dc' : '#2e2e2e';
+    ctx.fillStyle = '#2e2e2e';
     ctx.fillRect(ox + x0 * z, oy + y0 * z, (x1 - x0) * z, (y1 - y0) * z);
     for (var y = y0; y < y1; y++) {
       var row = p.rows[y];
@@ -1108,7 +1105,7 @@
       }
     }
     if (view.showGrid && z >= 6) {
-      ctx.strokeStyle = handProf ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.22)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (var gx = x0; gx <= x1; gx++) {
@@ -1120,7 +1117,7 @@
         ctx.moveTo(ox + x0 * z, oy + gy * z + 0.5); ctx.lineTo(ox + x1 * z, oy + gy * z + 0.5);
       }
       ctx.stroke();
-      ctx.strokeStyle = handProf ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.55)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
       ctx.beginPath();
       for (var gx2 = x0; gx2 <= x1; gx2++) {
         if (gx2 % 10) continue;
@@ -1134,14 +1131,14 @@
     }
     if (view.showNumbers && z >= 6) {
       ctx.font = '11px monospace';
-      ctx.fillStyle = handProf ? '#333' : '#ccc';
+      ctx.fillStyle = '#ccc';
       ctx.textBaseline = 'middle';
       for (var r = 1; r <= p.height; r++) {
         var py = oy + (p.height - r) * z;
         if (py + z / 2 < oy || py > oy + p.height * z) continue;
         if (py > view.h || py + z < 0) continue;
         if (r % 5 === 0) {
-          ctx.fillStyle = r % 10 === 0 ? '#e0a040' : (handProf ? '#333' : '#aaa');
+          ctx.fillStyle = r % 10 === 0 ? '#e0a040' : '#aaa';
           ctx.fillText(String(r), Math.min(view.w - 24, ox + p.width * z + 4), py + z / 2);
           if (ox > 14) { ctx.textAlign = 'right'; ctx.fillText(String(r), ox - 4, py + z / 2); ctx.textAlign = 'left'; }
         }
@@ -1151,13 +1148,13 @@
       for (var cn = 10; cn <= p.width; cn += 10) {
         var pxn = ox + (cn - 1) * z + z / 2;
         if (pxn < 0 || pxn > view.w) continue;
-        ctx.fillStyle = cn % 50 === 0 ? '#e0a040' : (handProf ? '#333' : '#aaa');
+        ctx.fillStyle = cn % 50 === 0 ? '#e0a040' : '#aaa';
         ctx.fillText(String(cn), pxn, Math.max(8, oy - 6));
       }
       ctx.textAlign = 'left';
     }
     // border
-    ctx.strokeStyle = handProf ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.35)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
     ctx.strokeRect(ox + 0.5, oy + 0.5, p.width * z, p.height * z);
   }
 

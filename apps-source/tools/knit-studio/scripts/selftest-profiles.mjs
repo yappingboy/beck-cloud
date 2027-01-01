@@ -289,5 +289,26 @@ t('construction: knit-in-the-round toggle rewires wording; flat unchanged', () =
   if (!KS.isRound(proj.panels[0].chart)) throw new Error('panel lost round');
 });
 
+
+t('editor is dark: no paper ground on canvas, hand symbols in light ink', () => {
+  const styles = [];
+  const mkCtx = () => new Proxy({}, {
+    get(o, k) { return k in o ? o[k] : (typeof k === 'string' ? function () {} : undefined); },
+    set(o, k, v) { o[k] = v; if (k === 'fillStyle' || k === 'strokeStyle') styles.push(String(v)); return true; }
+  });
+  const p = KS.blank('dark', 12, 2); p.meta.profile = 'hand';
+  p.rows = ['xikmlrkkkkkk', 'k>k<tkhkddkk'];
+  KS.renderChart(mkCtx(), p, { zoom: 10, ox: 0, oy: 0, showGrid: true, showNumbers: true, w: 400, h: 100 });
+  if (styles.includes('#e8e5dc')) throw new Error('paper ground painted in the editor');
+  if (!styles.includes('#2e2e2e')) throw new Error('dark chart ground missing');
+  styles.length = 0;
+  KS.drawCell(mkCtx(), 'x', 0, 0, 20, p);
+  if (styles.includes('#111')) throw new Error('black ink would vanish on dark ground');
+  if (!styles.includes('#e0e0e0')) throw new Error('hand symbols not drawn in light ink');
+  // printable SVG export stays paper (black symbols on white)
+  const svg = KS.toSvg(p, 10);
+  if (!/fill="white"/.test(svg) || !/stroke="#111"/.test(svg)) throw new Error('SVG export lost paper style');
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
