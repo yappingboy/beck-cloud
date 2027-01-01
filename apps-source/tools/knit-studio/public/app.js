@@ -1397,6 +1397,19 @@ function makeThumb(p) {
 function savePat(asNew) {
   syncFromForm();
   if (!S.pat) return;
+  if (!asNew && S.project && S.boundPanel) {
+    // panel opened from a project: Save writes straight back into the project
+    var pn = KS.setPanelChart(S.project, S.boundPanel, KS.clone(S.pat));
+    if (!pn) { status('Project panel no longer exists \u2014 was it deleted?', true); return; }
+    var pid = S.projectId;
+    var body = projectFromForm() || S.project;
+    api('PUT', '/api/projects/' + encodeURIComponent(pid), KS.clone(body)).then(function (sum) {
+      S.projectId = sum.id || pid;
+      clean();
+      status('Saved panel "' + pn.name + '" to project "' + (sum.id || pid) + '".');
+    }).catch(function (e) { status('Save failed: ' + e.message, true); });
+    return;
+  }
   var id = asNew ? '' : S.id;
   if (!id) {
     id = prompt('Save under which library id?', KS.slug(S.pat.name));
@@ -2291,7 +2304,7 @@ function editPanel(id) {
   S.pat = KS.clone(pn.chart);
   S.id = null; S.boundPanel = pn.id;
   resetHist(); clean(); setTab('edit');
-  status('Editing panel "' + pn.name + '" \u2014 push it back into the project when done.');
+  status('Editing panel "' + pn.name + '" \u2014 Save (Ctrl-S) writes it back into the project.');
 }
 
 function pushPanelToProject() {

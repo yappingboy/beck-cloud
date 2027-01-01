@@ -460,5 +460,35 @@ t('pattern tool fixes: tap acts on its cell, bad kind falls back, stale touch sw
   globalThis.resetTouch();
 });
 
+t('project panel: Save writes the chart back into the project, Save-as stays in library', () => {
+  const back = globalThis.KS.blank('Back', 8, 8);
+  globalThis.S.project = { id: 'pj1', name: 'Sweater', panels: [{ id: 'back', name: 'Back', chart: globalThis.KS.clone(back) }], meta: { tags: [], notes: '' } };
+  globalThis.S.projectId = 'pj1';
+  globalThis.S.pat = globalThis.KS.clone(back);
+  globalThis.S.tab = 'edit'; globalThis.S.id = null; globalThis.S.boundPanel = 'back';
+  globalThis.KS.setCell(globalThis.S.pat, 2, 3, 'A');
+  const calls = [];
+  const realApi = globalThis.api;
+  globalThis.api = function (m, u, b) { calls.push([m, u, b]); return Promise.resolve({ id: 'pj1', panels: 1 }); };
+  globalThis.savePat();
+  if (calls.length !== 1 || calls[0][0] !== 'PUT' || calls[0][1] !== '/api/projects/pj1')
+    throw new Error('expected one PUT /api/projects/pj1, got ' + calls.map((c) => c[0] + ' ' + c[1]).join(', '));
+  const panel = calls[0][2].panels.filter((p) => p.id === 'back')[0];
+  if (!panel || !panel.chart || panel.chart.rows[2][3] !== 'A') throw new Error('edit not carried into the project body');
+  // save-as must still land in the library, untouched by the project branch
+  const realPrompt = globalThis.prompt;
+  globalThis.prompt = () => 'loose-chart';
+  calls.length = 0;
+  globalThis.savePat(true);
+  globalThis.api = realApi; globalThis.prompt = realPrompt;
+  if (!calls.find((c) => c[1] === '/api/patterns/loose-chart')) throw new Error('Save-as bypassed the library');
+  // unbound editor charts keep the old library path too
+  globalThis.S.boundPanel = null; globalThis.S.id = 'ownchart';
+  calls.length = 0; globalThis.api = function (m, u) { calls.push([m, u]); return Promise.resolve({ id: 'ownchart' }); };
+  globalThis.savePat();
+  globalThis.api = realApi;
+  if (!calls.find((c) => c[1] === '/api/patterns/ownchart')) throw new Error('plain chart broke the library save path');
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
