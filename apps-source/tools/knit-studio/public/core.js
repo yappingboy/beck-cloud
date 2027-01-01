@@ -54,6 +54,13 @@
   CODES['m'] = { label: 'Marker', hint: 'stitch marker at this stitch' };
   CODES['l'] = { label: 'M1L', hint: 'make one left: lifted strand, twisted knit, left-leaning increase' };
   CODES['r'] = { label: 'M1R', hint: 'make one right: lifted strand, twisted knit, right-leaning increase' };
+  // Hand-chart operations (hand palette exposes them; codes stay in the
+  // shared alphabet so any chart can carry them).
+  CODES['c'] = { label: 'Cast On', hint: 'cast-on edge / new stitches at this position' };
+  CODES['f'] = { label: 'Bind Off', hint: 'bind off (cast off) at this stitch' };
+  CODES['s'] = { label: 'Hold Sts', hint: 'stitches held on a holder or waste yarn, worked later' };
+  CODES['z'] = { label: 'Cable RC', hint: 'cable right-cross: the back pair crosses to the right in front (2/2 RC)' };
+  CODES['e'] = { label: 'Cable LC', hint: 'cable left-cross: the back pair crosses to the left in front (2/2 LC)' };
   // Symbol palette: non-color tools; color slots render dynamically per chart.
   var PALETTE = ['.', 'k', 'x', 'h', '<', '>', 'i', 'd', 't', 'm'];
 
@@ -65,7 +72,7 @@
    * <=SSK, >=k2tog, t=k2tog, d=decrease. Stored at meta.profile ('hand';
    * absent means machine) and honored by the canvas, SVG export, .txt
    * instructions, editor palette and step checklist. */
-  var SHAPE_CODES = { '<': 1, '>': 1, 'h': 1, 'i': 1, 'd': 1, 't': 1, 'l': 1, 'r': 1, 'm': 1 };
+  var SHAPE_CODES = { '<': 1, '>': 1, 'h': 1, 'i': 1, 'd': 1, 't': 1, 'l': 1, 'r': 1, 'm': 1, 'c': 1, 'f': 1, 's': 1, 'z': 1, 'e': 1 };
   // [singular, plural] words per shaping code, per profile.
   var PROFILES = {
     machine: {
@@ -77,17 +84,21 @@
         '<': ['transfer left', 'transfers left'], '>': ['transfer right', 'transfers right'],
         't': ['k2tog', 'k2tog'], 'd': ['decrease', 'decreases'],
         'i': ['increase', 'increases'], 'h': ['holding', 'holding'],
-        'm': ['marker', 'markers'], 'l': ['M1L', 'M1Ls'], 'r': ['M1R', 'M1Rs']
+        'm': ['marker', 'markers'], 'l': ['M1L', 'M1Ls'], 'r': ['M1R', 'M1Rs'],
+        'c': ['cast on', 'cast-ons'], 'f': ['bind off', 'bind-offs'],
+        's': ['held st', 'held sts'], 'z': ['RC cable', 'RC cables'], 'e': ['LC cable', 'LC cables']
       }
     },
     hand: {
       id: 'hand', label: 'Hand',
       desc: 'Hand-knit stitches: knit, purl, yarn over, decreases',
-      palette: ['.', 'k', 'x', 'h', 'i', 'd', 't', '<', 'l', 'r', 'm'],
+      palette: ['.', 'k', 'x', 'h', 'i', 'd', 't', '<', 'l', 'r', 'z', 'e', 'm', 'c', 'f', 's'],
       names: {
         'k': 'Knit', 'x': 'Purl', 'h': 'Wrap & Turn', 'i': 'Yarn Over',
         'd': 'Decrease', 't': 'K2tog', '<': 'SSK', '>': 'K2tog',
-        'l': 'M1L', 'r': 'M1R', 'm': 'Marker'
+        'l': 'M1L', 'r': 'M1R', 'm': 'Marker',
+        'c': 'Cast On', 'f': 'Bind Off', 's': 'Hold Sts',
+        'z': 'Cable RC', 'e': 'Cable LC'
       },
       hints: {
         'k': 'knit stitch (blank cell, standard hand-chart RS)',
@@ -100,14 +111,21 @@
         '>': 'knit 2 together, right-leaning',
         'l': 'make one left: lift strand front-to-back, knit into front loop; left-leaning',
         'r': 'make one right: lift strand back-to-front, knit into back loop; right-leaning',
-        'm': 'place marker at this stitch (marks sections/repeats, not a stitch)' 
+        'm': 'place marker at this stitch (marks sections/repeats, not a stitch)',
+        'c': 'cast on at this stitch: loops cast onto the needle (provisional CO if noted)',
+        'f': 'bind off (cast off): this stitch is bound off, edge secured',
+        's': 'hold these stitches on a stitch holder or waste yarn, work later',
+        'z': 'cable right-cross: slip stitches to a cable needle in back (or in front per notes), knit past, then the held sts; leans right',
+        'e': 'cable left-cross: slip stitches to a cable needle in front, knit past, then the held sts; leans left'
       },
-      tokens: { 'k': 'k', 'x': 'p', 'h': 'w&t', 'i': 'yo', 'd': 'dec', 't': 'k2tog', '<': 'ssk', '>': 'k2tog', 'l': 'm1L', 'r': 'm1R', 'm': 'pm' },
+      tokens: { 'k': 'k', 'x': 'p', 'h': 'w&t', 'i': 'yo', 'd': 'dec', 't': 'k2tog', '<': 'ssk', '>': 'k2tog', 'l': 'm1L', 'r': 'm1R', 'm': 'pm', 'c': 'co', 'f': 'bo', 's': 'hold', 'z': 'RC', 'e': 'LC' },
       words: {
         '<': ['SSK', 'SSKs'], '>': ['k2tog', 'k2tog'], 't': ['k2tog', 'k2tog'],
         'd': ['decrease', 'decreases'], 'i': ['yarn over', 'yarn overs'],
         'h': ['wrap & turn', 'wraps & turns'],
-        'l': ['M1L', 'M1Ls'], 'r': ['M1R', 'M1Rs'], 'm': ['marker', 'markers']
+        'l': ['M1L', 'M1Ls'], 'r': ['M1R', 'M1Rs'], 'm': ['marker', 'markers'],
+        'c': ['cast on', 'cast-ons'], 'f': ['bind off', 'bind-offs'],
+        's': ['held st', 'held sts'], 'z': ['RC cable', 'RC cables'], 'e': ['LC cable', 'LC cables']
       }
     }
   };
@@ -516,7 +534,7 @@
       var ch = row[x];
       if (SHAPE_CODES[ch]) counts[ch] = (counts[ch] || 0) + 1;
     }
-    ['<', '>', 't', 'd', 'i', 'h', 'l', 'r', 'm'].forEach(function (c) {
+    ['<', '>', 't', 'd', 'i', 'h', 'l', 'r', 'm', 'z', 'e', 'c', 'f', 's'].forEach(function (c) {
       if (!counts[c]) return;
       var w = (prof.words && prof.words[c]) || PROFILES.machine.words[c];
       out.push({ code: c, n: counts[c], word: counts[c] > 1 ? w[1] : w[0] });
@@ -598,7 +616,7 @@
       return rowMarks(p.rows[y(r)], prof).map(function (m) { return m.n + ' ' + m.word; });
     }
     function side(r) { return rnd ? 'RS' : (r % 2 ? 'RS' : 'WS'); }
-    function shaping(r) { return /[<>hidtlr]/.test(p.rows[y(r)]); }
+    function shaping(r) { return /[<>hidtlrcfsez]/.test(p.rows[y(r)]); }
     function colored(r) {
       var s = p.rows[y(r)];
       for (var x = 0; x < s.length; x++) if (colorIndex(s[x]) >= 0) return true;
@@ -750,6 +768,23 @@
         s += '<polyline points="' + pts + '" fill="none" stroke="#111" stroke-width="1.6"/>';
       } else if (code === 'm') {
         s += '<polygon points="' + (px + c / 2) + ',' + (py + c * 0.14) + ' ' + (px + c * 0.86) + ',' + (py + c / 2) + ' ' + (px + c / 2) + ',' + (py + c * 0.86) + ' ' + (px + c * 0.14) + ',' + (py + c / 2) + '" fill="none" stroke="#111" stroke-width="1.3"/>';
+      } else if (code === 'c') {
+        s += '<line x1="' + (px + c * 0.1) + '" y1="' + (py + c * 0.72) + '" x2="' + (px + c * 0.9) + '" y2="' + (py + c * 0.72) + '" stroke="#111" stroke-width="1.6"/>';
+        s += '<path d="M ' + (px + c * 0.19) + ' ' + (py + c * 0.72) + ' a ' + (c * 0.15) + ' ' + (c * 0.15) + ' 0 0 1 ' + (c * 0.3) + ' 0" fill="none" stroke="#111" stroke-width="1.3"/>';
+        s += '<path d="M ' + (px + c * 0.51) + ' ' + (py + c * 0.72) + ' a ' + (c * 0.15) + ' ' + (c * 0.15) + ' 0 0 1 ' + (c * 0.3) + ' 0" fill="none" stroke="#111" stroke-width="1.3"/>';
+      } else if (code === 'f') {
+        s += '<line x1="' + (px + c * 0.1) + '" y1="' + (py + c * 0.62) + '" x2="' + (px + c * 0.68) + '" y2="' + (py + c * 0.62) + '" stroke="#111" stroke-width="1.6"/>';
+        s += '<path d="M ' + (px + c * 0.66) + ' ' + (py + c * 0.62) + ' a ' + (c * 0.12) + ' ' + (c * 0.12) + ' 0 0 1 ' + (c * 0.24) + ' 0" fill="none" stroke="#111" stroke-width="1.3"/>';
+      } else if (code === 's') {
+        s += '<line x1="' + (px + c * 0.08) + '" y1="' + (py + c * 0.5) + '" x2="' + (px + c * 0.92) + '" y2="' + (py + c * 0.5) + '" stroke="#111" stroke-width="1.3"/>';
+        s += '<circle cx="' + (px + c * 0.35) + '" cy="' + (py + c * 0.5) + '" r="' + (c * 0.13) + '" fill="none" stroke="#111" stroke-width="1.3"/>';
+        s += '<circle cx="' + (px + c * 0.65) + '" cy="' + (py + c * 0.5) + '" r="' + (c * 0.13) + '" fill="none" stroke="#111" stroke-width="1.3"/>';
+      } else if (code === 'z' || code === 'e') {
+        var cz = code === 'z';
+        var x1a = cz ? 0.12 : 0.88, x1b = cz ? 0.58 : 0.42, x2a = cz ? 0.38 : 0.62, x2b = cz ? 0.84 : 0.16;
+        s += '<line x1="' + (px + c * x1a) + '" y1="' + (py + c * 0.88) + '" x2="' + (px + c * x1b) + '" y2="' + (py + c * 0.12) + '" stroke="#111" stroke-width="1.6"/>';
+        s += '<line x1="' + (px + c * x2a) + '" y1="' + (py + c * 0.88) + '" x2="' + (px + c * x2b) + '" y2="' + (py + c * 0.12) + '" stroke="#111" stroke-width="1.6"/>';
+        s += '<line x1="' + (px + c * x2b) + '" y1="' + (py + c * 0.12) + '" x2="' + (px + c * x2b) + '" y2="' + (py + c * 0.36) + '" stroke="#111" stroke-width="1.6"/>';
       }
       return s; // 'k' and anything else: empty paper cell
     }
@@ -1041,6 +1076,54 @@
         ctx.moveTo(px + c / 2, py + c * 0.14); ctx.lineTo(px + c * 0.86, py + c / 2);
         ctx.lineTo(px + c / 2, py + c * 0.86); ctx.lineTo(px + c * 0.14, py + c / 2);
         ctx.closePath(); ctx.stroke();
+      } else if (code === 'c') {
+        // cast on: a row of fresh loops on the needle bar at the cell's base
+        ctx.lineWidth = Math.max(1, c * 0.09);
+        ctx.beginPath();
+        ctx.moveTo(px + c * 0.1, py + c * 0.72); ctx.lineTo(px + c * 0.9, py + c * 0.72);
+        ctx.stroke();
+        ctx.lineWidth = Math.max(1, c * 0.07);
+        ctx.beginPath();
+        ctx.arc(px + c * 0.34, py + c * 0.72, c * 0.15, Math.PI, 0);
+        ctx.moveTo(px + c * 0.81, py + c * 0.72);
+        ctx.arc(px + c * 0.66, py + c * 0.72, c * 0.15, Math.PI, 0);
+        ctx.stroke();
+      } else if (code === 'f') {
+        // bind off: the working line ending in a pulled-through loop
+        ctx.lineWidth = Math.max(1, c * 0.09);
+        ctx.beginPath();
+        ctx.moveTo(px + c * 0.1, py + c * 0.62); ctx.lineTo(px + c * 0.68, py + c * 0.62);
+        ctx.stroke();
+        ctx.lineWidth = Math.max(1, c * 0.07);
+        ctx.beginPath();
+        ctx.arc(px + c * 0.78, py + c * 0.62, c * 0.12, Math.PI, 0);
+        ctx.stroke();
+      } else if (code === 's') {
+        // hold: stitches parked on a holder wire
+        ctx.lineWidth = Math.max(1, c * 0.07);
+        ctx.beginPath();
+        ctx.moveTo(px + c * 0.08, py + c * 0.5); ctx.lineTo(px + c * 0.92, py + c * 0.5);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(px + c * 0.35, py + c * 0.5, c * 0.13, 0, Math.PI * 2);
+        ctx.moveTo(px + c * 0.78, py + c * 0.5);
+        ctx.arc(px + c * 0.65, py + c * 0.5, c * 0.13, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (code === 'z' || code === 'e') {
+        // cable cross: two parallel strands over the needle pair; serif on
+        // the side the crossing pair lands on (right = RC, left = LC)
+        ctx.lineWidth = Math.max(1.5, c * 0.1);
+        ctx.beginPath();
+        if (code === 'z') {
+          ctx.moveTo(px + c * 0.12, py + c * 0.88); ctx.lineTo(px + c * 0.58, py + c * 0.12);
+          ctx.moveTo(px + c * 0.38, py + c * 0.88); ctx.lineTo(px + c * 0.84, py + c * 0.12);
+          ctx.moveTo(px + c * 0.84, py + c * 0.12); ctx.lineTo(px + c * 0.84, py + c * 0.36);
+        } else {
+          ctx.moveTo(px + c * 0.88, py + c * 0.88); ctx.lineTo(px + c * 0.42, py + c * 0.12);
+          ctx.moveTo(px + c * 0.62, py + c * 0.88); ctx.lineTo(px + c * 0.16, py + c * 0.12);
+          ctx.moveTo(px + c * 0.16, py + c * 0.12); ctx.lineTo(px + c * 0.16, py + c * 0.36);
+        }
+        ctx.stroke();
       }
       ctx.restore();
       return;

@@ -23,7 +23,7 @@ t('validate rejects garbage', () => {
   try { KS.validate({ format: 'nope' }); } catch (e) { threw = true; }
   if (!threw) throw new Error('should reject');
   threw = false;
-  try { KS.validate({ format: 'knit-studio/1', width: 2, height: 1, rows: ['z.'] }); } catch (e) { threw = true; }
+  try { KS.validate({ format: 'knit-studio/1', width: 2, height: 1, rows: ['~.'] }); } catch (e) { threw = true; }
   if (!threw) throw new Error('should reject unknown code');
 });
 

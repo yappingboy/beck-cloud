@@ -226,7 +226,7 @@ t('validateProject rejects bad input', () => {
   try {
     KS.validateProject({
       format: 'knit-studio-project/1',
-      panels: [{ id: 'p1', chart: { format: 'knit-studio/1', width: 1, height: 1, rows: ['z'] } }]
+      panels: [{ id: 'p1', chart: { format: 'knit-studio/1', width: 1, height: 1, rows: ['~'] } }]
     });
   } catch (e) { threw = true; }
   if (!threw) throw new Error('bad chart inside panel');

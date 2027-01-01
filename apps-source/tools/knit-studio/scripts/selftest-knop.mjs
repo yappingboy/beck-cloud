@@ -34,7 +34,12 @@ t('knit preview (hand): each stitch type gets a distinct fabric shape', () => {
     return log.join('|');
   };
   const shapes = {};
-  ['k', 'x', 'i', '<', '>', 'l', 'r', 'h', 'm', 'd'].forEach((code) => { shapes[code] = trace(code); });
+  ['k', 'x', 'i', '<', '>', 'l', 'r', 'h', 'm', 'd', 'z', 'e'].forEach((code) => { shapes[code] = trace(code); });
+  // fabric realism: cast-on, bind-off and held stitches are invisible in
+  // real fabric - they must paint exactly like a plain knit stitch
+  ['c', 'f', 's'].forEach((code) => {
+    if (trace(code) !== shapes.k) throw new Error(code + ' must look like a plain stitch in knit preview');
+  });
   if (shapes.x === shapes.k) throw new Error('purl looks like a knit');
   if (shapes.i === shapes.k) throw new Error('yo looks like a knit');
   if (shapes['<'] === shapes['>']) throw new Error('decrease leans do not differ');

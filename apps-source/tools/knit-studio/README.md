@@ -126,6 +126,16 @@ machine notation — every pre-profile chart renders exactly as before.
 | `l`  | —                      | M1L (lifted increase, left)      |
 | `r`  | —                      | M1R (lifted increase, right)     |
 | `m`  | marker (amber ◇)       | marker (black ◇)                 |
+| `c`  | —                      | cast on (loops on a bar)         |
+| `f`  | —                      | bind off (line + pulled loop)    |
+| `s`  | —                      | hold sts (loops on a holder)     |
+| `z`  | —                      | cable right-cross (RC)           |
+| `e`  | —                      | cable left-cross (LC)            |
+
+Knit preview follows **real fabric**: it only draws what yarn actually shows.
+Cable crosses twist their strands; purls bump; yarn-overs hole. Cast-on,
+bind-off and held-stitch cells paint as plain stitches — those operations
+are invisible in finished fabric — while their symbols stay in Symbols view.
 
 The in-app chart stays dark for both profiles — hand symbols draw in light
 ink (`#e0e0e0`) on the same dark ground, so purls, yo's and markers are all

@@ -304,6 +304,59 @@ t('hand knit tick: k visible on canvas, blank on paper export', () => {
   if ((svg.match(/stroke="#111"/g) || []).length) throw new Error('paper export should keep knit blank');
 });
 
+t('hand palette: cast on, bind off, hold sts, cable RC/LC; machine untouched', () => {
+  const hand = KS.profiles.of('hand');
+  ['c', 'f', 's', 'z', 'e'].forEach((code) => {
+    if (hand.palette.indexOf(code) < 0) throw new Error(code + ' missing from hand palette');
+    if (!KS.profiles.name(hand, code) || !KS.profiles.hint(hand, code)) throw new Error(code + ' lacks name/hint');
+  });
+  if (KS.profiles.of('machine').palette.some((code) => 'cfsez'.indexOf(code) >= 0)) throw new Error('machine palette gained hand-only tools');
+});
+
+t('new codes survive validate and speak in text/checklist', () => {
+  const p = KS.blank('ops', 8, 2); p.meta.profile = 'hand';
+  p.rows = ['kckkkks.', 'kkzekkzf'];
+  KS.validate(p);
+  if (p.rows[0].indexOf('c') < 0 || p.rows[1].indexOf('z') < 0) throw new Error('validate stripped the new codes');
+  const txt = KS.toText(p);
+  has(txt, 'RC cable', 'text');
+  has(txt, 'LC cable', 'text');
+  has(txt, 'bind off', 'text');
+  has(txt, 'held st', 'text');
+});
+
+t('cable/edge rows do not collapse into "work even"', () => {
+  const p = KS.blank('cbl', 5, 3); p.meta.profile = 'hand';
+  p.rows = ['kkzkk', 'kkzkk', 'kkzkk'];
+  const txt = KS.toText(p);
+  nhas(txt, 'work 3 rows even', 'identical cable rows collapsed');
+  has(txt, 'RC cable', 'cable named every row');
+});
+
+t('new codes draw distinct glyphs: canvas + paper', () => {
+  const trace = (code) => {
+    const log = [];
+    const ctx = new Proxy({}, {
+      get(o, k) { return k in o ? o[k] : function () { log.push(k + ':' + [].slice.call(arguments).map((a) => typeof a === 'number' ? Math.round(a * 100) / 100 : a).join(',')); }; },
+      set(o, k, v) { log.push(k + '=' + v); return true; }
+    });
+    KS.drawCell(ctx, code, 0, 0, 24, { meta: { profile: 'hand' } });
+    if (!log.length) throw new Error(code + ' draws nothing on canvas');
+    return log.join('|');
+  };
+  const seen = new Map();
+  ['c', 'f', 's', 'z', 'e', 'k', 'm'].forEach((code) => {
+    const tr = trace(code);
+    if (seen.has(tr)) throw new Error(code + ' identical to ' + seen.get(tr));
+    seen.set(tr, code);
+  });
+  const one = (code) => { const q = KS.blank('s', 1, 1); q.meta.profile = 'hand'; q.rows = [code]; return KS.toSvg(q, 16); };
+  const svgs = {};
+  ['c', 'f', 's', 'z', 'e', '.'].forEach((code) => { svgs[code] = one(code); });
+  if (svgs.c === svgs['.'] || svgs.z === svgs['.']) throw new Error('new code blank on paper export');
+  if (svgs.c === svgs.f || svgs.z === svgs.e || svgs.s === svgs.f) throw new Error('paper symbols not distinct');
+});
+
 t('editor is dark: no paper ground on canvas, hand symbols in light ink', () => {
   const styles = [];
   const mkCtx = () => new Proxy({}, {

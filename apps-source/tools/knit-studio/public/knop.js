@@ -302,7 +302,10 @@
           ctx.fillRect(px, py, c, c);
           return;
         }
-        if (hand && ci < 0 && c >= 8 && 'xihdtlrm<>'.indexOf(code) >= 0) {
+        // 'c'/'f'/'s' deliberately absent: cast-on, bind-off and held
+        // stitches leave no mark on the fabric itself, so the preview
+        // paints them as plain stitches (symbols live in Symbols view)
+        if (hand && ci < 0 && c >= 8 && 'xihdtlrm<>ze'.indexOf(code) >= 0) {
           if (code === 'x') {
             // purl bump: a horizontal loop sits where the V does not
             ctx.fillStyle = shade(hex, 0.72);
@@ -348,6 +351,12 @@
             ctx.moveTo(px + c * 0.5, py + c * 0.12); ctx.lineTo(px + c * 0.72, py + c * 0.34);
             ctx.lineTo(px + c * 0.5, py + c * 0.56); ctx.lineTo(px + c * 0.28, py + c * 0.34);
             ctx.closePath();
+          } else if (code === 'z') { // RC cable: strands twisting to the right
+            ctx.moveTo(px + c * 0.2, py + c * 0.8); ctx.lineTo(px + c * 0.62, py + c * 0.2);
+            ctx.moveTo(px + c * 0.38, py + c * 0.8); ctx.lineTo(px + c * 0.8, py + c * 0.2);
+          } else if (code === 'e') { // LC cable: strands twisting to the left
+            ctx.moveTo(px + c * 0.8, py + c * 0.8); ctx.lineTo(px + c * 0.38, py + c * 0.2);
+            ctx.moveTo(px + c * 0.62, py + c * 0.8); ctx.lineTo(px + c * 0.2, py + c * 0.2);
           }
           ctx.stroke();
           return;
