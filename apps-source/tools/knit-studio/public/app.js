@@ -49,7 +49,48 @@ function api(method, url, body) {
 }
 
 /* ---------- project templates ---------- */
-var STpl = { sel: null };
+var STpl = { sel: null, live: null, size: null };
+function tplIn() { return $('tplUnits').value === 'in'; }
+// current form values normalized to cm (unit switch must not eat typed data)
+function tplLiveCm() {
+  var t = tplGetSpec(STpl.sel);
+  if (!t) return null;
+  var inches = tplIn(); var out = {}; var any = false;
+  t.fields.forEach(function (f) {
+    var el = $('tplDim-' + f.key);
+    if (!el) return;
+    if (f.type === 'select') { out[f.key] = el.value; any = true; return; }
+    var v = Number(el.value);
+    if (isFinite(v) && el.value !== '') { out[f.key] = inches ? KS.templates.inToCm(v) : v; any = true; }
+  });
+  return any ? out : null;
+}
+function tplGaugeLabels() {
+  var inches = tplIn();
+  $('stsUnitTxt').textContent = inches ? 'sts / 4in' : 'sts / 10cm';
+  $('rowsUnitTxt').textContent = inches ? 'rows / 4in' : 'rows / 10cm';
+}
+// convert both gauge inputs between per-10cm and per-4in (4 in = 10.16 cm)
+function tplSwapGauge() {
+  var inches = tplIn();
+  ['tplSts', 'tplRows'].forEach(function (id) {
+    var v = Number($(id).value);
+    if (isFinite(v) && v > 0) {
+      $(id).value = inches ? Math.round(v * 4 / 10.16 * 10) / 10
+        : Math.round(v * 10.16 / 4 * 10) / 10;
+    }
+  });
+  tplGaugeLabels();
+}
+function tplCollectGauge() {
+  var inches = tplIn();
+  function per10(raw) {
+    var v = Number(raw);
+    if (!(isFinite(v) && v > 0)) return 0;
+    return inches ? Math.round(v * 10.16 / 4 * 10) / 10 : v;
+  }
+  return { stsPer10cm: per10($('tplSts').value), rowsPer10cm: per10($('tplRows').value) };
+}
 
 function tplStoreKey(id) { return 'ks-tpl-' + id; }
 
@@ -224,6 +265,8 @@ function renderTpl() {
 
 function openTplForm(id) {
   STpl.sel = id;
+  STpl.live = null;
+  STpl.size = null;
   var t = tplGetSpec(id);
   if (!t) { STpl.sel = null; renderTpl(); return status('Template no longer exists', true); }
   $('tplFormTitle').textContent = t.icon + ' ' + t.name + ' \u2014 wearer measurements';
@@ -234,10 +277,19 @@ function openTplForm(id) {
       if (saved.gauge) {
         $('tplSts').value = saved.gauge.stsPer10cm || '';
         $('tplRows').value = saved.gauge.rowsPer10cm || '';
+        if (saved.units) $('tplUnits').value = saved.units;
+        if (tplIn()) { // stored gauge is per-10cm; show per-4in behind the switch
+          ['tplSts', 'tplRows'].forEach(function (gid) {
+            var v = Number($(gid).value);
+            if (isFinite(v) && v > 0) $(gid).value = Math.round(v * 4 / 10.16 * 10) / 10;
+          });
+        }
+      } else if (saved.units) {
+        $('tplUnits').value = saved.units;
       }
-      if (saved.units) $('tplUnits').value = saved.units;
     }
   } catch (e) { /* fresh defaults */ }
+  tplGaugeLabels();
   renderTpl();
   $('tplForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -247,9 +299,12 @@ function renderTplForm() {
   if (!t) return;
   var host = $('tplDims');
   host.innerHTML = '';
-  var inches = $('tplUnits').value === 'in';
+  var inches = tplIn();
   var saved = {};
   try { saved = (JSON.parse(localStorage.getItem(tplStoreKey(t.id)) || '{}').dims) || {}; } catch (e) { saved = {}; }
+  var cur = STpl.live || {};
+  renderTplSizes(t);
+  tplGaugeLabels();
   t.fields.forEach(function (f) {
     var lab = document.createElement('label');
     var inp;
@@ -262,18 +317,57 @@ function renderTplForm() {
         op.value = opt; op.textContent = opt;
         inp.appendChild(op);
       });
-      inp.value = saved[f.key] !== undefined ? String(saved[f.key]) : f.def;
+      inp.value = cur[f.key] !== undefined ? String(cur[f.key])
+        : saved[f.key] !== undefined ? String(saved[f.key]) : f.def;
+      inp.addEventListener('change', tplEditedSize);
     } else {
       lab.textContent = f.label + (inches ? ' (in)' : ' (cm)');
       inp = document.createElement('input');
       inp.type = 'number'; inp.id = 'tplDim-' + f.key;
       inp.step = '0.5'; inp.min = String(inches ? Math.round(f.min / 2.54 * 10) / 10 : f.min);
-      var cm = saved[f.key] !== undefined ? Number(saved[f.key]) : f.def;
+      var cm = cur[f.key] !== undefined ? Number(cur[f.key])
+        : saved[f.key] !== undefined ? Number(saved[f.key]) : f.def;
       inp.value = inches ? KS.templates.cmToIn(cm) : cm;
+      inp.addEventListener('input', tplEditedSize);
     }
     lab.appendChild(inp);
     host.appendChild(lab);
   });
+}
+
+/* size preset chips: fill the fields, stay fully editable */
+function renderTplSizes(t) {
+  var host = $('tplSizes');
+  var sizes = t && t.sizes;
+  host.innerHTML = '';
+  host.classList.toggle('hidden', !(sizes && sizes.length));
+  if (!sizes || !sizes.length) return;
+  var lab = document.createElement('span');
+  lab.className = 'sizes-lab'; lab.textContent = 'Sizes:';
+  host.appendChild(lab);
+  var labels = {};
+  t.fields.forEach(function (f) { labels[f.key] = f.label; });
+  sizes.forEach(function (s) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'secondary size-btn' + (STpl.size === s.name ? ' active' : '');
+    b.textContent = s.name;
+    b.title = Object.keys(s.dims).map(function (k) { return (labels[k] || k) + ': ' + s.dims[k] + ' cm'; }).join('\n');
+    b.onclick = function () {
+      var live = tplLiveCm() || {};
+      Object.keys(s.dims).forEach(function (k) { live[k] = s.dims[k]; });
+      STpl.live = live;
+      STpl.size = s.name;
+      renderTplForm();
+    };
+    host.appendChild(b);
+  });
+}
+function tplEditedSize() {
+  if (!STpl.size) return;
+  STpl.size = null;
+  Array.prototype.forEach.call($('tplSizes').querySelectorAll('.size-btn'),
+    function (b) { b.classList.remove('active'); });
 }
 
 function tplCollectDims() {
@@ -283,7 +377,7 @@ function tplCollectDims() {
   t.fields.forEach(function (f) {
     if (f.type === 'select') { dims[f.key] = $('tplDim-' + f.key).value; return; }
     var v = Number($('tplDim-' + f.key).value);
-    dims[f.key] = inches ? Math.round(v * 25.4 * 10) / 10 : v;
+    dims[f.key] = inches ? KS.templates.inToCm(v) : v;
   });
   return dims;
 }
@@ -292,10 +386,10 @@ function tplBuild() {
   var id = STpl.sel;
   if (!id) return;
   var dims = tplCollectDims();
-  var gauge = { stsPer10cm: Number($('tplSts').value), rowsPer10cm: Number($('tplRows').value) };
+  var gauge = tplCollectGauge();
   var custom = String(id).indexOf('c-') === 0;
   var errs = custom ? KS.customTpl.validate(KS.customTpl.get(id))
-    : KS.templates.validate(id, dims, gauge);
+    : KS.templates.validate(id, dims, gauge, { units: $('tplUnits').value });
   if (errs.length) return status(errs.join(' \u00b7 '), true);
   var built;
   try {
@@ -333,7 +427,11 @@ function tplBuild() {
 }
 
 function bindTpl() {
-  $('tplUnits').addEventListener('change', renderTplForm);
+  $('tplUnits').addEventListener('change', function () {
+    STpl.live = tplLiveCm(); // keep what's typed, just re-express it
+    tplSwapGauge();
+    renderTplForm();
+  });
   $('tplCancel').addEventListener('click', function () { STpl.sel = null; renderTpl(); });
   $('ctAddField').addEventListener('click', function () {
     if (!CEd.spec) return;

@@ -379,7 +379,15 @@ with one seam per sock - sweater, cardigan, T-shirt with five collar styles,
 shawl, scarf, beanie), enter the wearer's
 dimensions (cm or inches) and your gauge, and every panel arrives as a chart
 plus an editable shaping model — cuffs, tapers, held heel flaps, w&t toes,
-crown decreases — with how-to annotations pinned on the diagrams. Sweater,
+crown decreases — with how-to annotations pinned on the diagrams. The
+**Units switch** retitles every field and swaps gauge between **sts/rows per
+10 cm** and **per 4 in** (4 in = 10.16 cm), converting the typed values in
+place — switching never eats your numbers. Storage stays metric (dims cm,
+gauge per 10 cm); only the form speaks inches. **Sizes:** every template
+offers preset buttons (XS–3XL garments, child→men's socks, baby→XL beanies,
+scarf/shawl sizes) that fill the fields from standard knitting-size charts;
+the filled fields stay editable and any manual edit drops the preset marker.
+Sweater,
 cardigan and T-shirt each take a **shoulder shaping** choice (straight, short-row
 slope, decrease wedge) plus **neck width and depth**; neckbands are cut to the
 elliptical opening you pick. The sweater adds a **sleeve/shoulder style** —

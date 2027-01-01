@@ -53,6 +53,13 @@
         { key: 'footLen', label: 'Foot length (heel to toe)', def: 24, min: 12, max: 35 },
         { key: 'legLen', label: 'Leg length (ankle to top)', def: 18, min: 5, max: 45 }
       ],
+            sizes: [
+        { name: 'Child', dims: { footCirc: 19, footLen: 17, legLen: 14 } },
+        { name: 'Women S', dims: { footCirc: 20.5, footLen: 22, legLen: 17 } },
+        { name: 'Women M', dims: { footCirc: 21.5, footLen: 24.5, legLen: 19 } },
+        { name: 'Men S', dims: { footCirc: 23, footLen: 26, legLen: 20 } },
+        { name: 'Men L', dims: { footCirc: 24.5, footLen: 28, legLen: 22 } }
+      ],
       build: function (d, g) {
         var m = maker(g);
         var halfW = Math.max(14, Math.round(m.sts(d.footCirc) / 2));
@@ -126,6 +133,13 @@
         { key: 'footLen', label: 'Foot length (heel to toe)', def: 24, min: 12, max: 35 },
         { key: 'legLen', label: 'Leg length (ankle to top)', def: 18, min: 5, max: 45 }
       ],
+            sizes: [
+        { name: 'Child', dims: { footCirc: 19, footLen: 17, legLen: 14 } },
+        { name: 'Women S', dims: { footCirc: 20.5, footLen: 22, legLen: 17 } },
+        { name: 'Women M', dims: { footCirc: 21.5, footLen: 24.5, legLen: 19 } },
+        { name: 'Men S', dims: { footCirc: 23, footLen: 26, legLen: 20 } },
+        { name: 'Men L', dims: { footCirc: 24.5, footLen: 28, legLen: 22 } }
+      ],
       build: function (d, g) {
         var m = maker(g);
         var footW = Math.max(24, m.sts(d.footCirc));
@@ -192,6 +206,15 @@
         { key: 'shoulder', label: 'Shoulder shaping', type: 'select', def: 'shortrow', options: ['straight', 'shortrow', 'wedge'] },
         { key: 'neckW', label: 'Neck width', def: 18, min: 12, max: 30 },
         { key: 'neckD', label: 'Front neck depth', def: 9, min: 4, max: 16 }
+      ],
+            sizes: [
+        { name: 'XS', dims: { chest: 81, bodyLen: 38, sleeveLen: 43, armCirc: 27, wristCirc: 15, neckW: 16, neckD: 8 } },
+        { name: 'S', dims: { chest: 86, bodyLen: 40, sleeveLen: 44, armCirc: 29, wristCirc: 16, neckW: 17, neckD: 8 } },
+        { name: 'M', dims: { chest: 91, bodyLen: 42, sleeveLen: 45, armCirc: 31, wristCirc: 17, neckW: 18, neckD: 9 } },
+        { name: 'L', dims: { chest: 97, bodyLen: 44, sleeveLen: 45, armCirc: 33, wristCirc: 18, neckW: 18, neckD: 9 } },
+        { name: 'XL', dims: { chest: 102, bodyLen: 45, sleeveLen: 46, armCirc: 35, wristCirc: 19, neckW: 19, neckD: 9 } },
+        { name: '2XL', dims: { chest: 110, bodyLen: 46, sleeveLen: 46, armCirc: 38, wristCirc: 20, neckW: 20, neckD: 10 } },
+        { name: '3XL', dims: { chest: 118, bodyLen: 47, sleeveLen: 47, armCirc: 41, wristCirc: 21, neckW: 20, neckD: 10 } }
       ],
       build: function (d, g) {
         var m = maker(g);
@@ -364,6 +387,15 @@
         { key: 'neckW', label: 'Neck width', def: 18, min: 12, max: 30 },
         { key: 'neckD', label: 'Front neck depth', def: 9, min: 4, max: 16 }
       ],
+            sizes: [
+        { name: 'XS', dims: { chest: 81, bodyLen: 48, sleeveLen: 43, armCirc: 27, wristCirc: 15, neckW: 16, neckD: 8 } },
+        { name: 'S', dims: { chest: 86, bodyLen: 50, sleeveLen: 44, armCirc: 29, wristCirc: 16, neckW: 17, neckD: 8 } },
+        { name: 'M', dims: { chest: 91, bodyLen: 52, sleeveLen: 45, armCirc: 31, wristCirc: 17, neckW: 18, neckD: 9 } },
+        { name: 'L', dims: { chest: 97, bodyLen: 54, sleeveLen: 45, armCirc: 33, wristCirc: 18, neckW: 18, neckD: 9 } },
+        { name: 'XL', dims: { chest: 102, bodyLen: 56, sleeveLen: 46, armCirc: 35, wristCirc: 19, neckW: 19, neckD: 9 } },
+        { name: '2XL', dims: { chest: 110, bodyLen: 58, sleeveLen: 46, armCirc: 38, wristCirc: 20, neckW: 20, neckD: 10 } },
+        { name: '3XL', dims: { chest: 118, bodyLen: 60, sleeveLen: 47, armCirc: 41, wristCirc: 21, neckW: 20, neckD: 10 } }
+      ],
       build: function (d, g) {
         var m = maker(g);
         var bodySts = m.sts(d.chest + d.ease);
@@ -427,6 +459,15 @@
         { key: 'neckW', label: 'Neck width', def: 18, min: 12, max: 30 },
         { key: 'neckD', label: 'Neck depth', def: 9, min: 2, max: 24 },
         { key: 'collar', label: 'Collar', type: 'select', def: 'crew', options: ['crew', 'scoop', 'v-neck', 'polo', 'henley'] }
+      ],
+            sizes: [
+        { name: 'XS', dims: { chest: 81, bodyLen: 61, sleeveLen: 18, armCirc: 27, cuffCirc: 24, neckW: 16, neckD: 8 } },
+        { name: 'S', dims: { chest: 86, bodyLen: 63, sleeveLen: 19, armCirc: 29, cuffCirc: 25, neckW: 17, neckD: 8 } },
+        { name: 'M', dims: { chest: 91, bodyLen: 65, sleeveLen: 20, armCirc: 31, cuffCirc: 27, neckW: 18, neckD: 9 } },
+        { name: 'L', dims: { chest: 97, bodyLen: 67, sleeveLen: 21, armCirc: 33, cuffCirc: 29, neckW: 18, neckD: 9 } },
+        { name: 'XL', dims: { chest: 102, bodyLen: 69, sleeveLen: 22, armCirc: 35, cuffCirc: 31, neckW: 19, neckD: 10 } },
+        { name: '2XL', dims: { chest: 110, bodyLen: 71, sleeveLen: 23, armCirc: 38, cuffCirc: 33, neckW: 20, neckD: 10 } },
+        { name: '3XL', dims: { chest: 118, bodyLen: 73, sleeveLen: 24, armCirc: 41, cuffCirc: 35, neckW: 20, neckD: 11 } }
       ],
       build: function (d, g) {
         var m = maker(g);
@@ -536,6 +577,13 @@
         { key: 'depth', label: 'Depth (neck to point)', def: 60, min: 25, max: 90 },
         { key: 'wingspan', label: 'Wingspan (top edge)', def: 170, min: 60, max: 260 }
       ],
+            sizes: [
+        { name: 'Mini', dims: { neckW: 14, depth: 40, wingspan: 120 } },
+        { name: 'Wrap', dims: { neckW: 16, depth: 50, wingspan: 150 } },
+        { name: 'Shawl', dims: { neckW: 18, depth: 60, wingspan: 180 } },
+        { name: 'Oversized', dims: { neckW: 20, depth: 70, wingspan: 210 } },
+        { name: 'Grand', dims: { neckW: 22, depth: 80, wingspan: 240 } }
+      ],
       build: function (d, g) {
         var m = maker(g);
         var neckSts = Math.max(6, m.sts(d.neckW));
@@ -560,6 +608,12 @@
         { key: 'width', label: 'Width', def: 30, min: 10, max: 60 },
         { key: 'length', label: 'Length', def: 150, min: 50, max: 250 }
       ],
+            sizes: [
+        { name: 'Child', dims: { width: 18, length: 120 } },
+        { name: 'Standard', dims: { width: 25, length: 150 } },
+        { name: 'Long', dims: { width: 30, length: 185 } },
+        { name: 'Oversized', dims: { width: 40, length: 200 } }
+      ],
       build: function (d, g) {
         var m = maker(g);
         var shape = {
@@ -577,6 +631,14 @@
         { key: 'headCirc', label: 'Head circumference', def: 56, min: 30, max: 70 },
         { key: 'depth', label: 'Depth (brim edge to crown)', def: 19, min: 12, max: 30 },
         { key: 'ease', label: 'Ease (negative ok)', def: -2, min: -6, max: 4 }
+      ],
+            sizes: [
+        { name: 'Baby', dims: { headCirc: 42, depth: 15, ease: -2 } },
+        { name: 'Toddler', dims: { headCirc: 46, depth: 17, ease: -2 } },
+        { name: 'Child', dims: { headCirc: 50, depth: 18, ease: -2 } },
+        { name: 'Teen', dims: { headCirc: 53, depth: 19, ease: -2 } },
+        { name: 'Adult', dims: { headCirc: 56, depth: 20, ease: -2 } },
+        { name: 'XL', dims: { headCirc: 60, depth: 21, ease: -2 } }
       ],
       build: function (d, g) {
         var m = maker(g);
@@ -609,12 +671,14 @@
     if (t) t.fields.forEach(function (f) { d[f.key] = f.def; });
     return d;
   }
-  function validate(id, dims, gauge) {
+  // opts.units: 'cm' (default) or 'in' - only messages adapt; math stays cm
+  function validate(id, dims, gauge, opts) {
     var errs = [];
     var t = get(id);
+    var inch = !!(opts && opts.units === 'in');
     if (!t) return ['unknown template: ' + id];
     if (!gauge || !(gauge.stsPer10cm > 0) || !(gauge.rowsPer10cm > 0)) {
-      errs.push('gauge required (sts + rows per 10 cm)');
+      errs.push('gauge required (sts + rows per ' + (inch ? '4 in' : '10 cm') + ')');
     }
     t.fields.forEach(function (f) {
       if (f.type === 'select') {
@@ -625,22 +689,23 @@
       }
       var v = Number(dims[f.key]);
       if (!(v >= f.min && v <= f.max)) {
-        errs.push(f.label + ' must be ' + f.min + '-' + f.max + ' cm');
+        errs.push(f.label + ' must be ' + (inch ? cmToIn(f.min) + '-' + cmToIn(f.max) + ' in'
+          : f.min + '-' + f.max + ' cm'));
       }
     });
     return errs;
   }
   function build(id, dims, gauge, opts) {
-    var errs = validate(id, dims, gauge);
+    var errs = validate(id, dims, gauge, opts);
     if (errs.length) { var e = new Error(errs.join('; ')); e.code = 'dims'; throw e; }
     var t = get(id);
     var out = t.build(dims, gauge);
     out.name = (opts && opts.name) || (t.name.toLowerCase().replace(/[^a-z]+/g, '-'));
     return out;
   }
-  // Unit helpers for the form
-  function inToCm(inch) { return Math.round(inch * 25.4 * 10) / 10; }
-  function cmToIn(cm) { return Math.round(cm / 25.4 * 10) / 10; }
+  // Unit helpers for the form (1 in = 2.54 cm; the 25.4 constant is mm per in)
+  function inToCm(inch) { return Math.round(inch * 2.54 * 10) / 10; }
+  function cmToIn(cm) { return Math.round(cm / 2.54 * 10) / 10; }
 
   return { TEMPLATES: TEMPLATES, get: get, defaults: defaults, validate: validate, build: build, inToCm: inToCm, cmToIn: cmToIn };
 });

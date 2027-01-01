@@ -329,5 +329,56 @@ t('collar styles: turtle is a tall tube, v-neck 3 strips, shirt band+leaf', () =
   if (collars('shirt').length !== 2) throw new Error('shirt needs band + leaf');
 });
 
+
+t('every template ships predefined sizes that build', () => {
+  for (const tpl of TP.TEMPLATES) {
+    if (!Array.isArray(tpl.sizes) || !tpl.sizes.length) throw new Error(tpl.id + ': no sizes');
+    const names = new Set(tpl.sizes.map((s) => s.name));
+    if (names.size !== tpl.sizes.length) throw new Error(tpl.id + ': duplicate size names');
+    for (const s of tpl.sizes) {
+      for (const [k, v] of Object.entries(s.dims)) {
+        const f = tpl.fields.find((x) => x.key === k);
+        if (!f) throw new Error(tpl.id + '/' + s.name + ': unknown field ' + k);
+        if (f.type === 'select') {
+          if (f.options.indexOf(v) < 0) throw new Error(tpl.id + '/' + s.name + ': bad option ' + v);
+        } else if (!(v >= f.min && v <= f.max)) {
+          throw new Error(tpl.id + '/' + s.name + '.' + k + '=' + v + ' outside ' + f.min + '-' + f.max);
+        }
+      }
+      const d = TP.defaults(tpl.id);
+      Object.assign(d, s.dims);
+      const built = TP.build(tpl.id, d, G, { name: tpl.id + '-' + s.name });
+      built.panels.forEach((pn) => {
+        const shape = SH.normalize(pn.shape);
+        const errs = SH.check(shape);
+        if (errs.length) throw new Error(tpl.id + '/' + s.name + '/' + pn.name + ': ' + errs.join('; '));
+      });
+    }
+  }
+});
+t('validate messages speak the active unit', () => {
+  const bad = { headCirc: 120, depth: 19, ease: 0 };
+  const eCm = TP.validate('beanie', bad, G);
+  if (!/must be 30-70 cm$/.test(eCm[0])) throw new Error('cm message drifted: ' + eCm[0]);
+  const eIn = TP.validate('beanie', bad, G, { units: 'in' });
+  if (!/must be 11\.8-27\.6 in$/.test(eIn[0])) throw new Error('inch message: ' + eIn[0]);
+  const gCm = TP.validate('beanie', TP.defaults('beanie'), null);
+  if (!/per 10 cm/.test(gCm[0])) throw new Error('gauge cm: ' + gCm[0]);
+  const gIn = TP.validate('beanie', TP.defaults('beanie'), null, { units: 'in' });
+  if (!/per 4 in/.test(gIn[0])) throw new Error('gauge in: ' + gIn[0]);
+  // defaults + no opts: byte-identical to old behavior (regression)
+  if (TP.validate('beanie', TP.defaults('beanie'), G).length !== 0) throw new Error('defaults now invalid?');
+});
+t('inches helper round-trip keeps sizes within 0.5 in of their cm values', () => {
+  for (const tpl of TP.TEMPLATES)
+    for (const s of tpl.sizes)
+      for (const [k, cm] of Object.entries(s.dims)) {
+        const f = tpl.fields.find((x) => x.key === k);
+        if (f.type === 'select') continue;
+        const back = TP.inToCm(TP.cmToIn(cm));
+        if (Math.abs(back - cm) > 0.6) throw new Error(tpl.id + '/' + k + ': ' + cm + 'cm -> ' + back + 'cm');
+      }
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
