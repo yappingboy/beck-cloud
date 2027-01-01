@@ -430,5 +430,35 @@ t('stamp touch: arm on press, ghost anchored to drop center, lift drops at finge
   if (globalThis.S.pat.rows.join('') === before) throw new Error('mouse press must drop immediately');
 });
 
+t('pattern tool fixes: tap acts on its cell, bad kind falls back, stale touch swept', () => {
+  // 1) a press without any pointermove must still act on the pressed cell
+  globalThis.S.pat = globalThis.KS.blank('pat tap', 20, 20);
+  globalThis.S.tab = 'edit'; globalThis.S.tool = 'rectfill';
+  globalThis.S.code = 'A';
+  globalThis.S.drag = { shape: 'rectfill', x0: 7, y0: 8, cells: [] };
+  globalThis.endDrag({ type: 'pointerup', clientX: 80, clientY: 90 });
+  if (globalThis.S.pat.rows[8][7] !== 'A') throw new Error('tap did not fill its own cell');
+  // same path for patrect: must reach patFillCells AND paint (tuple bug)
+  const snap = globalThis.S.pat.rows.join('');
+  globalThis.S.tool = 'patrect';
+  globalThis.S.drag = { shape: 'patrect', x0: 3, y0: 3, cells: [] };
+  globalThis.endDrag({ type: 'pointerup', clientX: 40, clientY: 40 });
+  if (globalThis.S.drag) throw new Error('drag state leaked after tap');
+  if (globalThis.S.pat.rows.join('') === snap) throw new Error('patrect tap painted nothing (cell format bug?)');
+  // 2) unknown/empty kind must fall back to the first pattern, not null-crash
+  const keep = globalThis.$('patKind').value;
+  globalThis.$('patKind').value = 'not-a-kind';
+  const spec = globalThis.patSpecFromUI();
+  if (spec.kind !== globalThis.KS.patterns.KINDS[0].id) throw new Error('spec fallback: ' + spec.kind);
+  globalThis.$('patKind').value = keep;
+  // 3) interrupted touch: a ghost pointer must not brick the next press
+  globalThis.touchDown({ pointerType: 'touch', pointerId: 11, clientX: 0, clientY: 0 });
+  globalThis.resetTouch();
+  if (Object.keys(globalThis.TPTS).length !== 0) throw new Error('sweep left state');
+  if (globalThis.touchDown({ pointerType: 'touch', pointerId: 12, clientX: 5, clientY: 5 }) !== false)
+    throw new Error('stale TPTS hijacked a fresh first finger');
+  globalThis.resetTouch();
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

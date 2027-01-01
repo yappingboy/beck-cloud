@@ -1067,9 +1067,11 @@ function endDrag(e) {
     draw();
     return;
   }
-  if (S.drag.shape && S.drag.cells && S.drag.cells.length) {
-    if (S.drag.shape === 'patrect') patFillCells(S.drag.cells);
-    else applyCells(S.drag.cells, S.code);
+  if (S.drag.shape) {
+    // a tap that never moved still acts on its single cell
+    var cells = S.drag.cells && S.drag.cells.length ? S.drag.cells : [[S.drag.y0, S.drag.x0]];
+    if (S.drag.shape === 'patrect') patFillCells(cells);
+    else applyCells(cells, S.code);
   }
   S.drag = null;
   draw();
@@ -1128,6 +1130,12 @@ function touchUp(e) {
   delete TPTS[e.pointerId];
   if (tptsN() < 2) pinchZ = null;
 }
+// interrupted touches (app switch, iOS gesture takeover) can swallow the
+// pointerup; a stale entry makes the next real one-finger press look like a
+// second finger and the whole canvas goes dead. Sweep on window blur/hide.
+function resetTouch() { TPTS = {}; pinchZ = null; S.drag = null; }
+window.addEventListener('blur', resetTouch);
+document.addEventListener('visibilitychange', function () { if (document.hidden) resetTouch(); });
 cv.addEventListener('pointermove', function (e) {
   if (e.pointerType !== 'touch' || !TPTS[e.pointerId]) return;
   TPTS[e.pointerId] = { x: e.clientX, y: e.clientY };
@@ -3529,7 +3537,7 @@ function bindStampUI() {
 function patKindSel() { return $('patKind').value; }
 function patParamEl(key) { return $('patP_' + key); }
 function patSpecFromUI() {
-  var kd = KS.patterns.kind(patKindSel());
+  var kd = KS.patterns.kind(patKindSel()) || KS.patterns.KINDS[0];
   var spec = { kind: kd.id };
   (kd.params || []).forEach(function (par) {
     var el = patParamEl(par.key);
@@ -3538,7 +3546,7 @@ function patSpecFromUI() {
   return spec;
 }
 function renderPatParams() {
-  var kd = KS.patterns.kind(patKindSel());
+  var kd = KS.patterns.kind(patKindSel()) || KS.patterns.KINDS[0];
   var host = $('patParams');
   host.innerHTML = '';
   (kd.params || []).forEach(function (par) {
@@ -3598,7 +3606,8 @@ function patApply(count, specLabel, n, x, y) {
   }
 }
 function patFillCells(cells) {
-  var xs = cells.map(function (c) { return c.x; }), ys = cells.map(function (c) { return c.y; });
+  // cell producers (lineCells/rectCells) emit [y, x] tuples, not objects
+  var xs = cells.map(function (c) { return c[1]; }), ys = cells.map(function (c) { return c[0]; });
   var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs) + 1;
   var y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys) + 1;
   var spec;

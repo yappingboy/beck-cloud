@@ -296,7 +296,8 @@ with a repeating generator. Two groups:
 - **Stitch textures** alternate knit (`k`) and off (`x`) cells: stockinette,
   garter rows, rib (column groups), seed, basket weave (block checker).
 
-The ▨ **Pattern tool** (key `g`) turns any drag into a patterned region fill;
+The ▨ **Pattern tool** (key `g`) turns any drag into a patterned region fill
+(a tap fills the single pressed cell);
 the pattern's origin sits at the region's top-left corner, so bands and
 repeats line up where you drop them. Color dropdowns list the chart's own
 palette names. Everything is one ctrl+Z away, and patterned charts export
