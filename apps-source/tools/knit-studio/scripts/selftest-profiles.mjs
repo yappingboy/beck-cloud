@@ -290,6 +290,20 @@ t('construction: knit-in-the-round toggle rewires wording; flat unchanged', () =
 });
 
 
+t('hand knit tick: k visible on canvas, blank on paper export', () => {
+  const styles = [];
+  const calls = { n: 0 };
+  const ctx = new Proxy({}, {
+    get(o, k) { return k in o ? o[k] : function () { calls.n++; }; },
+    set(o, k, v) { o[k] = v; if (k === 'strokeStyle') styles.push(String(v)); return true; }
+  });
+  const p = KS.blank('tick', 1, 1); p.meta.profile = 'hand'; p.rows = ['k'];
+  KS.drawCell(ctx, 'k', 0, 0, 20, p);
+  if (!styles.length || !calls.n) throw new Error('hand k draws nothing on canvas');
+  const svg = KS.toSvg(p, 10);
+  if ((svg.match(/stroke="#111"/g) || []).length) throw new Error('paper export should keep knit blank');
+});
+
 t('editor is dark: no paper ground on canvas, hand symbols in light ink', () => {
   const styles = [];
   const mkCtx = () => new Proxy({}, {

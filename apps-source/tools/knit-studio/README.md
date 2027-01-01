@@ -129,7 +129,14 @@ machine notation — every pre-profile chart renders exactly as before.
 
 The in-app chart stays dark for both profiles — hand symbols draw in light
 ink (`#e0e0e0`) on the same dark ground, so purls, yo's and markers are all
-visible against the UI. Paper style (light ground, black symbols) belongs to
+visible against the UI. Knit cells carry a quiet gray tick on screen (blank
+= truly empty); paper/SVG export keeps the standard blank-knit convention.
+The **Knit preview** look simulates fabric per stitch type: knit V, purl
+bump, yarn-over hole with strand, leaning slashes for decreases, split
+strokes for increases, wrap bar for w&t, diamond for markers — drawn in dark
+yarn ink so marks stay readable on cream fabric. Palette buttons paint the
+same dark chart ground so every glyph is visible at swatch size.
+Paper style (light ground, black symbols) belongs to
 the **printable SVG export**, like a printed chart. The column ruler numbers
 every 10th stitch above the stitch it counts. Markers mark sections/repeats;
 the checklist reads them as `pm`, and they don't count as shaping.

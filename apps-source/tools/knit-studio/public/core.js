@@ -989,7 +989,17 @@
       ctx.strokeStyle = '#e0e0e0';
       ctx.fillStyle = '#e0e0e0';
       ctx.lineCap = 'round';
-      if (code === 'k') { /* knit: empty cell */ }
+      if (code === 'k') {
+        // screen-only: a quiet tick marks a knit cell so it reads apart
+        // from truly-empty cells; paper/SVG export keeps the blank-cell
+        // convention
+        ctx.strokeStyle = '#9a968c';
+        ctx.lineWidth = Math.max(1, c * 0.09);
+        ctx.beginPath();
+        ctx.moveTo(px + c / 2, py + c * 0.3);
+        ctx.lineTo(px + c / 2, py + c * 0.7);
+        ctx.stroke();
+      }
       else if (code === 'x') {
         ctx.beginPath();
         ctx.arc(px + c / 2, py + c / 2, Math.max(1.5, c * 0.16), 0, Math.PI * 2);

@@ -290,6 +290,9 @@
       };
     }
     if (mode === 'knit') {
+      // dark yarn ink so shaping marks read on light (cream) fabric; a
+      // white drawCell glyph on white stitches was invisible
+      var INK = 'rgba(58,44,26,0.92)';
       return function (ctx, code, px, py, c, p, x, y) {
         if (code === '.') return;
         var ci = K.colorIndex(code);
@@ -299,16 +302,58 @@
           ctx.fillRect(px, py, c, c);
           return;
         }
-        knitV(ctx, px, py, c, ((x + y) % 2) ? shade(hex, 0.96) : hex);
-        if (hand && code === 'x') {
-          ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-          ctx.lineWidth = Math.max(1, c * 0.14);
+        if (hand && ci < 0 && c >= 8 && 'xihdtlrm<>'.indexOf(code) >= 0) {
+          if (code === 'x') {
+            // purl bump: a horizontal loop sits where the V does not
+            ctx.fillStyle = shade(hex, 0.72);
+            ctx.fillRect(px + c * 0.12, py + c * 0.38, c * 0.76, c * 0.34);
+            ctx.strokeStyle = INK;
+            ctx.lineWidth = Math.max(1, c * 0.07);
+            ctx.strokeRect(px + c * 0.12, py + c * 0.38, c * 0.76, c * 0.34);
+            return;
+          }
+          if (code === 'i') {
+            // yarn over: a hole in the fabric with a strand across the row
+            ctx.fillStyle = shade(hex, 0.35);
+            ctx.beginPath();
+            ctx.arc(px + c / 2, py + c * 0.56, c * 0.3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = shade(hex, 1.12);
+            ctx.lineWidth = Math.max(1, c * 0.08);
+            ctx.beginPath();
+            ctx.moveTo(px + c * 0.08, py + c * 0.22);
+            ctx.lineTo(px + c * 0.92, py + c * 0.22);
+            ctx.stroke();
+            return;
+          }
+          knitV(ctx, px, py, c, ((x + y) % 2) ? shade(hex, 0.96) : hex);
+          ctx.strokeStyle = INK;
+          ctx.lineCap = 'round';
+          ctx.lineWidth = Math.max(1.2, c * 0.1);
           ctx.beginPath();
-          ctx.moveTo(px + c * 0.2, py + c * 0.75);
-          ctx.lineTo(px + c * 0.8, py + c * 0.75);
+          if (code === '<') { // left-leaning decrease
+            ctx.moveTo(px + c * 0.78, py + c * 0.22); ctx.lineTo(px + c * 0.22, py + c * 0.78);
+          } else if (code === '>' || code === 't') { // right-leaning decrease
+            ctx.moveTo(px + c * 0.22, py + c * 0.22); ctx.lineTo(px + c * 0.78, py + c * 0.78);
+          } else if (code === 'd') { // decrease: two legs converging on one
+            ctx.moveTo(px + c * 0.25, py + c * 0.25); ctx.lineTo(px + c * 0.5, py + c * 0.8);
+            ctx.lineTo(px + c * 0.75, py + c * 0.25);
+          } else if (code === 'l' || code === 'r') { // increase: one splits into two
+            ctx.moveTo(px + c * 0.5, py + c * 0.8); ctx.lineTo(px + c * 0.5, py + c * 0.45);
+            ctx.moveTo(px + c * 0.5, py + c * 0.45);
+            ctx.lineTo(px + (code === 'l' ? c * 0.2 : c * 0.8), py + c * 0.15);
+          } else if (code === 'h') { // wrap & turn: the wrapped bar
+            ctx.moveTo(px + c * 0.15, py + c * 0.3); ctx.lineTo(px + c * 0.85, py + c * 0.3);
+          } else if (code === 'm') { // marker riding above the fabric
+            ctx.moveTo(px + c * 0.5, py + c * 0.12); ctx.lineTo(px + c * 0.72, py + c * 0.34);
+            ctx.lineTo(px + c * 0.5, py + c * 0.56); ctx.lineTo(px + c * 0.28, py + c * 0.34);
+            ctx.closePath();
+          }
           ctx.stroke();
+          return;
         }
-        if (c >= 11) overlayGlyph(ctx, code, px, py, c, K, profId);
+        knitV(ctx, px, py, c, ((x + y) % 2) ? shade(hex, 0.96) : hex);
+        if (c >= 11 && !hand) overlayGlyph(ctx, code, px, py, c, K, profId);
       };
     }
     return null;

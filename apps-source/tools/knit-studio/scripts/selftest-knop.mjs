@@ -20,6 +20,46 @@ function eq(a, b, what) {
 }
 
 /* ---------- transforms ---------- */
+t('knit preview (hand): each stitch type gets a distinct fabric shape', () => {
+  const knit = N.dispFor('knit', 'hand');
+  if (typeof knit !== 'function') throw new Error('no knit painter');
+  const trace = (code) => {
+    const log = [];
+    const ctx = new Proxy({}, {
+      get(o, k) { return k in o ? o[k] : function () { log.push(k + ':' + [].slice.call(arguments).map(a => typeof a === 'number' ? Math.round(a * 100) / 100 : a).join(',')); }; },
+      set(o, k, v) { log.push(k + '=' + v); return true; }
+    });
+    knit(ctx, code, 0, 0, 20, null, 0, 0);
+    if (!log.length) throw new Error(code + ' paints nothing');
+    return log.join('|');
+  };
+  const shapes = {};
+  ['k', 'x', 'i', '<', '>', 'l', 'r', 'h', 'm', 'd'].forEach((code) => { shapes[code] = trace(code); });
+  if (shapes.x === shapes.k) throw new Error('purl looks like a knit');
+  if (shapes.i === shapes.k) throw new Error('yo looks like a knit');
+  if (shapes['<'] === shapes['>']) throw new Error('decrease leans do not differ');
+  if (shapes.l === shapes.r) throw new Error('m1L/m1R fabric shapes identical');
+  const seen = new Map();
+  Object.keys(shapes).forEach((code) => {
+    if (seen.has(shapes[code])) throw new Error(code + ' identical to ' + seen.get(shapes[code]));
+    seen.set(shapes[code], code);
+  });
+});
+t('knit preview (machine): behavior unchanged (uniform V + dark x cell)', () => {
+  const knit = N.dispFor('knit', 'machine');
+  const trace = (code) => {
+    const log = [];
+    const ctx = new Proxy({}, {
+      get(o, k) { return k in o ? o[k] : function () { log.push(k); }; },
+      set(o, k, v) { log.push(k); return true; }
+    });
+    knit(ctx, code, 0, 0, 20, null, 0, 0);
+    return log.join(',');
+  };
+  if (!/fillRect/.test(trace('x'))) throw new Error('machine x lost its dark cell');
+  if (/strokeRect/.test(trace('k'))) throw new Error('machine knit should stay a plain V at small size');
+});
+
 t('flipH / flipV mirror rows', () => {
   const p = KS.blank('t', 3, 2);
   p.rows = ['ab.', '..c'];

@@ -592,9 +592,11 @@ function draw() {
   if (S.drag && S.drag.cells && S.drag.cells.length) {
     ctx.save();
     ctx.globalAlpha = 0.5;
+    var dragPainter = view.dispCell;
     S.drag.cells.forEach(function (c) {
-      KS.drawCell(ctx, S.code,
-        Math.round(S.ox + c[1] * S.zoom), Math.round(S.oy + c[0] * S.zoom), Math.ceil(S.zoom), activePat());
+      var gx = Math.round(S.ox + c[1] * S.zoom), gy = Math.round(S.oy + c[0] * S.zoom);
+      if (dragPainter) dragPainter(ctx, S.code, gx, gy, Math.ceil(S.zoom), p, c[1], c[0]);
+      else KS.drawCell(ctx, S.code, gx, gy, Math.ceil(S.zoom), p);
     });
     ctx.restore();
   }
@@ -835,6 +837,12 @@ function buildPalette() {
     var c = document.createElement('canvas');
     c.width = c.height = 24;
     var g = c.getContext('2d');
+    // dark ground + hairline: symbols are light ink, they need the chart's
+    // background to be legible on the palette (blank canvas = invisible)
+    g.fillStyle = '#2e2e2e';
+    g.fillRect(0, 0, 24, 24);
+    g.strokeStyle = 'rgba(255,255,255,0.14)';
+    g.strokeRect(0.5, 0.5, 23, 23);
     KS.drawCell(g, code, 0, 0, 24, null, prof.id);
     if (code === '.') { g.strokeStyle = '#888'; g.strokeRect(0.5, 0.5, 23, 23); }
     b.appendChild(c);
