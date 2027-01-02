@@ -50,6 +50,26 @@ t('knit preview (hand): each stitch type gets a distinct fabric shape', () => {
     seen.set(shapes[code], code);
   });
 });
+t('knit preview (hand): simulator yarn - curved strands, twist striations, per-cell wobble', () => {
+  const knit = N.dispFor('knit', 'hand');
+  const trace = (code, c, x, y) => {
+    const log = [];
+    const ctx = new Proxy({}, {
+      get(o, k) { return k in o ? o[k] : function () { log.push(k + ':' + [].slice.call(arguments).map(a => typeof a === 'number' ? Math.round(a * 100) / 100 : a).join(',')); }; },
+      set(o, k, v) { log.push(k + '=' + v); return true; }
+    });
+    knit(ctx, code, 0, 0, c, null, x, y);
+    return log.join('|');
+  };
+  const big = trace('k', 40, 3, 5);
+  if (!/quadraticCurveTo/.test(big)) throw new Error('knit legs are not curved yarn strands');
+  const moves = (big.match(/moveTo:/g) || []).length;
+  if (moves < 12) throw new Error('too few yarn strokes/striations for a big stitch: ' + moves);
+  if (trace('k', 40, 3, 5) === trace('k', 40, 4, 5)) throw new Error('tension wobble missing - identical cells look machine-made');
+  if (trace('k', 40, 3, 5) !== trace('k', 40, 3, 5)) throw new Error('wobble not deterministic');
+  if (!/quadraticCurveTo/.test(trace('x', 40, 3, 5))) throw new Error('purl bump is not a rolled strand');
+  if (!/quadraticCurveTo/.test(trace('z', 40, 3, 5))) throw new Error('cable strands are not twisted curves');
+});
 t('knit preview (machine): behavior unchanged (uniform V + dark x cell)', () => {
   const knit = N.dispFor('knit', 'machine');
   const trace = (code) => {

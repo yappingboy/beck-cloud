@@ -132,10 +132,16 @@ machine notation — every pre-profile chart renders exactly as before.
 | `z`  | —                      | cable right-cross (RC)           |
 | `e`  | —                      | cable left-cross (LC)            |
 
-Knit preview follows **real fabric**: it only draws what yarn actually shows.
-Cable crosses twist their strands; purls bump; yarn-overs hole. Cast-on,
-bind-off and held-stitch cells paint as plain stitches — those operations
-are invisible in finished fabric — while their symbols stay in Symbols view.
+Knit preview is a **fabric simulator** for the hand profile: every stitch is
+rendered as yarn — curved strands with shadow/body/highlight strokes,
+barber-pole twist striations, and small deterministic per-cell wobble so
+tension varies like a real knitter's. Decreases and cables draw their legs
+and strands crossing over/under; colorwork cells render in their own yarn
+color. It still only shows what real fabric shows: cable crosses twist,
+purls bump, yarn-overs hole, but cast-on, bind-off and held-stitch cells
+paint as plain stitches — those operations are invisible in finished fabric
+— while their symbols stay in Symbols view. The machine profile keeps its
+flat symbol-on-cell rendering.
 
 The in-app chart stays dark for both profiles — hand symbols draw in light
 ink (`#e0e0e0`) on the same dark ground, so purls, yo's and markers are all

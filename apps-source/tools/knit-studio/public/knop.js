@@ -269,6 +269,53 @@
     ctx.lineTo(px + c * 0.88, py + c * 0.08);
     ctx.stroke();
   }
+  /* ---------- fabric simulator (hand profile): real yarn rendering ---------- */
+  // deterministic per-cell wobble so stitch tension varies like a hand
+  // knitter's, without making identical cells differ (probes rely on that)
+  function jf(x, y, k) {
+    var n = Math.sin((x + 1) * 12.9898 + (y + 1) * 78.233 + k * 37.719) * 43758.5453;
+    return ((n - Math.floor(n)) - 0.5) * 2;
+  }
+  // yarn strand: shadow + body + highlight strokes along a bezier, plus
+  // short slanted twist striations so strands read as twisted yarn,
+  // not flat lines
+  function yarnStrand(ctx, x1, y1, cx, cy, x2, y2, w, hex) {
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = shade(hex, 0.62);
+    ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(cx, cy, x2, y2); ctx.stroke();
+    ctx.strokeStyle = hex;
+    ctx.lineWidth = w * 0.74;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(cx, cy, x2, y2); ctx.stroke();
+    ctx.strokeStyle = shade(hex, 1.3);
+    ctx.lineWidth = Math.max(0.4, w * 0.22);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(cx, cy, x2, y2); ctx.stroke();
+    ctx.strokeStyle = shade(hex, 0.5);
+    ctx.lineWidth = Math.max(0.4, w * 0.15);
+    ctx.beginPath();
+    var steps = w >= 7 ? 5 : 3, half = w * 0.45;
+    for (var i = 1; i <= steps; i++) {
+      var t = i / (steps + 1), mt = 1 - t;
+      var qx = mt * mt * x1 + 2 * mt * t * cx + t * t * x2;
+      var qy = mt * mt * y1 + 2 * mt * t * cy + t * t * y2;
+      var dx = 2 * (mt * (cx - x1) + t * (x2 - cx));
+      var dy = 2 * (mt * (cy - y1) + t * (y2 - cy));
+      var L = Math.sqrt(dx * dx + dy * dy) || 1;
+      dx /= L; dy /= L;
+      var tx = dx * 0.71 - dy * 0.7, ty = dy * 0.71 + dx * 0.7;
+      ctx.moveTo(qx - tx * half, qy - ty * half);
+      ctx.lineTo(qx + tx * half, qy + ty * half);
+    }
+    ctx.stroke();
+  }
+  // stockinette stitch: two curved legs converging at the base, where
+  // each wraps around the stitch below
+  function yarnKnit(ctx, px, py, c, hex, x, y) {
+    var w = c * 0.3 * (1 + jf(x, y, 1) * 0.08);
+    var a = jf(x, y, 2) * c * 0.03, b = jf(x, y, 3) * c * 0.03;
+    yarnStrand(ctx, px + c * 0.5 + a, py + c * 0.95, px + c * 0.3, py + c * 0.5, px + c * 0.09, py + c * 0.03, w, hex);
+    yarnStrand(ctx, px + c * 0.5 + b, py + c * 0.95, px + c * 0.7, py + c * 0.5, px + c * 0.91, py + c * 0.03, w, hex);
+  }
   function overlayGlyph(ctx, code, px, py, c, K, profId) {
     if (code === 'k' || code === 'x' || code === '.') return;
     var s = Math.max(7, c * 0.6), gx = px + (c - s) / 2, gy = py + (c - s) / 2;
@@ -290,9 +337,6 @@
       };
     }
     if (mode === 'knit') {
-      // dark yarn ink so shaping marks read on light (cream) fabric; a
-      // white drawCell glyph on white stitches was invisible
-      var INK = 'rgba(58,44,26,0.92)';
       return function (ctx, code, px, py, c, p, x, y) {
         if (code === '.') return;
         var ci = K.colorIndex(code);
@@ -307,61 +351,86 @@
         // paints them as plain stitches (symbols live in Symbols view)
         if (hand && ci < 0 && c >= 8 && 'xihdtlrm<>ze'.indexOf(code) >= 0) {
           if (code === 'x') {
-            // purl bump: a horizontal loop sits where the V does not
-            ctx.fillStyle = shade(hex, 0.72);
-            ctx.fillRect(px + c * 0.12, py + c * 0.38, c * 0.76, c * 0.34);
-            ctx.strokeStyle = INK;
-            ctx.lineWidth = Math.max(1, c * 0.07);
-            ctx.strokeRect(px + c * 0.12, py + c * 0.38, c * 0.76, c * 0.34);
+            // purl side of the fabric: a rolled horizontal bump, recessed,
+            // with its legs dropping to the row below
+            var pw = c * 0.34 * (1 + jf(x, y, 1) * 0.06);
+            var ph = shade(hex, 0.82);
+            yarnStrand(ctx, px + c * 0.04, py + c * 0.7, px + c * 0.5, py + c * 0.22, px + c * 0.96, py + c * 0.7, pw, ph);
+            yarnStrand(ctx, px + c * 0.04, py + c * 0.7, px + c * 0.12, py + c * 0.86, px + c * 0.2, py + c * 0.98, pw * 0.7, ph);
+            yarnStrand(ctx, px + c * 0.96, py + c * 0.7, px + c * 0.88, py + c * 0.86, px + c * 0.8, py + c * 0.98, pw * 0.7, ph);
             return;
           }
           if (code === 'i') {
-            // yarn over: a hole in the fabric with a strand across the row
-            ctx.fillStyle = shade(hex, 0.35);
+            // yarn over: dark hole, thin strand stretched taut across it
+            ctx.fillStyle = shade(hex, 0.3);
             ctx.beginPath();
-            ctx.arc(px + c / 2, py + c * 0.56, c * 0.3, 0, Math.PI * 2);
+            ctx.arc(px + c / 2, py + c * 0.58, c * 0.26, 0, Math.PI * 2);
             ctx.fill();
-            ctx.strokeStyle = shade(hex, 1.12);
-            ctx.lineWidth = Math.max(1, c * 0.08);
+            yarnStrand(ctx, px + c * 0.02, py + c * 0.46, px + c * 0.5, py + c * 0.06, px + c * 0.98, py + c * 0.46, c * 0.16, shade(hex, 1.08));
+            return;
+          }
+          if (code === '<' || code === '>' || code === 't') {
+            // decrease: two legs cross - back strand first, front on top,
+            // whole thing leaning the direction the decrease leans
+            var lft = code === '<';
+            var bx1 = lft ? 0.76 : 0.24, bx2 = lft ? 0.3 : 0.7;
+            var fx1 = lft ? 0.56 : 0.44, fx2 = lft ? 0.12 : 0.88;
+            yarnStrand(ctx, px + c * bx1, py + c * 0.06, px + c * (bx1 + bx2) / 2, py + c * 0.5, px + c * bx2, py + c * 0.96, c * 0.3, shade(hex, 0.78));
+            yarnStrand(ctx, px + c * fx1, py + c * 0.04, px + c * (fx1 + fx2) / 2, py + c * 0.52, px + c * fx2, py + c * 0.94, c * 0.3, hex);
+            return;
+          }
+          if (code === 'd') {
+            // decrease: two legs converging into a single exit strand
+            yarnStrand(ctx, px + c * 0.16, py + c * 0.06, px + c * 0.3, py + c * 0.46, px + c * 0.42, py + c * 0.74, c * 0.26, shade(hex, 0.85));
+            yarnStrand(ctx, px + c * 0.84, py + c * 0.06, px + c * 0.7, py + c * 0.46, px + c * 0.58, py + c * 0.74, c * 0.26, shade(hex, 0.85));
+            yarnStrand(ctx, px + c * 0.5, py + c * 0.66, px + c * 0.5, py + c * 0.84, px + c * 0.5, py + c * 0.98, c * 0.3, hex);
+            return;
+          }
+          if (code === 'l' || code === 'r') {
+            // made increase: a twisted bar picked up from below, two new
+            // legs diverging out of it; the bar tilt marks L vs R
+            var up = code === 'l' ? 0.7 : 0.86, dn = code === 'l' ? 0.86 : 0.7;
+            yarnStrand(ctx, px + c * 0.2, py + c * up, px + c * 0.5, py + c * 0.68, px + c * 0.8, py + c * dn, c * 0.22, shade(hex, 0.7));
+            yarnStrand(ctx, px + c * 0.34, py + c * 0.66, px + c * 0.26, py + c * 0.36, px + c * 0.16, py + c * 0.05, c * 0.26, hex);
+            yarnStrand(ctx, px + c * 0.66, py + c * 0.66, px + c * 0.74, py + c * 0.36, px + c * 0.84, py + c * 0.05, c * 0.26, hex);
+            return;
+          }
+          if (code === 'h') {
+            // wrap & turn: normal stitch with an extra strand wrapped
+            // diagonally around its top
+            yarnKnit(ctx, px, py, c, hex, x, y);
+            yarnStrand(ctx, px + c * 0.08, py + c * 0.36, px + c * 0.5, py + c * 0.14, px + c * 0.92, py + c * 0.36, c * 0.2, shade(hex, 1.05));
+            return;
+          }
+          if (code === 'm') {
+            // marker: invisible in fabric, but leaves a slightly looser
+            // vertical seam with tiny ladder rungs between the stitches
+            yarnStrand(ctx, px + c * 0.5, py + c * 0.04, px + c * 0.58, py + c * 0.5, px + c * 0.5, py + c * 0.96, c * 0.12, shade(hex, 0.55));
+            ctx.strokeStyle = shade(hex, 0.42);
+            ctx.lineWidth = Math.max(0.5, c * 0.05);
             ctx.beginPath();
-            ctx.moveTo(px + c * 0.08, py + c * 0.22);
-            ctx.lineTo(px + c * 0.92, py + c * 0.22);
+            for (var r0 = 0; r0 < 3; r0++) {
+              var yy = py + c * (0.24 + r0 * 0.26);
+              ctx.moveTo(px + c * 0.38, yy); ctx.lineTo(px + c * 0.62, yy);
+            }
             ctx.stroke();
             return;
           }
-          knitV(ctx, px, py, c, ((x + y) % 2) ? shade(hex, 0.96) : hex);
-          ctx.strokeStyle = INK;
-          ctx.lineCap = 'round';
-          ctx.lineWidth = Math.max(1.2, c * 0.1);
-          ctx.beginPath();
-          if (code === '<') { // left-leaning decrease
-            ctx.moveTo(px + c * 0.78, py + c * 0.22); ctx.lineTo(px + c * 0.22, py + c * 0.78);
-          } else if (code === '>' || code === 't') { // right-leaning decrease
-            ctx.moveTo(px + c * 0.22, py + c * 0.22); ctx.lineTo(px + c * 0.78, py + c * 0.78);
-          } else if (code === 'd') { // decrease: two legs converging on one
-            ctx.moveTo(px + c * 0.25, py + c * 0.25); ctx.lineTo(px + c * 0.5, py + c * 0.8);
-            ctx.lineTo(px + c * 0.75, py + c * 0.25);
-          } else if (code === 'l' || code === 'r') { // increase: one splits into two
-            ctx.moveTo(px + c * 0.5, py + c * 0.8); ctx.lineTo(px + c * 0.5, py + c * 0.45);
-            ctx.moveTo(px + c * 0.5, py + c * 0.45);
-            ctx.lineTo(px + (code === 'l' ? c * 0.2 : c * 0.8), py + c * 0.15);
-          } else if (code === 'h') { // wrap & turn: the wrapped bar
-            ctx.moveTo(px + c * 0.15, py + c * 0.3); ctx.lineTo(px + c * 0.85, py + c * 0.3);
-          } else if (code === 'm') { // marker riding above the fabric
-            ctx.moveTo(px + c * 0.5, py + c * 0.12); ctx.lineTo(px + c * 0.72, py + c * 0.34);
-            ctx.lineTo(px + c * 0.5, py + c * 0.56); ctx.lineTo(px + c * 0.28, py + c * 0.34);
-            ctx.closePath();
-          } else if (code === 'z') { // RC cable: strands twisting to the right
-            ctx.moveTo(px + c * 0.2, py + c * 0.8); ctx.lineTo(px + c * 0.62, py + c * 0.2);
-            ctx.moveTo(px + c * 0.38, py + c * 0.8); ctx.lineTo(px + c * 0.8, py + c * 0.2);
-          } else if (code === 'e') { // LC cable: strands twisting to the left
-            ctx.moveTo(px + c * 0.8, py + c * 0.8); ctx.lineTo(px + c * 0.38, py + c * 0.2);
-            ctx.moveTo(px + c * 0.62, py + c * 0.8); ctx.lineTo(px + c * 0.2, py + c * 0.2);
+          if (code === 'z' || code === 'e') {
+            // cable cross: two strands twisting over each other across the
+            // cell - the front strand is drawn last, wider and brighter
+            var rc = code === 'z';
+            var s1 = rc ? [0.1, 0.92, 0.62, 0.6, 0.76, 0.08] : [0.9, 0.92, 0.38, 0.6, 0.24, 0.08];
+            var s2 = rc ? [0.3, 0.94, 0.74, 0.56, 0.9, 0.12] : [0.7, 0.94, 0.26, 0.56, 0.1, 0.12];
+            yarnStrand(ctx, px + c * s1[0], py + c * s1[1], px + c * s1[2], py + c * s1[3], px + c * s1[4], py + c * s1[5], c * 0.3, shade(hex, 0.8));
+            yarnStrand(ctx, px + c * s2[0], py + c * s2[1], px + c * s2[2], py + c * s2[3], px + c * s2[4], py + c * s2[5], c * 0.32, hex);
+            return;
           }
-          ctx.stroke();
+          yarnKnit(ctx, px, py, c, hex, x, y);
           return;
         }
-        knitV(ctx, px, py, c, ((x + y) % 2) ? shade(hex, 0.96) : hex);
+        if (hand) yarnKnit(ctx, px, py, c, hex, x, y);
+        else knitV(ctx, px, py, c, ((x + y) % 2) ? shade(hex, 0.96) : hex);
         if (c >= 11 && !hand) overlayGlyph(ctx, code, px, py, c, K, profId);
       };
     }
