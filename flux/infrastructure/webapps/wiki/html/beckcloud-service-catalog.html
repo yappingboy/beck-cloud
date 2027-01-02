@@ -81,7 +81,7 @@ aside nav{display:flex;gap:.4rem;overflow-x:auto;padding-bottom:.5rem}aside a{wh
 <li><strong>traefik:</strong> dashboard <code>traefik</code> (admin) · <strong>cert-manager / flux-system / kube-system:</strong> platform</li>
 <li><strong>user-alice / user-bob / sbx-probe:</strong> sandbox pattern (jupyter; CNP default-deny)</li>
 <li><strong>opennebula:</strong> route <code>one</code> (+/fireedge) → Sunstone proxy to hypervisor (admin, no pods)</li>
-<li><strong>Empty/pending kill-list:</strong> cms, nvidia, toolbox, trivy-system, default strays, llama-cpp orphan PVCs (5 TiB models +2)</li>
+<li><strong>Kill-list status (2027-01-02):</strong> deleted — cms, nvidia, trivy-system, and the default-namespace <code>auth-micro</code> stray. Kept — toolbox (hosts shared build secrets/configs for cadam + user-invite). Pending owner call — llama-cpp orphan PVCs (5 TiB models +2)</li>
 </ul>
 <h2 id="regenerate">Regenerate<a class="pil" href="#regenerate">¶</a></h2>
 <pre><code class="language-bash">kubectl get ingressroute -A -o json | jq -r '.items[] | .metadata.namespace+&quot;/&quot;+.metadata.name+&quot; :: &quot;+([.spec.routes[]?|.match+&quot; -&gt; &quot;+([.services[]?.name]|join(&quot;,&quot;))]|join(&quot; | &quot;))'
